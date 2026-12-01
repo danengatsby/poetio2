@@ -18,7 +18,8 @@ export type VideoInput = Pick<
   'title' | 'author' | 'description' | 'file_id' | 'subtitle_text' | 'subtitle_language'
 >;
 export const pilotSubtitles = {
-  fileId: '0c08a990-fc6c-473a-a127-f553d2e06906',
+  // The video's own id stays the same when its file is replaced in the admin.
+  videoId: '386cbe99-91e0-4325-abcd-0e42edf84c66',
   path: '/subtitrari/o-zi-incarcata-de-mister.ro.vtt',
 } as const;
 
