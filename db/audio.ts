@@ -1,4 +1,4 @@
-import { AppError, isOwnerEmail } from '../lib/access';
+import { AppError, isOwnerEmail, isOwnerRequest, requestEmail } from '../lib/access';
 import { MAX_AUDIO_BYTES, AUDIO_FIELDS } from '../lib/poem-audio';
 import { validImageId } from './images';
 import type { Database } from './poems';
@@ -132,7 +132,7 @@ export async function saveAudio(db: Database, bucket: AudioBucket, request: Requ
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('');
-  const owner = request.headers.get('oai-authenticated-user-email')!.trim().toLowerCase();
+  const owner = requestEmail(request);
   const existing = await getAudio(db, id);
   if (existing) {
     if (existing.owner_email !== owner || existing.content_hash !== hash)
@@ -196,7 +196,7 @@ export async function serveAudio(db: Database, bucket: AudioBucket, request: Req
   if (!validAudioId(id)) return missing();
   const audio = await getAudio(db, id);
   if (!audio) return missing();
-  const owner = isOwnerEmail(request.headers.get('oai-authenticated-user-email'));
+  const owner = isOwnerRequest(request);
   if (
     !owner &&
     !(await db

@@ -1,7 +1,21 @@
 // The owner's address is server configuration (POETIO_OWNER_EMAIL, systemd reads it from
 // /etc/poetio/runtime.env), not part of the public repository. nginx adds the same address
-// to a request only after the administrator password is accepted (deploy/poetio-app.conf).
-// Without it nobody is the owner, so administration stays closed. Never sent to clients.
+// to a request, in OWNER_HEADER, only after the administrator password is accepted
+// (deploy/poetio-app.conf), and empties that header on every other request
+// (deploy/poetio-proxy.conf), so a visitor cannot send it. Without the address nobody is
+// the owner, so administration stays closed. Never sent to clients.
+
+/** The request header carrying the address nginx authenticated. */
+export const OWNER_HEADER = 'x-poetio-owner';
+
+/** The address nginx authenticated for this request, lower case; empty when there is none. */
+export function requestEmail(request: Request) {
+  return request.headers.get(OWNER_HEADER)?.trim().toLowerCase() || '';
+}
+
+/** Whether nginx authenticated this request as the owner. */
+export const isOwnerRequest = (request: Request) => isOwnerEmail(requestEmail(request));
+
 function ownerEmail() {
   return process.env.POETIO_OWNER_EMAIL?.trim().toLowerCase() || '';
 }
@@ -20,8 +34,7 @@ export function isOwnerEmail(email: string | null | undefined) {
 }
 
 export function requireOwner(request: Request) {
-  // Sites dispatch supplies this authenticated header. No client-supplied roles.
-  const email = request.headers.get('oai-authenticated-user-email');
+  const email = requestEmail(request);
   if (!email)
     throw new AppError(401, 'Sesiunea a expirat. Autentifică-te din nou; textul introdus rămâne în formular.');
   if (!isOwnerEmail(email)) throw new AppError(403, 'Doar proprietarul site-ului poate administra poemele.');

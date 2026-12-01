@@ -12,6 +12,7 @@ import { requireAvailableImage, validImageId } from './images';
 import { languageBackfill } from './language-backfill';
 import { requireAvailableAudio, validAudioId } from './audio';
 import { AUDIO_FIELDS } from '../lib/poem-audio';
+import { parsePoemRef, poemPath } from '../lib/poem-path';
 import { parseTranslationProvenance, keepsLegacyTranslation, translationStatus } from '../lib/translation-provenance';
 import type { MediaValidator } from './media-validation';
 
@@ -291,6 +292,24 @@ export function validateRevision(value: unknown): asserts value is number {
 export async function getPoem(db: Database, id: string) {
   const row = await db.prepare('SELECT * FROM poems WHERE id = ?').bind(id).first<StoredPoem>();
   return row ? readPoem(row) : null;
+}
+
+/**
+ * The poem an address names (lib/poem-path.ts): a whole id, or the eight-character key at
+ * the end of /poeme/<title>-<key>. Two poems sharing a key is improbable (one in four
+ * billion per pair); then the one whose address matches exactly wins.
+ */
+export async function findPoemByRef(db: Database, ref: string) {
+  const parsed = parsePoemRef(ref);
+  if (!parsed) return null;
+  if ('id' in parsed) return getPoem(db, parsed.id);
+  const rows = (
+    await db
+      .prepare('SELECT * FROM poems WHERE substr(id, 1, 8) = ? ORDER BY created_at, id')
+      .bind(parsed.prefix)
+      .all<StoredPoem>()
+  ).results.map(readPoem);
+  return rows.find(poem => poemPath(poem) === '/poeme/' + ref) ?? rows[0] ?? null;
 }
 
 export async function createPoem(db: Database, id: string, input: PoemInput, validator?: MediaValidator) {

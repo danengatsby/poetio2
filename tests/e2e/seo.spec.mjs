@@ -14,6 +14,17 @@ async function poemId(page, title) {
   return card.getAttribute('data-poem-id');
 }
 
+// A poem's page is named after its original title (lib/poem-path.ts); its id address moves there for good.
+async function poemPage(page, title) {
+  const id = await poemId(page, title);
+  const response = await page.request.get(`/poeme/${id}?lang=it`, { maxRedirects: 0 });
+  expect(response.status()).toBe(308);
+  const target = new URL(response.headers().location, 'http://localhost');
+  expect(target.search).toBe('?lang=it');
+  expect(target.pathname).toMatch(new RegExp(`^/poeme/[a-z0-9-]+-${id.slice(0, 8)}$`));
+  return target.pathname;
+}
+
 const wellFormed = (page, text) =>
   page.evaluate(
     source => !new DOMParser().parseFromString(source, 'application/xml').querySelector('parsererror'),
@@ -21,12 +32,12 @@ const wellFormed = (page, text) =>
   );
 
 test('a poem page names its language versions, x-default and the feed', async ({ page }) => {
-  const id = await poemId(page, meeting.title);
-  await page.goto(`/poeme/${id}?lang=it`);
+  const id = await poemPage(page, meeting.title);
+  await page.goto(`${id}?lang=it`);
   const alternates = page.locator('link[rel="alternate"][hreflang]');
   await expect(alternates).toHaveCount(7);
-  await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', `${SITE}/poeme/${id}`);
-  await expect(page.locator('link[hreflang="it"]')).toHaveAttribute('href', `${SITE}/poeme/${id}?lang=it`);
+  await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', `${SITE}${id}`);
+  await expect(page.locator('link[hreflang="it"]')).toHaveAttribute('href', `${SITE}${id}?lang=it`);
   await expect(page.locator('link[rel="alternate"][type="application/rss+xml"]')).toHaveAttribute(
     'href',
     `${SITE}/feed.xml?lang=it`,
@@ -34,13 +45,36 @@ test('a poem page names its language versions, x-default and the feed', async ({
   // The poem opens with its title; the description starts after it.
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /^ha passi di foglia/);
 
-  const englishOnly = await poemId(page, KETTLE);
-  await page.goto(`/poeme/${englishOnly}`);
+  const englishOnly = await poemPage(page, KETTLE);
+  await page.goto(englishOnly);
   await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(2);
-  await expect(page.locator('link[hreflang="en-US"]')).toHaveAttribute(
-    'href',
-    `${SITE}/poeme/${englishOnly}?lang=en-US`,
-  );
+  await expect(page.locator('link[hreflang="en-US"]')).toHaveAttribute('href', `${SITE}${englishOnly}?lang=en-US`);
+  // An outdated title in the address still finds the poem and moves to the current one.
+  const renamed = await page.request.get(englishOnly.replace(/^\/poeme\/[a-z0-9-]+-/, '/poeme/un-titlu-vechi-'), {
+    maxRedirects: 0,
+  });
+  expect(renamed.status()).toBe(308);
+  expect(renamed.headers().location).toBe(englishOnly);
+});
+
+test('/poeme leads to the collection, keeping the language', async ({ request }) => {
+  for (const [from, to] of [
+    ['/poeme', '/#collection'],
+    ['/poeme?lang=fr', '/?lang=fr#collection'],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status(), from).toBe(308);
+    expect(response.headers().location, from).toBe(to);
+  }
+});
+
+test('the home page names the site and its author for search engines', async ({ page }) => {
+  await page.goto('/?lang=fr');
+  const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  const [site, person] = data['@graph'];
+  expect(site).toMatchObject({ '@type': 'WebSite', name: 'Poetio', url: `${SITE}/?lang=fr`, inLanguage: 'fr' });
+  expect(site.author['@id']).toBe(person['@id']);
+  expect(person).toMatchObject({ '@type': 'Person', name: 'Dan Enache', url: `${SITE}/autor?lang=fr` });
 });
 
 test('collection pages list all six languages and x-default', async ({ page }) => {
@@ -54,8 +88,8 @@ test('collection pages list all six languages and x-default', async ({ page }) =
 });
 
 test('the sitemap lists each language version once, and every address answers', async ({ page, request }) => {
-  const id = await poemId(page, meeting.title);
-  const englishOnly = await poemId(page, KETTLE);
+  const id = await poemPage(page, meeting.title);
+  const englishOnly = await poemPage(page, KETTLE);
   const response = await request.get('/sitemap.xml');
   expect(response.status()).toBe(200);
   const xml = await response.text();
@@ -63,22 +97,22 @@ test('the sitemap lists each language version once, and every address answers', 
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
   expect(new Set(locs).size).toBe(locs.length);
   for (const language of ['', '?lang=en-US', '?lang=fr', '?lang=de', '?lang=es', '?lang=it'])
-    expect(locs).toContain(`${SITE}/poeme/${id}${language}`);
-  expect(locs).toContain(`${SITE}/poeme/${englishOnly}?lang=en-US`);
-  expect(locs).not.toContain(`${SITE}/poeme/${englishOnly}?lang=it`);
-  expect(xml).toContain(`<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/poeme/${id}"/>`);
+    expect(locs).toContain(`${SITE}${id}${language}`);
+  expect(locs).toContain(`${SITE}${englishOnly}?lang=en-US`);
+  expect(locs).not.toContain(`${SITE}${englishOnly}?lang=it`);
+  expect(xml).toContain(`<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${id}"/>`);
   for (const loc of locs) expect((await request.get(loc.replace(SITE, ''))).status(), loc).toBe(200);
 });
 
 test('the RSS feed carries the poems in the chosen language', async ({ page, request }) => {
-  const id = await poemId(page, meeting.title);
+  const id = await poemPage(page, meeting.title);
   const response = await request.get('/feed.xml?lang=it');
   expect(response.headers()['content-type']).toContain('application/rss+xml');
   const xml = await response.text();
   expect(await wellFormed(page, xml)).toBe(true);
   expect(xml).toContain('<language>it</language>');
   expect(xml).toContain(`<title>${meeting.it_title}</title>`);
-  expect(xml).toContain(`<link>${SITE}/poeme/${id}?lang=it</link>`);
+  expect(xml).toContain(`<link>${SITE}${id}?lang=it</link>`);
   expect(xml).toContain('<description>ha passi di foglia');
   // Without an Italian version a poem appears as its original, as on the site.
   expect(xml).toContain(`<title>${KETTLE}`);
@@ -86,11 +120,11 @@ test('the RSS feed carries the poems in the chosen language', async ({ page, req
   const romanian = await (await request.get('/feed.xml')).text();
   expect(romanian).toContain('<language>ro</language>');
   expect(romanian).toContain(`<title>${meeting.title}</title>`);
-  expect(romanian).toContain(`<link>${SITE}/poeme/${id}</link>`);
+  expect(romanian).toContain(`<link>${SITE}${id}</link>`);
 });
 
 test('a film keeps one address in every site language and in the sitemap', async ({ page, request, baseURL }) => {
-  const owner = { 'oai-authenticated-user-email': OWNER_EMAIL, Origin: baseURL };
+  const owner = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
   const file = crypto.randomUUID(),
     id = crypto.randomUUID();
   const upload = await request.post('/api/video-files', {

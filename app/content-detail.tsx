@@ -4,6 +4,7 @@ import type { Poem, SiteLanguage } from '@/lib/poem-types';
 import { videoPosterPath, type Video } from '@/lib/video-types';
 import { collectionReturnHref, type PoemCard } from '@/lib/poem-collection';
 import { contentPath, poemHref } from '@/lib/content-metadata';
+import { poemPath } from '@/lib/poem-path';
 import { pick, rememberSiteLanguage, withSiteLanguage } from '@/lib/site-language';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
@@ -26,13 +27,12 @@ export default function ContentDetail({
   video?: Video;
   language: SiteLanguage;
   backHref?: string;
-  recommendation?: Pick<PoemCard, 'id' | 'title' | 'language' | 'theme'> | null;
+  recommendation?: Pick<PoemCard, 'id' | 'path' | 'title' | 'language' | 'theme'> | null;
 }) {
   const [copied, setCopied] = useState(false);
   const [manualLink, setManualLink] = useState('');
   const item = poem ?? video!;
-  const kind = poem ? 'poem' : 'video';
-  const path = contentPath(kind, item.id);
+  const path = poem ? poemPath(poem) : contentPath('video', item.id);
   const collectionPath = poem
     ? (backHref ?? withSiteLanguage('/#collection', language))
     : withSiteLanguage('/video', language);
@@ -168,7 +168,7 @@ export default function ContentDetail({
                 </>
               )}
             </p>
-            <a lang={recommendation.language} href={poemHref(recommendation.id, language, collectionPath)}>
+            <a lang={recommendation.language} href={poemHref(recommendation.path, language, collectionPath)}>
               {recommendation.title} →
             </a>
           </aside>

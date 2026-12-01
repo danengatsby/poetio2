@@ -31,7 +31,7 @@ test('the sale page sells the book on Poetio: price, delivery, stock and quantit
 });
 
 test('a changed delivery price requires the buyer to accept the new quote', async ({ page, request, baseURL }) => {
-  const headers = { 'oai-authenticated-user-email': OWNER_EMAIL, Origin: baseURL };
+  const headers = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
   await page.goto(salePath);
   await page.getByRole('link', { name: 'Cumpără acum' }).click();
   await fillAddress(page);
@@ -183,7 +183,7 @@ test('the terms name the seller, the 14-day withdrawal with its form, the guaran
 });
 
 test.describe('owner', () => {
-  test.use({ extraHTTPHeaders: { 'oai-authenticated-user-email': OWNER_EMAIL } });
+  test.use({ extraHTTPHeaders: { 'x-poetio-owner': OWNER_EMAIL } });
 
   test('the owner confirms and ships one order and cancels the other; the copy returns to stock', async ({ page }) => {
     await page.goto('/admin/comenzi');

@@ -3,7 +3,7 @@ import { OWNER_EMAIL } from './fixture.mjs';
 import { readFileSync } from 'node:fs';
 
 test('an editor publishes, revises and removes subtitles on two films', async ({ page, request, baseURL }) => {
-  const owner = { 'oai-authenticated-user-email': OWNER_EMAIL, Origin: baseURL };
+  const owner = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
   const file = crypto.randomUUID();
   const upload = await request.post('/api/video-files', {
     headers: { ...owner, 'Content-Type': 'video/mp4', 'X-File-Name': 'clip.mp4', 'X-Upload-Id': file },
@@ -31,7 +31,7 @@ test('an editor publishes, revises and removes subtitles on two films', async ({
       'src',
       '/api/videos/' + id + '/subtitles',
     );
-    await page.setExtraHTTPHeaders({ 'oai-authenticated-user-email': OWNER_EMAIL });
+    await page.setExtraHTTPHeaders({ 'x-poetio-owner': OWNER_EMAIL });
     await page.goto('/admin/video');
     await page.getByRole('button', { name: new RegExp(title) }).click();
     await page.getByLabel('Subtitrare WebVTT').fill(data.subtitle_text.replace('Vers', 'Vers revizuit'));

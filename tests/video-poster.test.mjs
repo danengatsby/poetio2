@@ -180,7 +180,7 @@ function database({ files = [], audio = [], published = new Set() }) {
     },
   };
 }
-const owner = { 'oai-authenticated-user-email': 'owner@example.test' };
+const owner = { 'x-poetio-owner': 'owner@example.test' };
 const still = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600, 1)]);
 
 test('a still is public only while its film is published, and is revalidated rather than re-sent', async () => {

@@ -5,7 +5,7 @@ import { listVideos } from '@/db/videos';
 import { isOwnerEmail } from '@/lib/access';
 import { pageMetadata } from '@/lib/content-metadata';
 import { requestLanguage } from '@/lib/request-language';
-import { getChatGPTUser } from '../chatgpt-auth';
+import { getAdminEmail } from '../admin-auth';
 import VideoGallery from './video-gallery';
 import { pick } from '@/lib/site-language';
 export const dynamic = 'force-dynamic';
@@ -36,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export default async function VideoPage() {
   const language = await requestLanguage();
-  const canAdmin = isOwnerEmail((await getChatGPTUser())?.email);
+  const canAdmin = isOwnerEmail(await getAdminEmail());
   let videos: VideoWithCommentCount[] = [];
   let failed = false;
   try {

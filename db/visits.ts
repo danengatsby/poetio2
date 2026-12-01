@@ -16,6 +16,7 @@ import {
   type PlaceFields,
   type VisitRange,
 } from '../lib/visits';
+import { parsePoemRef } from '../lib/poem-path';
 
 type Row = Record<string, unknown>;
 
@@ -324,19 +325,27 @@ async function pageTitles(db: Database, paths: string[]) {
   const titles: Record<string, string> = {};
   for (const [segment, table] of CONTENT) {
     const ids = new Map<string, string[]>();
+    const keys = new Map<string, string[]>();
     for (const path of paths) {
-      // UUIDs, and the ids of the original sample poems (original-1).
-      const id = path.match(new RegExp(`^/${segment}/([A-Za-z0-9-]{1,64})(?:/|$)`))?.[1];
-      if (id) ids.set(id, [...(ids.get(id) ?? []), path]);
+      // UUIDs, the ids of the original sample poems (original-1), and poem addresses
+      // ending in an eight-character key (/poeme/<title>-<key>, lib/poem-path.ts).
+      const ref = path.match(new RegExp(`^/${segment}/([A-Za-z0-9-]{1,128})(?:/|$)`))?.[1];
+      const parsed = ref && (segment === 'poeme' ? parsePoemRef(ref) : { id: ref });
+      if (!parsed) continue;
+      const [map, key] = 'id' in parsed ? [ids, parsed.id] : [keys, parsed.prefix];
+      map.set(key, [...(map.get(key) ?? []), path]);
     }
-    if (!ids.size) continue;
+    if (!ids.size && !keys.size) continue;
+    const marks = (map: Map<string, string[]>) => [...map.keys()].map(() => '?').join(', ') || 'NULL';
     const rows = (
       await db
-        .prepare(`SELECT id, title FROM ${table} WHERE id IN (${[...ids.keys()].map(() => '?').join(', ')})`)
-        .bind(...ids.keys())
+        .prepare(`SELECT id, title FROM ${table} WHERE id IN (${marks(ids)}) OR substr(id, 1, 8) IN (${marks(keys)})`)
+        .bind(...ids.keys(), ...keys.keys())
         .all<{ id: string; title: string }>()
     ).results;
-    for (const row of rows) for (const path of ids.get(row.id) ?? []) titles[path] = row.title;
+    for (const row of rows)
+      for (const path of [...(ids.get(row.id) ?? []), ...(keys.get(row.id.slice(0, 8)) ?? [])])
+        titles[path] = row.title;
   }
   return titles;
 }

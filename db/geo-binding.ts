@@ -7,7 +7,7 @@ export type GeoLocator = {
   info(): { type: string; built: number } | null;
 };
 
-/** The VPS's local IP location database; absent on Cloudflare, which reports the place itself. */
+/** The local IP location database (server/geoip.mjs); undefined until one is installed. */
 export function getGeoLocator(): GeoLocator | undefined {
   return (env as unknown as { GEOIP?: GeoLocator }).GEOIP;
 }

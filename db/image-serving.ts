@@ -1,4 +1,4 @@
-import { AppError, isOwnerEmail } from '../lib/access';
+import { AppError, isOwnerRequest } from '../lib/access';
 import { getImage, validImageId, type ImageBucket, type StoredImage } from './images';
 import type { Database } from './poems';
 
@@ -23,7 +23,7 @@ export async function serveImage(
   if (width !== null && !widths.includes(width)) throw new AppError(400, 'Dimensiunea imaginii este nevalidă.');
   const image = await getImage(db, id);
   if (!image) return missing();
-  const owner = isOwnerEmail(request.headers.get('oai-authenticated-user-email'));
+  const owner = isOwnerRequest(request);
   // Re-check attachment before any 304 or derivative response, including cache hits.
   if (
     !owner &&

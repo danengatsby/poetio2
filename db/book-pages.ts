@@ -1,5 +1,5 @@
 import { env } from '../server/vps-env';
-import { AppError, isOwnerEmail } from '../lib/access';
+import { AppError, isOwnerRequest } from '../lib/access';
 import { getBookFile, validBookFileId, type StoredBookFile } from './book-files';
 import type { Database } from './poems';
 type Renderer = {
@@ -11,8 +11,7 @@ export async function readableBookFile(db: Database, request: Request, id: strin
   const file = await getBookFile(db, id);
   if (
     !file ||
-    (!isOwnerEmail(request.headers.get('oai-authenticated-user-email')) &&
-      !(await db.prepare('SELECT id FROM books WHERE file_id = ? LIMIT 1').bind(id).first()))
+    (!isOwnerRequest(request) && !(await db.prepare('SELECT id FROM books WHERE file_id = ? LIMIT 1').bind(id).first()))
   )
     throw new AppError(404, 'Cartea nu este disponibilă.');
   return file;

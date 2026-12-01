@@ -13,7 +13,7 @@ test('the editor previews and publishes a separate recording for each extra lang
     ['es', 'Español'],
     ['it', 'Italiano'],
   ];
-  await page.setExtraHTTPHeaders({ 'oai-authenticated-user-email': OWNER_EMAIL });
+  await page.setExtraHTTPHeaders({ 'x-poetio-owner': OWNER_EMAIL });
   const openEditor = async () => {
     await page.goto('/admin');
     await page.getByRole('button', { name: new RegExp(fixturePoems[0].title) }).click();

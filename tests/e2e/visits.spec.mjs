@@ -28,7 +28,7 @@ test('a reader’s pages appear in /admin/vizite with IP and place; the owner’
   await reader.close();
 
   const owner = await browser.newContext({
-    extraHTTPHeaders: { 'x-real-ip': OWNER_IP, 'oai-authenticated-user-email': OWNER_EMAIL },
+    extraHTTPHeaders: { 'x-real-ip': OWNER_IP, 'x-poetio-owner': OWNER_EMAIL },
   });
   const ownPage = await owner.newPage();
   report = reported(ownPage);
@@ -139,7 +139,7 @@ test('the visit in which a reader places an order shows it in the Accesări tabl
   expect((await report).status()).toBe(204);
   await buyer.close();
 
-  const owner = await browser.newContext({ extraHTTPHeaders: { 'oai-authenticated-user-email': OWNER_EMAIL } });
+  const owner = await browser.newContext({ extraHTTPHeaders: { 'x-poetio-owner': OWNER_EMAIL } });
   const ownPage = await owner.newPage();
   await ownPage.goto('/admin/vizite');
   const row = ownPage.locator('.visits-access tbody tr').filter({ hasText: BUYER_IP });

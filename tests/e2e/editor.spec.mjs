@@ -3,7 +3,7 @@ import { expect, test } from './test.mjs';
 import { OWNER_EMAIL } from './fixture.mjs';
 
 // The app trusts this header; on the VPS only nginx sets it, after Basic Auth.
-test.use({ extraHTTPHeaders: { 'oai-authenticated-user-email': OWNER_EMAIL } });
+test.use({ extraHTTPHeaders: { 'x-poetio-owner': OWNER_EMAIL } });
 
 const image = {
   name: 'rain.webp',

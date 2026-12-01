@@ -140,7 +140,7 @@ test('phone: the sale page shows the title, then the covers and the purchase box
 });
 
 test.describe('editor', () => {
-  test.use({ extraHTTPHeaders: { 'oai-authenticated-user-email': OWNER_EMAIL } });
+  test.use({ extraHTTPHeaders: { 'x-poetio-owner': OWNER_EMAIL } });
 
   test("a price set in the editor puts that cover on sale, in the reader's format", async ({ page }) => {
     await page.goto('/admin/carti');

@@ -10,6 +10,7 @@ import {
 } from '../lib/poem-collection';
 import { EXTRA_LANGUAGES, isExtraLanguage, type SiteLanguage } from '../lib/poem-types';
 import { searchPredicate } from '../lib/poem-search';
+import { poemPath } from '../lib/poem-path';
 
 /** SQL that is true when a version (translated, fr, de…) has both a title and a text. */
 export const present = (prefix: string) =>
@@ -32,10 +33,11 @@ export async function feedPoems(db: Database, language: SiteLanguage) {
   const { display } = poemColumns(language);
   const rows = await db
     .prepare(
-      `SELECT id,author,created_at,updated_at,${display('title')} AS title,${display('theme')} AS theme,${display('content')} AS content FROM poems ORDER BY created_at DESC,id ASC LIMIT 50`,
+      `SELECT id,poems.title AS source_title,author,created_at,updated_at,${display('title')} AS title,${display('theme')} AS theme,${display('content')} AS content FROM poems ORDER BY created_at DESC,id ASC LIMIT 50`,
     )
     .all<{
       id: string;
+      source_title: string;
       author: string;
       created_at: number;
       updated_at: number;
@@ -43,16 +45,19 @@ export async function feedPoems(db: Database, language: SiteLanguage) {
       theme: string;
       content: string;
     }>();
-  return rows.results;
+  return rows.results.map(({ source_title, ...poem }) => ({
+    ...poem,
+    path: poemPath({ id: poem.id, title: source_title }),
+  }));
 }
 
 export async function nextPoem(db: Database, current: { id: string; created_at: number }, language: SiteLanguage) {
   const { display, locale } = poemColumns(language);
   // Cycle forward in collection order, giving poems on the same original theme priority.
   await rebuildPendingPoemSearch(db);
-  return db
+  const next = await db
     .prepare(
-      `SELECT poems.id, ${display('title')} AS title, ${locale} AS language,
+      `SELECT poems.id, poems.title AS source_title, ${display('title')} AS title, ${locale} AS language,
       CASE WHEN current.theme <> '' AND candidate.theme = current.theme THEN ${display('theme')} ELSE '' END AS theme
     FROM poems JOIN poem_search AS candidate ON candidate.poem_id = poems.id
     JOIN poem_search AS current ON current.poem_id = ?
@@ -61,7 +66,10 @@ export async function nextPoem(db: Database, current: { id: string; created_at: 
       (poems.created_at, poems.id) > (?, ?) DESC, poems.created_at, poems.id LIMIT 1`,
     )
     .bind(current.id, current.id, current.created_at, current.id)
-    .first<Pick<PoemCard, 'id' | 'title' | 'language' | 'theme'>>();
+    .first<Pick<PoemCard, 'id' | 'title' | 'language' | 'theme'> & { source_title: string }>();
+  if (!next) return null;
+  const { source_title, ...poem } = next;
+  return { ...poem, path: poemPath({ id: poem.id, title: source_title }) };
 }
 
 export async function listPoemCards(
@@ -136,7 +144,7 @@ export async function listPoemCards(
   // Return the complete reading text only for the selected language and page.
   const rows = await db
     .prepare(
-      `SELECT id, author, source_language, ${AUDIO_FIELDS.join(', ')},
+      `SELECT id, poems.title AS source_title, author, source_language, ${AUDIO_FIELDS.join(', ')},
     ${display('title')} AS title, ${display('theme')} AS theme,
     ${display('content')} AS content,
     ${locale} AS language,
@@ -145,10 +153,11 @@ export async function listPoemCards(
     FROM poems ${where} ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`,
     )
     .bind(...bindings, POEM_PAGE_SIZE, (page - 1) * POEM_PAGE_SIZE)
-    .all<Omit<PoemCard, 'has_translation'> & { has_translation: number }>();
+    .all<Omit<PoemCard, 'has_translation' | 'path'> & { has_translation: number; source_title: string }>();
   return {
-    poems: rows.results.map(row => ({
+    poems: rows.results.map(({ source_title, ...row }) => ({
       ...row,
+      path: poemPath({ id: row.id, title: source_title }),
       has_translation: Boolean(row.has_translation),
     })),
     filters,

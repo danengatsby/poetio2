@@ -28,6 +28,10 @@ Serverul de producție nu mai compilează și nu mai rulează verificările grel
 
 Dovezile fiecărei publicări (arhiva, manifestele, rezultatul migrării, jurnalul preview-ului, activarea) se scriu în `/var/www/Poetio/publicari/<release>/`.
 
+## Versiunea Node
+
+`release.py` folosește primul Node cel puțin la fel de nou ca versiunea majoră din `.nvmrc`, în ordinea: `POETIO_NODE`, `/opt/poetio-node/bin/node` (cel din `poetio.service`), `/usr/local/bin/node`, apoi `node` din PATH. Dacă niciunul nu e potrivit, se oprește înainte de orice modificare.
+
 ## Dependențe
 
 Dacă `package-lock.json` e identic cu cel din release-ul activ, `node_modules` se partajează prin legături fizice. Fișierele astfel legate nu se modifică și nu li se schimbă proprietarul. Dacă lockfile-ul s-a schimbat, rulează mai întâi `npm ci` în `sursa/`. Scriptul verifică pachet cu pachet că arborele instalat corespunde lockfile-ului, apoi îl copiază.

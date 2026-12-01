@@ -73,7 +73,7 @@ async function waitForServer() {
 try {
   await waitForServer();
   const { translationProvenance } = await tsImport('../../lib/translation-provenance.ts', import.meta.url);
-  const owner = { Origin: base, 'oai-authenticated-user-email': OWNER_EMAIL };
+  const owner = { Origin: base, 'x-poetio-owner': OWNER_EMAIL };
   for (const [index, poem] of fixturePoems.entries()) {
     const body = { id: crypto.randomUUID(), ...poem };
     if (index < 2) {
@@ -97,7 +97,7 @@ try {
     if (poem.it_content) body.it_provenance = await translationProvenance(poem, 'manual', 'it');
     const response = await fetch(base + '/api/poems', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: base, 'oai-authenticated-user-email': OWNER_EMAIL },
+      headers: { 'Content-Type': 'application/json', Origin: base, 'x-poetio-owner': OWNER_EMAIL },
       body: JSON.stringify(body),
     });
     if (response.status !== 201) throw new Error(`Adding "${poem.title}" failed: ${await response.text()}`);

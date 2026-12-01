@@ -7,7 +7,8 @@ OnSuccess=poetio-alert@%n.service
 
 [Service]
 Type=oneshot
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# The restore check starts the application with `node` from PATH: the site's Node 24 comes first.
+Environment=PATH=/opt/poetio-node/bin:/usr/local/bin:/usr/bin:/bin
 User=root
 Group=root
 # Seven verified archives stay here; older copies are kept off-site (poetio-offsite.timer).

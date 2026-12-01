@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import type { SiteLanguage } from './poem-types';
 import { pick, SITE_LANGUAGES } from './site-language';
 export const siteOrigin = 'https://poetio.cloud';
-export const contentPath = (kind: 'poem' | 'video' | 'book', id: string) =>
-  `${kind === 'poem' ? '/poeme' : kind === 'book' ? '/carti' : '/video'}/${encodeURIComponent(id)}`;
-export function poemHref(id: string, language: SiteLanguage, returnTo: string) {
-  return contentPath('poem', id) + '?' + new URLSearchParams({ lang: language, returnTo });
+/** A film's or a book's page. A poem's page is named after its title: poemPath (lib/poem-path.ts). */
+export const contentPath = (kind: 'video' | 'book', id: string) =>
+  `${kind === 'book' ? '/carti' : '/video'}/${encodeURIComponent(id)}`;
+/** A poem's page (`path` from poemPath) in a site language, remembering where the reader came from. */
+export function poemHref(path: string, language: SiteLanguage, returnTo: string) {
+  return path + '?' + new URLSearchParams({ lang: language, returnTo });
 }
 
 export function excerpt(text: string, fallback: string) {

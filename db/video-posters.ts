@@ -1,4 +1,4 @@
-import { isOwnerEmail } from '../lib/access';
+import { isOwnerRequest } from '../lib/access';
 import { etagMatches } from './audio';
 import { PUBLIC_IMAGE_CACHE } from './image-serving';
 import type { Database } from './poems';
@@ -18,7 +18,7 @@ export async function serveVideoPoster(
   if (!renderer || !validVideoFileId(id)) return missing();
   const file = await getVideoFile(db, id);
   if (!file) return missing();
-  const owner = isOwnerEmail(request.headers.get('oai-authenticated-user-email'));
+  const owner = isOwnerRequest(request);
   // Re-check publication before any 304, including browser cache hits.
   if (!owner && !(await db.prepare('SELECT id FROM videos WHERE file_id = ? LIMIT 1').bind(id).first()))
     return missing();

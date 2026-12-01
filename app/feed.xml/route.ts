@@ -2,7 +2,7 @@
 // Each item carries the beginning of the poem and links to its page, where it is read in full.
 import { getPoemDb } from '@/db/binding';
 import { feedPoems } from '@/db/poem-collection';
-import { contentPath, excerpt, feedTitle, languagePath, siteIntro, siteOrigin } from '@/lib/content-metadata';
+import { excerpt, feedTitle, languagePath, siteIntro, siteOrigin } from '@/lib/content-metadata';
 import { withoutLeadingTitle } from '@/lib/poem-collection';
 import { pick, siteLanguage } from '@/lib/site-language';
 
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const language = siteLanguage(new URL(request.url).searchParams.get('lang'));
   const poems = await feedPoems(getPoemDb(), language);
   const items = poems.map(poem => {
-    const link = siteOrigin + languagePath(contentPath('poem', poem.id), language);
+    const link = siteOrigin + languagePath(poem.path, language);
     return (
       '<item>' +
       `<title>${xml(poem.title)}</title>` +

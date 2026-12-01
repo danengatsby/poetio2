@@ -1,7 +1,9 @@
-import { getChatGPTUser } from './chatgpt-auth';
+import { getAdminEmail } from './admin-auth';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { pageMetadata, siteIntro } from '@/lib/content-metadata';
+import { languagePath, pageMetadata, safeJsonLd, siteIntro, siteOrigin } from '@/lib/content-metadata';
+import { biographySource } from '@/lib/dan-enache';
+import type { SiteLanguage } from '@/lib/poem-types';
 import { siteCopy } from '@/lib/site-language';
 import { requestLanguage } from '@/lib/request-language';
 import { isOwnerEmail } from '@/lib/access';
@@ -14,12 +16,39 @@ export async function generateMetadata(): Promise<Metadata> {
   const language = await requestLanguage();
   return pageMetadata({ ...siteIntro[language], path: '/', language });
 }
+// Search engines read the site's name and its author from here (each poem page describes its poem).
+function siteJsonLd(language: SiteLanguage) {
+  const person = siteOrigin + '/autor#person';
+  return safeJsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': siteOrigin + '/#website',
+        name: 'Poetio',
+        url: siteOrigin + languagePath('/', language),
+        description: siteIntro[language].description,
+        inLanguage: language,
+        author: { '@id': person },
+      },
+      {
+        '@type': 'Person',
+        '@id': person,
+        name: 'Dan Enache',
+        url: siteOrigin + languagePath('/autor', language),
+        image: siteOrigin + '/assets/dan-enache.jpg',
+        jobTitle: 'Poet',
+        sameAs: [biographySource],
+      },
+    ],
+  });
+}
 export default async function Home({ searchParams }: { searchParams: Promise<CollectionParams> }) {
   const params = await searchParams;
   const language = await requestLanguage();
   const copy = siteCopy[language];
-  const user = await getChatGPTUser();
-  const canAdmin = isOwnerEmail(user?.email);
+  const email = await getAdminEmail();
+  const canAdmin = isOwnerEmail(email);
   let collection: PoemCollection | null = null;
   try {
     collection = await listPoemCards(getPoemDb(), params, language);
@@ -45,10 +74,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
       </main>
     );
   return (
-    <Showcase
-      collection={collection}
-      canAdmin={canAdmin}
-      initialPoem={typeof params.poem === 'string' ? params.poem : undefined}
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language) }} />
+      <Showcase
+        collection={collection}
+        canAdmin={canAdmin}
+        initialPoem={typeof params.poem === 'string' ? params.poem : undefined}
+      />
+    </>
   );
 }

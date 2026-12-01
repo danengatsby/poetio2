@@ -5,7 +5,7 @@ import { tsImport } from 'tsx/esm/api';
 
 const { isOwnerEmail, requireOwner } = await tsImport('../lib/access.ts', import.meta.url);
 const request = email =>
-  new Request('https://poetio.cloud/api/poems', email ? { headers: { 'oai-authenticated-user-email': email } } : {});
+  new Request('https://poetio.cloud/api/poems', email ? { headers: { 'x-poetio-owner': email } } : {});
 
 test('without POETIO_OWNER_EMAIL nobody is the owner', () => {
   delete process.env.POETIO_OWNER_EMAIL;
@@ -27,4 +27,49 @@ test('the configured address matches regardless of case and surrounding spaces',
   assert.throws(() => requireOwner(request('other@example.test')), { status: 403 });
   assert.throws(() => requireOwner(request()), { status: 401 });
   delete process.env.POETIO_OWNER_EMAIL;
+});
+
+test('only the header nginx sets identifies the owner; the name used before December 2026 is ignored', () => {
+  process.env.POETIO_OWNER_EMAIL = 'owner@example.test';
+  const legacy = new Request('https://poetio.cloud/api/poems', {
+    headers: { 'oai-authenticated-user-email': 'owner@example.test' },
+  });
+  assert.throws(() => requireOwner(legacy), { status: 401 });
+  delete process.env.POETIO_OWNER_EMAIL;
+});
+
+// nginx sends the owner's address only from $poetio_owner, which is empty unless a location
+// that asks for the administration password sets it (deploy/poetio-app.conf, poetio-proxy.conf).
+test('nginx sends the owner header from one variable, set only behind the administration password', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const read = name => readFileSync(new URL('../deploy/' + name, import.meta.url), 'utf8');
+  const proxy = read('poetio-proxy.conf');
+  assert.match(proxy, /^proxy_set_header X-Poetio-Owner \$poetio_owner;$/m);
+  assert.match(proxy, /^proxy_set_header oai-authenticated-user-email \$poetio_owner;$/m);
+  const app = read('poetio-app.conf').replace(/#.*$/gm, '');
+  const reset = app.indexOf('set $poetio_owner "";');
+  assert(reset >= 0 && reset < app.search(/^location /m), 'app.conf empties $poetio_owner before any location');
+  const confs = readdirSync(new URL('../deploy/', import.meta.url)).filter(name => name.endsWith('.conf'));
+  let protectedLocations = 0;
+  for (const name of confs) {
+    const text = read(name).replace(/#.*$/gm, '');
+    if (name !== 'poetio-proxy.conf') {
+      assert.doesNotMatch(text, /proxy_set_header\s+(x-poetio-owner|oai-authenticated-user-email)/i, name);
+      for (const [line] of text.matchAll(/set \$poetio_owner\b[^;]*;/g))
+        assert(['set $poetio_owner "";', 'set $poetio_owner $poetio_owner_email;'].includes(line), `${name}: ${line}`);
+    }
+    // Each location block that sets the address must also require the password.
+    for (const match of text.matchAll(/location\s[^{]*\{/g)) {
+      let depth = 1,
+        end = match.index + match[0].length;
+      while (depth && end < text.length) depth += { '{': 1, '}': -1 }[text[end++]] ?? 0;
+      const block = text.slice(match.index, end);
+      if (!block.includes('set $poetio_owner $poetio_owner_email;')) continue;
+      protectedLocations++;
+      assert.match(block, /auth_basic "[^"]+";/, `${name}: ${match[0]}`);
+      assert.match(block, /auth_basic_user_file \/etc\/poetio\/admin\.htpasswd;/, `${name}: ${match[0]}`);
+    }
+  }
+  // The administration area, its named fallbacks, and the three upload addresses.
+  assert.equal(protectedLocations, 6);
 });

@@ -13,6 +13,8 @@ export type CollectionFilters = {
 };
 export type PoemCard = Record<AudioField, string | null> & {
   id: string;
+  /** The poem's page, from its original title (lib/poem-path.ts). */
+  path: string;
   title: string;
   author: string;
   theme: string;

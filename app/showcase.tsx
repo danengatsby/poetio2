@@ -48,7 +48,7 @@ export default function Showcase({
       const href =
         filters.translation === 'all'
           ? collectionPageHref(nextFilters, page, selected.id)
-          : poemHref(selected.id, value, collectionHref(nextFilters, page, selected.id));
+          : poemHref(selected.path, value, collectionHref(nextFilters, page, selected.id));
       window.location.assign(href + '#poem-language');
     } else {
       window.location.assign(collectionHref(nextFilters, page, selectedId));

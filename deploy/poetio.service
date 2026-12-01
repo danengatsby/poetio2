@@ -17,7 +17,10 @@ Environment=POETIO_MEDIA_ACCEL=1
 # runtime.env (root 0600) holds POETIO_OWNER_EMAIL, the administrator's address; without it
 # administration stays closed (deploy/poetio-owner.conf.example has the matching nginx line).
 EnvironmentFile=-/etc/poetio/runtime.env
-ExecStart=/usr/local/bin/node /var/www/Poetio/current/scripts/start-vps.mjs
+# Node from .nvmrc (24.x), through a link that survives version changes:
+#   ln -sfn /opt/node-v24.21.0-linux-x64 /opt/poetio-node
+# Do not use /usr/local/bin/node: on this server it is another site's Node 22.
+ExecStart=/opt/poetio-node/bin/node /var/www/Poetio/current/scripts/start-vps.mjs
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15

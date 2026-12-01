@@ -260,7 +260,10 @@ test('sitemap returns only paths and timestamps even for large poem bodies', asy
     .prepare('INSERT INTO videos (id,title,file_id,created_at,updated_at) VALUES(?,?,?,?,?)')
     .run(film, 'Film', still, 1, 2);
   const entries = await sitemapEntries(db);
-  const entry = entries.find(row => row.path === '/poeme/' + id);
+  const { poemPath } = require(join(compiled, 'lib/poem-path.js'));
+  const title = sqlite.prepare('SELECT title FROM poems WHERE id=?').get(id).title;
+  const entry = entries.find(row => row.path === poemPath({ id, title }));
+  assert.match(entry.path, /^\/poeme\/[a-z0-9-]*[0-9a-f]{8}$/);
   assert.equal(entry.updated, 1);
   assert.deepEqual(entry.languages, ['ro', 'en-US', 'it']);
   assert.deepEqual(entries.find(row => row.path === '/autor').languages, ['ro', 'en-US', 'fr', 'de', 'es', 'it']);

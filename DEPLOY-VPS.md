@@ -30,7 +30,7 @@ Administrare: https://poetio.cloud/admin
 
 HTTP și `www.poetio.cloud` redirecționează permanent către `https://poetio.cloud`, păstrând calea și parametrii. Adresa vechiului VPS, `159.69.200.202:8096`, nu face parte din instalarea actuală.
 
-Aplicația rulează ca serviciu `poetio.service`, cu utilizatorul dedicat `poetio`, pe `127.0.0.1:4106`, folosind Node 24.21.0 din `/usr/local/bin/node`. Nginx furnizează HTTPS pe portul 443 pentru domeniu și validează parola pentru administrare și operațiile de scriere. Identitatea trimisă aplicației este generată numai după această validare. Headerul de identitate primit de la vizitatori este eliminat.
+Aplicația rulează ca serviciu `poetio.service`, cu utilizatorul dedicat `poetio`, pe `127.0.0.1:4106`, folosind Node 24.21.0 din `/opt/poetio-node` (legătură către `/opt/node-v24.21.0-linux-x64`). `/usr/local/bin/node` de pe acest server este Node 22, folosit de alt site, și nu poate porni Poetio. Nginx furnizează HTTPS pe portul 443 pentru domeniu și validează parola pentru administrare și operațiile de scriere. Adresa administratorului ajunge la aplicație în antetul `X-Poetio-Owner`, din variabila `$poetio_owner`: `app.conf` o golește pentru orice cerere și o completează doar în locațiile care cer parola, iar `proxy.conf` trimite antetul din ea în fiecare locație, deci copia trimisă de un vizitator nu ajunge niciodată la aplicație. Testul `tests/access.test.mjs` verifică această structură.
 
 Meniul „Administrare” este vizibil și fără autentificare. Accesarea lui deschide solicitarea de utilizator și parolă a browserului, prin HTTPS. Contul administrativ configurat pe VPS este `admin`; parola se păstrează în `/etc/poetio/admin-credentials.txt`, disponibil numai administratorului serverului. Nginx folosește hashul parolei din `/etc/poetio/admin.htpasswd`. Aceste fișiere nu intră în Git sau în directorul public.
 
@@ -50,7 +50,7 @@ Din 23 noiembrie 2026 există o singură compilare, cea pentru Node.js (`npm run
 
 **Domeniu și certificat HTTPS**
 
-DNS: înregistrarea `A` pentru `poetio.cloud` indică `3.66.232.196`, iar `www` este un `CNAME` către `poetio.cloud`. Nu publica o înregistrare `AAAA` înainte de configurarea și verificarea accesului IPv6.
+DNS: din 1 decembrie 2026, înregistrarea `A` pentru `poetio.cloud` indică `16.192.96.187` (înainte `3.66.232.196`), iar `www` este un `CNAME` către `poetio.cloud`. Nu publica o înregistrare `AAAA` înainte de configurarea și verificarea accesului IPv6.
 
 Certificatul Let's Encrypt pentru ambele nume este în `/etc/letsencrypt/live/poetio.cloud/`. Reînnoirea automată folosește `certbot.timer`, provocări HTTP în `/var/www/poetio-acme/.well-known/acme-challenge/` și hookul `/etc/poetio/renew-nginx.sh`, care verifică și reîncarcă Nginx după reînnoire. Portul 80 și ruta de validare trebuie să rămână accesibile public.
 
@@ -59,8 +59,8 @@ Fișierele din `deploy/` sunt șabloane. La instalarea actuală au fost adaptate
 - `poetio-cloud.nginx.conf` → `/etc/nginx/sites-available/poetio-cloud` (activat prin legătură în `sites-enabled`), precedat de `limit_req_zone $binary_remote_addr zone=poetio_admin:10m rate=5r/s;`.
 - `poetio.nginx.conf`, destinat vechiului IP, nu este instalat aici.
 - `poetio-app.conf` → `/etc/poetio/app.conf`; `poetio-proxy.conf` → `/etc/poetio/proxy.conf`; `nginx-audio-location.conf` → `/etc/poetio/audio-location.conf`.
-- `poetio.service` → `/etc/systemd/system/poetio.service`, cu `ExecStart=/usr/local/bin/node ...` și `VINEXT_TRUSTED_HOSTS=poetio.cloud`.
-- `poetio-backup.service` include `Environment=PATH=/usr/local/bin:/usr/bin:/bin`, pentru verificarea restaurării cu aceeași versiune Node.
+- `poetio.service` → `/etc/systemd/system/poetio.service`, cu `ExecStart=/opt/poetio-node/bin/node ...` și `VINEXT_TRUSTED_HOSTS=poetio.cloud`. Legătura se creează o dată, cu `ln -sfn /opt/node-v24.21.0-linux-x64 /opt/poetio-node`; la schimbarea versiunii Node se mută doar legătura.
+- `poetio-backup.service` include `Environment=PATH=/opt/poetio-node/bin:/usr/local/bin:/usr/bin:/bin`, pentru verificarea restaurării cu aceeași versiune Node.
 - `poetio-renew-nginx.sh` → `/etc/poetio/renew-nginx.sh`, proprietar `root`, permisiuni `0755`.
 
 La instalarea pe un server nou, activează inițial numai primul bloc `server` din configurația domeniului (HTTP), creează directorul de validare cu acces de citire pentru Nginx și verifică ruta pe ambele nume. Emite apoi certificatul înainte de activarea blocurilor HTTPS:

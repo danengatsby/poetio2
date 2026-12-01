@@ -1,4 +1,4 @@
-import { AppError, isOwnerEmail } from '../lib/access';
+import { AppError, isOwnerRequest, requestEmail } from '../lib/access';
 import { MAX_BOOK_BYTES } from '../lib/book-types';
 import { validImageId } from './images';
 import type { Database } from './poems';
@@ -67,7 +67,7 @@ export async function saveBookFile(db: Database, bucket: AudioBucket, request: R
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('');
-  const owner = request.headers.get('oai-authenticated-user-email')!.trim().toLowerCase();
+  const owner = requestEmail(request);
   const existing = await getBookFile(db, id);
   if (existing) {
     if (existing.owner_email !== owner || existing.content_hash !== hash)
@@ -103,7 +103,7 @@ export async function serveBookFile(db: Database, bucket: AudioBucket, request: 
   if (!validBookFileId(id)) return missing();
   const book = await getBookFile(db, id);
   if (!book) return missing();
-  const owner = isOwnerEmail(request.headers.get('oai-authenticated-user-email'));
+  const owner = isOwnerRequest(request);
   if (!owner) return missing();
   const headers = new Headers({
     'Content-Type': book.content_type,

@@ -1,7 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Use document navigation with the existing administration. */
 import type { Metadata } from 'next';
-import { env } from '@/server/vps-env';
-import { getChatGPTUser, chatGPTSignInPath } from '../../chatgpt-auth';
+import { getAdminEmail } from '../../admin-auth';
 import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
 import type { Book } from '@/lib/book-types';
@@ -10,15 +9,14 @@ import BookAdmin from './book-admin';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Administrare cărți — Poetio', robots: { index: false, follow: false } };
 export default async function BookAdminPage() {
-  const user = await getChatGPTUser();
-  const basic = (env as unknown as { ADMIN_AUTH_MODE?: string }).ADMIN_AUTH_MODE === 'basic';
-  const signInHref = basic ? '/admin/carti' : chatGPTSignInPath('/admin/carti');
-  if (!user || !isOwnerEmail(user.email))
+  const email = await getAdminEmail();
+  const signInHref = '/admin/carti';
+  if (!isOwnerEmail(email))
     return (
       <main className="unavailable shell" lang="ro">
         <h1>Administrare cărți</h1>
         <p>Doar proprietarul site-ului poate administra cărțile.</p>
-        {!user && (
+        {!email && (
           <a className="primary-button" href={signInHref}>
             Autentificare în administrare
           </a>

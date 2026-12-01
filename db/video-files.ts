@@ -1,4 +1,4 @@
-import { AppError, isOwnerEmail } from '../lib/access';
+import { AppError, isOwnerRequest, requestEmail } from '../lib/access';
 import { MAX_VIDEO_BYTES } from '../lib/video-types';
 import { validImageId } from './images';
 import type { Database } from './poems';
@@ -77,7 +77,7 @@ export async function saveVideoFile(db: Database, bucket: AudioBucket, request: 
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('');
-  const owner = request.headers.get('oai-authenticated-user-email')!.trim().toLowerCase();
+  const owner = requestEmail(request);
   const existing = await getVideoFile(db, id);
   if (existing) {
     if (existing.owner_email !== owner || existing.content_hash !== hash)
@@ -112,7 +112,7 @@ export async function serveVideoFile(db: Database, bucket: AudioBucket, request:
   if (!validVideoFileId(id)) return missing();
   const video = await getVideoFile(db, id);
   if (!video) return missing();
-  const owner = isOwnerEmail(request.headers.get('oai-authenticated-user-email'));
+  const owner = isOwnerRequest(request);
   if (!owner && !(await db.prepare('SELECT id FROM videos WHERE file_id = ? LIMIT 1').bind(id).first()))
     return missing();
   if (bucket.accelUri)

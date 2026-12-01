@@ -69,6 +69,7 @@ for (const file of [
   'lib/poem-languages',
   'lib/poem-types',
   'lib/translate-poem',
+  'lib/poem-path',
 ]) {
   mkdirSync(join(output, file.split('/')[0]), { recursive: true });
   const source = readFileSync(new URL(`../${file}.ts`, import.meta.url), 'utf8');
@@ -489,7 +490,7 @@ function imageRequest(bytes, contentType, imageId = crypto.randomUUID()) {
     headers: {
       'content-type': contentType,
       'x-upload-id': imageId,
-      'oai-authenticated-user-email': 'owner@example.test',
+      'x-poetio-owner': 'owner@example.test',
     },
   });
 }
@@ -630,6 +631,34 @@ test('persistent collection supports create, retry, exact Romanian text, edit an
   }
 });
 
+test('a poem is found by its title address, its old id address and an outdated title', async () => {
+  const { poemPath } = require(join(output, 'lib/poem-path.js'));
+  const db = database();
+  try {
+    await service.createPoem(db, id, service.validateInput(input), readyMediaValidator);
+    const path = poemPath(await service.getPoem(db, id));
+    assert.equal(path, '/poeme/intoarcere-72766231');
+    const ref = path.slice('/poeme/'.length);
+    for (const address of [ref, id, id.toUpperCase(), 'alt-titlu-72766231', '72766231', 'INTOARCERE-72766231'])
+      assert.equal((await service.findPoemByRef(db, address))?.id, id, address);
+    for (const address of ['', 'intoarcere', 'intoarcere-7276623', 'intoarcere-ffffffff', '../72766231x', 'original-7'])
+      assert.equal(await service.findPoemByRef(db, address), null, address);
+    // The sample poems keep their whole id in the address.
+    const sample = (await service.listPoems(db)).find(poem => poem.id === 'original-1');
+    assert.match(poemPath(sample), /-original-1$/);
+    assert.equal((await service.findPoemByRef(db, poemPath(sample).slice(7)))?.id, 'original-1');
+    // A new title changes the address; the old one still finds the poem.
+    await service.updatePoem(db, id, 1, { ...input, title: 'Întoarcere, revizuit' }, readyMediaValidator);
+    assert.equal(poemPath(await service.getPoem(db, id)), '/poeme/intoarcere-revizuit-72766231');
+    assert.equal((await service.findPoemByRef(db, ref))?.id, id);
+    // Collection cards and the reading suggestion link to the same address.
+    const card = (await listPoemCards(db, {}, 'en-US')).poems.find(poem => poem.id === id);
+    assert.equal(card.path, '/poeme/intoarcere-revizuit-72766231');
+  } finally {
+    db.close();
+  }
+});
+
 test('deleted original poems never reappear after every poem is removed', async () => {
   const db = database();
   try {
@@ -683,7 +712,7 @@ test('empty, oversized and malicious fields are handled without SQL interpolatio
 test('private mutations require the owner, matching origin and JSON', () => {
   const url = 'https://stillword.example/api/poems';
   const headers = {
-    'oai-authenticated-user-email': 'owner@example.test',
+    'x-poetio-owner': 'owner@example.test',
     origin: 'https://stillword.example',
     'content-type': 'application/json',
   };
@@ -692,7 +721,7 @@ test('private mutations require the owner, matching origin and JSON', () => {
   assert.throws(
     () =>
       access.requireSafeMutation(
-        new Request(url, { headers: { ...headers, 'oai-authenticated-user-email': 'visitor@example.com' } }),
+        new Request(url, { headers: { ...headers, 'x-poetio-owner': 'visitor@example.com' } }),
       ),
     { status: 403 },
   );
@@ -1054,7 +1083,7 @@ test('recordings remain private until attached, support seeking, and detach with
   };
   const recordingId = 'ff66365b-550d-4e6b-81ce-c79a218a8ee5';
   const secondId = '9a1c843c-31e1-408b-953d-e2cfc75c1279';
-  const owner = { 'oai-authenticated-user-email': 'owner@example.test' };
+  const owner = { 'x-poetio-owner': 'owner@example.test' };
   const bytes = wavFixture();
   const upload = (uploadId, body = bytes) =>
     new Request('https://poetio.test/api/audio', {
@@ -1300,7 +1329,7 @@ test('video upload, publication, byte ranges, revision conflicts and removal kee
   const fileId = crypto.randomUUID();
   const secondId = crypto.randomUUID();
   const videoId = crypto.randomUUID();
-  const owner = { 'oai-authenticated-user-email': 'owner@example.test' };
+  const owner = { 'x-poetio-owner': 'owner@example.test' };
   const upload = (id = fileId, data = bytes) =>
     new Request('https://poetio.test/api/video-files', {
       method: 'POST',
@@ -1523,7 +1552,7 @@ test('books keep original PDFs private after publication and enforce upload and 
   const id = crypto.randomUUID(),
     fileId = crypto.randomUUID(),
     imageId = crypto.randomUUID();
-  const owner = { 'oai-authenticated-user-email': 'owner@example.test' };
+  const owner = { 'x-poetio-owner': 'owner@example.test' };
   const bytes = new TextEncoder().encode('%PDF-1.7\nPDF fixture\n%%EOF');
   const upload = () =>
     new Request('https://poetio.test/api/book-files', {
@@ -1826,7 +1855,7 @@ test('image revalidation checks visibility before 304 and keeps private previews
       return derivative;
     },
   };
-  const owner = { 'oai-authenticated-user-email': 'owner@example.test' };
+  const owner = { 'x-poetio-owner': 'owner@example.test' };
   const read = (headers = {}, query = '?w=320', method = 'GET', engine = renderer) =>
     serveImage(
       db,
@@ -1875,7 +1904,7 @@ test('image revalidation checks visibility before 304 and keeps private previews
       await assert.rejects(read({}, '?w=' + w), { status: 400 });
     await service.updatePoem(db, id, 1, { ...input, image_id: null }, readyMediaValidator);
     assert.equal((await read({ 'If-None-Match': etag })).status, 404, 'A cached derivative cannot bypass detachment');
-    assert.equal((await read({ 'oai-authenticated-user-email': 'other@example.com' })).status, 404);
+    assert.equal((await read({ 'x-poetio-owner': 'other@example.com' })).status, 404);
     await db
       .prepare('INSERT INTO book_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(fileId, 'fixture', 'book.pdf', 'application/pdf', 1, 'hash', 'owner@example.test', 1)
@@ -2133,7 +2162,7 @@ test('PDF upload rejects invalid files before storage and requires a validator',
       headers: {
         'Content-Type': 'application/pdf',
         'X-Upload-Id': crypto.randomUUID(),
-        'oai-authenticated-user-email': 'owner@example.test',
+        'x-poetio-owner': 'owner@example.test',
       },
       body: bytes,
     });
@@ -2164,7 +2193,7 @@ test('book publication waits for every page and legacy invalid files cannot repl
   const upload = (bytes, fileId = crypto.randomUUID()) =>
     new Request('https://poetio.test/api/book-files', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/pdf', 'X-Upload-Id': fileId, 'oai-authenticated-user-email': owner },
+      headers: { 'Content-Type': 'application/pdf', 'X-Upload-Id': fileId, 'x-poetio-owner': owner },
       body: bytes,
     });
   const input = file => ({ title: 'Carte verificată', author: '', description: '', file_id: file.id });
@@ -2263,6 +2292,7 @@ test('public collection pages stay bounded in SQL and cover tied timestamps once
     assert.doesNotMatch(JSON.stringify(first), /translated needle|English title/);
     const expectedKeys = [
       'id',
+      'path',
       'author',
       'source_language',
       'audio_ro_id',
@@ -2331,6 +2361,7 @@ test('theme counts include later pages and reflect the other active filters', as
     const last = await nextPoem(db, { id: ids[26], created_at: 6 }, 'ro');
     assert.equal(last.id, ids[0]);
     assert.equal(last.theme, 'Memorie');
+    assert.match(last.path, new RegExp('^/poeme/[a-z0-9-]+-' + ids[0].slice(0, 8) + '$'));
     await db.prepare('DELETE FROM poems WHERE id <> ?').bind(ids[0]).run();
     assert.equal(await nextPoem(db, { id: ids[0], created_at: 0 }, 'ro'), null);
   } finally {
@@ -2607,7 +2638,7 @@ test('real audio/video verification blocks uploads and legacy publication, prese
   const upload = (kind, bytes, type, id = crypto.randomUUID()) =>
     new Request('https://poetio.test/api/' + (kind === 'audio' ? 'audio' : 'video-files'), {
       method: 'POST',
-      headers: { 'oai-authenticated-user-email': owner, 'X-Upload-Id': id, 'Content-Type': type },
+      headers: { 'x-poetio-owner': owner, 'X-Upload-Id': id, 'Content-Type': type },
       body: bytes,
     });
   const malformedVideo = Buffer.alloc(32);
@@ -2834,7 +2865,7 @@ test('behind nginx, recordings and films are handed over only after the same acc
   });
   const audioBucket = acceleratedBucket('/_poetio/media/audio/');
   const videoBucket = acceleratedBucket('/_poetio/media/videos/');
-  const owner = { 'oai-authenticated-user-email': 'owner@example.test' };
+  const owner = { 'x-poetio-owner': 'owner@example.test' };
   const recordingId = crypto.randomUUID();
   const fileId = crypto.randomUUID();
   const movie = new Uint8Array(256);

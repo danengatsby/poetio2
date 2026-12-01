@@ -30,6 +30,7 @@ then run as the current user and `activate`/`rollback` are refused. This is how 
 script is tested away from production.
 """
 import argparse
+import functools
 import datetime as dt
 import grp
 import hashlib
@@ -60,7 +61,37 @@ STAMP = re.compile(r'(\d{8}T\d{6}Z)')
 SERVICE, SERVICE_USER, LIVE_PORT = 'poetio.service', 'poetio', 4106
 PREVIEW_PORT = int(os.environ.get('POETIO_PREVIEW_PORT', '4203'))
 PUBLIC_ORIGIN = 'https://poetio.cloud'
-NODE = os.environ.get('POETIO_NODE') or ('/usr/local/bin/node' if Path('/usr/local/bin/node').exists() else shutil.which('node'))
+NODE_LINK = '/opt/poetio-node/bin/node'  # the Node that poetio.service runs (deploy/poetio.service)
+
+
+def node_major(path):
+    try:
+        version = subprocess.run([path, '--version'], check=True, capture_output=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    match = re.match(r'v(\d+)\.', version.strip())
+    return int(match[1]) if match else None
+
+
+def find_node():
+    """The first Node at least as new as .nvmrc's major version: POETIO_NODE, the service's, then PATH."""
+    required = int((SOURCE / '.nvmrc').read_text().strip().lstrip('v').split('.')[0])
+    candidates = [os.environ.get('POETIO_NODE'), NODE_LINK, '/usr/local/bin/node', shutil.which('node')]
+    seen = []
+    for path in candidates:
+        if not path or path in seen or not Path(path).exists():
+            continue
+        seen.append(path)
+        major = node_major(path)
+        if major is not None and major >= required:
+            return path
+    raise SystemExit(f'Poetio needs Node {required} or newer (.nvmrc); none found in {", ".join(seen) or "PATH"}. '
+                     f'Set POETIO_NODE or link {NODE_LINK}.')
+
+
+@functools.cache
+def node():
+    return find_node()
 ROOT = os.geteuid() == 0
 # Tables a migration may legitimately rebuild or add rows to (markers in collection_meta).
 DERIVED_TABLE = re.compile(r'^(schema_migrations$|collection_meta$|sqlite_|.*_search($|_)|.*_fts($|_))')
@@ -238,9 +269,9 @@ def row_counts(database):
 
 
 def migrate(release, database):
-    status = json.loads(run(NODE, 'scripts/migrate.mjs', 'status', database, user=SERVICE_USER, cwd=release).stdout)
+    status = json.loads(run(node(), 'scripts/migrate.mjs', 'status', database, user=SERVICE_USER, cwd=release).stdout)
     before = row_counts(database)
-    applied = json.loads(run(NODE, 'scripts/migrate.mjs', 'apply', database, user=SERVICE_USER, cwd=release).stdout)
+    applied = json.loads(run(node(), 'scripts/migrate.mjs', 'apply', database, user=SERVICE_USER, cwd=release).stdout)
     after = row_counts(database)
     changed = {table: (count, after.get(table)) for table, count in before.items() if after.get(table) != count}
     if changed:
@@ -407,7 +438,7 @@ def prepare(arguments):
             unreadable = run('find', release, '!', '-readable', '-print', '-quit', user=SERVICE_USER).stdout.strip()
             if unreadable:
                 raise SystemExit('Not readable by the service user: ' + unreadable)
-        security = run(NODE, 'scripts/verify-security-runtime.mjs', user=SERVICE_USER, cwd=release).stdout.strip()
+        security = run(node(), 'scripts/verify-security-runtime.mjs', user=SERVICE_USER, cwd=release).stdout.strip()
 
         # A private copy of the data on a spare port; production keeps running untouched.
         copy_data(preview_data)
@@ -420,7 +451,7 @@ def prepare(arguments):
         os.chown(evidence / 'preview.log', *source_owner())
         environment = ['env', 'NODE_ENV=production', f'POETIO_DATA_DIR={preview_data}', f'POETIO_BUILD_DIR={release}/dist',
                        f'POETIO_PORT={PREVIEW_PORT}', 'VINEXT_TRUSTED_HOSTS=poetio.cloud']
-        command = [*environment, NODE, str(release / 'scripts/start-vps.mjs')]
+        command = [*environment, node(), str(release / 'scripts/start-vps.mjs')]
         server = subprocess.Popen(['runuser', '-u', SERVICE_USER, '--', *command] if ROOT else command,
                                   cwd=release, stdout=log, stderr=subprocess.STDOUT)
         ok, problem = healthy(f'http://127.0.0.1:{PREVIEW_PORT}', expected(preview_data / 'poetio.sqlite3'))
@@ -623,7 +654,7 @@ def status(arguments):
         'current': active.name,
         'commit': json.loads(info.read_text())['commit'] if info.exists() else None,
         'service': systemctl('show', SERVICE, '-p', 'ActiveState', '--value') if ROOT else None,
-        'migrations': json.loads(run(NODE, 'scripts/migrate.mjs', 'status', DATA / 'poetio.sqlite3', user=SERVICE_USER, cwd=active).stdout)
+        'migrations': json.loads(run(node(), 'scripts/migrate.mjs', 'status', DATA / 'poetio.sqlite3', user=SERVICE_USER, cwd=active).stdout)
         if (active / 'scripts/migrate.mjs').exists() else 'this release predates scripts/migrate.mjs',
     }
     last = BACKUPS / 'automatic' / 'last-success.json'

@@ -1,4 +1,4 @@
-import { AppError, isOwnerEmail } from '../lib/access';
+import { AppError, isOwnerEmail, requestEmail } from '../lib/access';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES } from '../lib/poem-images';
 import type { Database } from './poems';
 import { validateDecodedImage, type ImageDecoder } from './image-validation';
@@ -97,7 +97,7 @@ export async function saveImage(
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('');
-  const owner = request.headers.get('oai-authenticated-user-email')!.trim().toLowerCase();
+  const owner = requestEmail(request);
   const existing = await getImage(db, id);
   if (existing) {
     if (existing.owner_email !== owner || existing.content_hash !== hash)

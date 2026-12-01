@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { env } from '@/server/vps-env';
-import { getChatGPTUser, chatGPTSignInPath } from '../chatgpt-auth';
+import { getAdminEmail } from '../admin-auth';
 import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
 import { getPoem } from '@/db/poems';
@@ -14,31 +14,27 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Administrare poeme — Poetio', robots: { index: false, follow: false } };
 
 async function OwnerContent() {
-  const runtime = env as unknown as { ANTHROPIC_API_KEY?: string; ADMIN_AUTH_MODE?: string };
-  const passwordAuth = runtime.ADMIN_AUTH_MODE === 'basic';
-  const signInHref = passwordAuth ? '/admin' : chatGPTSignInPath('/admin');
-  const user = await getChatGPTUser();
-  if (!user)
+  const runtime = env as unknown as { ANTHROPIC_API_KEY?: string };
+  // nginx asks for the administration password on this address (deploy/poetio-app.conf).
+  const signInHref = '/admin';
+  const email = await getAdminEmail();
+  if (!email)
     return (
       <main className="unavailable shell" lang="ro">
         <Link href="/" prefetch={false} className="wordmark">
           Poetio<span>✳</span>
         </Link>
         <h1>Administrare privată</h1>
-        <p>
-          {passwordAuth
-            ? 'Autentifică-te cu utilizatorul și parola de administrare pentru a administra poemele.'
-            : 'Autentifică-te cu contul ChatGPT al proprietarului pentru a administra poemele.'}
-        </p>
+        <p>Autentifică-te cu utilizatorul și parola de administrare pentru a administra poemele.</p>
         <a className="primary-button" href={signInHref} target="_top">
-          {passwordAuth ? 'Autentificare în administrare' : 'Autentificare cu ChatGPT'}
+          Autentificare în administrare
         </a>
         <Link className="secondary-button" href="/" prefetch={false}>
           Înapoi la colecție
         </Link>
       </main>
     );
-  if (!isOwnerEmail(user.email))
+  if (!isOwnerEmail(email))
     return (
       <main className="unavailable shell" lang="ro">
         <h1>Acces restricționat</h1>

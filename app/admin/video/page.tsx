@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { env } from '@/server/vps-env';
-import { getChatGPTUser, chatGPTSignInPath } from '../../chatgpt-auth';
+import { getAdminEmail } from '../../admin-auth';
 import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
 import type { Video } from '@/lib/video-types';
@@ -10,15 +9,14 @@ import VideoAdmin from './video-admin';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Administrare video — Poetio', robots: { index: false, follow: false } };
 export default async function VideoAdminPage() {
-  const user = await getChatGPTUser();
-  const basic = (env as unknown as { ADMIN_AUTH_MODE?: string }).ADMIN_AUTH_MODE === 'basic';
-  const signInHref = basic ? '/admin/video' : chatGPTSignInPath('/admin/video');
-  if (!user || !isOwnerEmail(user.email))
+  const email = await getAdminEmail();
+  const signInHref = '/admin/video';
+  if (!isOwnerEmail(email))
     return (
       <main className="unavailable shell" lang="ro">
         <h1>Administrare video</h1>
         <p>Doar proprietarul site-ului poate administra videourile.</p>
-        {!user && (
+        {!email && (
           <a className="primary-button" href={signInHref}>
             Autentificare în administrare
           </a>
