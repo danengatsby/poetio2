@@ -60,3 +60,16 @@ test('a file required by the final Vite manifest cannot be silently removed', t 
   rmSync(join(root, 'client/_next/static/chunks/index-12345678.js'));
   assert.throws(() => verifyVpsAssets(root), /Missing final Vite asset/);
 });
+
+test('an SSR manifest that re-exports the server one is checked through it (plugin-rsc 0.5.41)', t => {
+  const { root, files } = fixture(t);
+  const reexport = 'export { default } from "../__vite_rsc_assets_manifest.js"\n';
+  writeFileSync(join(root, files[1]), reexport);
+  assert.deepEqual(verifyVpsAssets(root), ['/_next/static/chunks/video-12345678.js']);
+  assert.equal(readFileSync(join(root, files[1]), 'utf8'), reexport);
+  const server = JSON.parse(readFileSync(join(root, files[0]), 'utf8').replace(/^export default /, ''));
+  assert.deepEqual(server.clientReferenceDeps.book.js, ['/_next/static/chunks/index-12345678.js']);
+  // Anything else in that file is still an unknown format.
+  writeFileSync(join(root, files[1]), 'export { default } from "./elsewhere.js"\n');
+  assert.throws(() => verifyVpsAssets(root), /Unexpected RSC assets manifest format/);
+});

@@ -26,6 +26,12 @@ export function verifyVpsAssets(directory) {
   for (const file of ['server/__vite_rsc_assets_manifest.js', 'server/ssr/__vite_rsc_assets_manifest.js']) {
     const target = resolve(root, file);
     const original = readFileSync(target, 'utf8');
+    // Since @vitejs/plugin-rsc 0.5.41 the SSR manifest re-exports the server one, which is checked here too.
+    if (
+      file.startsWith('server/ssr/') &&
+      /^export \{ default \} from ["']\.\.\/__vite_rsc_assets_manifest\.js["'];?\s*$/.test(original)
+    )
+      continue;
     const match = /^export default\s+([\s\S]*?)\s*;?\s*$/.exec(original);
     if (!match) throw new Error(`Unexpected RSC assets manifest format: ${file}`);
     const manifest = JSON.parse(match[1]);
