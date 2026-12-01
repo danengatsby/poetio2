@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   // JavaScript disabled. These pages read metadata from the local content DB.
   htmlLimitedBots: /.*/,
   // nginx adds HSTS, nosniff, Referrer-Policy and X-Frame-Options (deploy/poetio-app.conf).
+  // Pages replace this policy with one carrying their own nonce (proxy.ts); the rest keep it.
   async headers() {
     return [
       {

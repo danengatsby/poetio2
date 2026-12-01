@@ -5,32 +5,48 @@
 // /api/csp-report, which writes it to the service journal (deploy/PUBLICARE.md). Chrome shows the
 // editor's PDF preview (a frame with a file or blob: address) under this policy.
 //
-// vinext puts the page's data in inline scripts that differ per request, so scripts need
-// 'unsafe-inline'; the policy still allows code from this site only, sends data nowhere else,
-// and blocks plugins, foreign forms, <base> changes and framing by other sites.
+// Since December 2026 pages run inline scripts only when they carry the response's nonce:
+// proxy.ts makes one per page request and puts it in this policy, vinext adds it to the
+// scripts that carry the page's data, and the layout gives it to the theme script. Scripts
+// from this site's own files run as before. Other responses (the API, files) get the policy
+// without a nonce, so no inline script runs in them at all.
 export const CSP_REPORT_PATH = '/api/csp-report';
 
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  // blob: previews in the editor before an upload; data: for small inline images.
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  // The book editor shows the uploaded PDF in a frame.
-  "frame-src 'self' blob:",
-  "worker-src 'self' blob:",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-  // report-uri rather than report-to: browsers that know report-to ignore report-uri, and
-  // report-to needs an absolute endpoint, which would differ between the site and its tests.
-  `report-uri ${CSP_REPORT_PATH}`,
-].join('; ');
+/** The request header through which proxy.ts hands the page's nonce to the layout. */
+export const NONCE_HEADER = 'x-poetio-nonce';
+
+/** 128 random bits, base64: a fresh nonce for one response. */
+export function createNonce() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** The policy for one response; with a nonce, inline scripts carrying it may run. */
+export const contentSecurityPolicy = (nonce?: string) =>
+  [
+    "default-src 'self'",
+    nonce ? `script-src 'self' 'nonce-${nonce}'` : "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    // blob: previews in the editor before an upload; data: for small inline images.
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    // The book editor shows the uploaded PDF in a frame.
+    "frame-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+    // report-uri rather than report-to: browsers that know report-to ignore report-uri, and
+    // report-to needs an absolute endpoint, which would differ between the site and its tests.
+    `report-uri ${CSP_REPORT_PATH}`,
+  ].join('; ');
+
+/** The policy of responses that are not pages: no inline script runs. */
+export const CONTENT_SECURITY_POLICY = contentSecurityPolicy();
 
 // Features the site never uses are switched off for it and for anything it might embed.
 export const PERMISSIONS_POLICY = [

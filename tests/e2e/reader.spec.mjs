@@ -71,6 +71,11 @@ test('collection pages have a canonical address and a sharing preview; favicon.i
   // Every page carries the enforced Content Security Policy and the Permissions-Policy.
   const home = await request.get('/');
   expect(home.headers()['content-security-policy']).toContain("default-src 'self'");
+  // Inline scripts run only with this response's nonce, which changes on every page load.
+  const scripts = response => response.headers()['content-security-policy'].match(/script-src ([^;]*)/)[1];
+  expect(scripts(home)).toMatch(/^'self' 'nonce-[A-Za-z0-9+/]{22}=='$/);
+  expect(scripts(await request.get('/'))).not.toBe(scripts(home));
+  expect(scripts(await request.get('/api/visits'))).toBe("'self'");
   expect(home.headers()['content-security-policy-report-only']).toBeUndefined();
   expect(home.headers()['permissions-policy']).toContain('camera=()');
   const report = await request.post('/api/csp-report', {

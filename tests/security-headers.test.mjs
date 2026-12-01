@@ -14,6 +14,17 @@ test('the policy allows only this site and reports to /api/csp-report', () => {
   assert.match(security.PERMISSIONS_POLICY, /camera=\(\), microphone=\(\), geolocation=\(\)/);
 });
 
+test('pages allow inline scripts only with their nonce; other responses allow none', () => {
+  const nonce = security.createNonce();
+  assert.match(nonce, /^[A-Za-z0-9+/]{22}==$/);
+  assert.notEqual(security.createNonce(), nonce);
+  const page = security.contentSecurityPolicy(nonce);
+  assert.match(page, new RegExp(`script-src 'self' 'nonce-${nonce.replace(/[+/]/g, '\\$&')}';`));
+  assert.match(security.CONTENT_SECURITY_POLICY, /script-src 'self';/);
+  for (const policy of [page, security.CONTENT_SECURITY_POLICY])
+    assert.doesNotMatch(policy.match(/script-src [^;]*/)[0], /unsafe-inline|unsafe-eval|strict-dynamic|\*/);
+});
+
 test('reads both report formats and drops query strings that may hold order keys', () => {
   assert.deepEqual(
     security.parseCspReports({
