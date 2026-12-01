@@ -213,3 +213,10 @@
   background: var(--blue);
   color: var(--primary-foreground);
 }
+
+/* Phones: the header already names the site, so the banner stays on the home page only. */
+@media (max-width: 760px) {
+  .video-intro:has(> .homepage-logo:only-child) {
+    display: none;
+  }
+}

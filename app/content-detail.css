@@ -84,3 +84,31 @@
   font: 1.3rem/1.4 var(--serif);
   text-decoration: underline;
 }
+
+/* Phones: the first verses fit on the first screen. The poem's own language buttons repeat the
+   header's menu, so only the header keeps one. */
+@media (max-width: 760px) {
+  .content-detail.shell {
+    padding-block: 1rem 3rem;
+  }
+  .content-detail .content-back {
+    margin-bottom: 0.25rem;
+    padding-block: 0.6rem;
+  }
+  .content-detail > .site-language-menu.reader-language-menu {
+    display: none;
+  }
+  .content-detail .poem-reading h1 {
+    margin: 0.4rem 0 0.5rem;
+  }
+  .content-detail .poem-reading .content-share {
+    margin: 0.75rem 0;
+  }
+  .content-detail .poem-reading .poem-audio-player {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem;
+  }
+  .content-detail .poem-reading .reader-body {
+    padding-block: 0.75rem;
+  }
+}

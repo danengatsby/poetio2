@@ -619,3 +619,10 @@
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
+
+/* Phones: the header already names the site, so the banner stays on the home page only. */
+@media (max-width: 760px) {
+  .books-main > .homepage-logo {
+    display: none;
+  }
+}

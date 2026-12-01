@@ -2,7 +2,7 @@
 
 // Use document navigation for the shared VPS/Sites header.
 import type { SiteLanguage } from '@/lib/poem-types';
-import { pick, siteCopy, withSiteLanguage } from '@/lib/site-language';
+import { pick, siteCopy, SITE_LANGUAGES, withSiteLanguage } from '@/lib/site-language';
 import LanguageSelector from './language-selector';
 import ThemeToggle from './theme-toggle';
 import { useEffect, useRef } from 'react';
@@ -74,6 +74,30 @@ export default function SiteHeader({
         </a>
       </nav>
       <LanguageSelector language={language} onChange={onLanguageChange} compact />
+      {/* Phones get one compact menu in place of the six buttons; CSS hides it on wider screens. */}
+      <select
+        className="site-language-select"
+        value={language}
+        aria-label={pick(
+          language,
+          'Limba site-ului',
+          'Site language',
+          'Langue du site',
+          'Sprache der Website',
+          'Idioma del sitio',
+          'Lingua del sito',
+        )}
+        onChange={event => {
+          const value = event.currentTarget.value as SiteLanguage;
+          if (SITE_LANGUAGES.includes(value)) onLanguageChange(value);
+        }}
+      >
+        {SITE_LANGUAGES.map(code => (
+          <option key={code} value={code} lang={code}>
+            {code.slice(0, 2).toUpperCase()}
+          </option>
+        ))}
+      </select>
       <details
         className="site-options"
         ref={options}

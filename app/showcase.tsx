@@ -39,6 +39,17 @@ export default function Showcase({
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, []);
+  const selectedPoemId = selected?.id;
+  useEffect(() => {
+    // On phones the titles form a row that scrolls sideways; keep the open poem's title in view.
+    // The vertical list on wider screens has no sideways overflow and is left alone.
+    const titles = document.querySelector<HTMLElement>('.collection-titles');
+    const current = titles?.querySelector<HTMLElement>('[aria-current]');
+    if (!titles || !current || titles.scrollWidth <= titles.clientWidth) return;
+    const row = titles.getBoundingClientRect(),
+      item = current.getBoundingClientRect();
+    if (item.left < row.left || item.right > row.right) titles.scrollLeft += item.left - row.left - 8;
+  }, [selectedPoemId]);
   const pagination = pages > 1 && <CollectionPagination filters={filters} page={page} pages={pages} />;
   function changeLanguage(value: SiteLanguage, fromPoem = false) {
     rememberSiteLanguage(value);

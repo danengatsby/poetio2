@@ -145,10 +145,24 @@ test('choosing a title updates the highlighted item and the single reading panel
     const left = await page.locator('.collection-titles').boundingBox();
     const right = await article.boundingBox();
     const selector = article.getByRole('radiogroup', { name: 'Limba poemului' });
-    await expect(selector.getByRole('radio')).toHaveText(['RO', 'EN', 'FR', 'DE', 'ES', 'IT']);
-    const lastOption = await selector.getByRole('radio', { name: 'Italiano' }).boundingBox();
-    expect(lastOption.x + lastOption.width).toBeLessThanOrEqual(right.x + right.width);
-    expect(lastOption.y + lastOption.height).toBeLessThanOrEqual((await article.locator('h1').boundingBox()).y);
+    const headerMenu = page.locator('header').getByRole('combobox', { name: 'Limba site-ului' });
+    if (width > 760) {
+      await expect(headerMenu).toBeHidden();
+      await expect(selector.getByRole('radio')).toHaveText(['RO', 'EN', 'FR', 'DE', 'ES', 'IT']);
+      const lastOption = await selector.getByRole('radio', { name: 'Italiano' }).boundingBox();
+      expect(lastOption.x + lastOption.width).toBeLessThanOrEqual(right.x + right.width);
+      expect(lastOption.y + lastOption.height).toBeLessThanOrEqual((await article.locator('h1').boundingBox()).y);
+    } else {
+      // Phones: one language menu in the header, the titles in a row above a full-width poem.
+      await expect(selector).toBeHidden();
+      await expect(page.locator('header').getByRole('radiogroup')).toBeHidden();
+      await expect(headerMenu).toBeVisible();
+      expect((await headerMenu.boundingBox()).y).toBeLessThan((await page.locator('.header-nav').boundingBox()).y);
+      expect(left.y + left.height).toBeLessThanOrEqual(right.y);
+      expect(right.width).toBeGreaterThan(width * 0.8);
+      await expect(article).toHaveCSS('overflow-y', 'visible');
+      await expect(article.locator('.collection-verses')).toBeInViewport();
+    }
     const toggle = article.locator('.poem-audio-toggle');
     if (width < 400) {
       await expect(article.locator('audio')).toBeHidden();
@@ -159,7 +173,7 @@ test('choosing a title updates the highlighted item and the single reading panel
     } else {
       await expect(article.locator('audio')).toBeVisible();
     }
-    expect(left.x + left.width).toBeLessThan(right.x);
+    if (width > 760) expect(left.x + left.width).toBeLessThan(right.x);
     expect(right.x + right.width).toBeLessThanOrEqual(width);
   }
   const audio = article.locator('audio');
@@ -223,6 +237,19 @@ test('the public reader shows nine poems at a time and returns to the same first
   await expect(page).toHaveURL(/#collection-reader$/);
   await expect(page.locator('#selected-poem-title')).toBeInViewport();
   await expect(image).not.toBeInViewport();
+});
+
+test('on a phone the poem page starts its verses on the first screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSelectedPoemPage(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('main > .reader-language-menu')).toBeHidden();
+  const verses = await page.locator('.poem-reading-text').boundingBox();
+  expect(verses.y + 80).toBeLessThan(844);
+  await page.locator('header').getByRole('combobox', { name: 'Limba site-ului' }).selectOption('en-US');
+  await expect(page).toHaveURL(/[?&]lang=en-US/);
+  await expect(page.locator('header').getByRole('combobox', { name: 'Site language' })).toHaveValue('en-US');
 });
 
 test('mobile readers omit the reading controls and honor previously saved preferences', async ({ page }) => {

@@ -160,3 +160,75 @@
 .collection-logo > .homepage-logo {
   margin: 0 auto;
 }
+
+/* Phones: the poem takes the full width and the page scrolls as one. The titles become a row
+   that scrolls sideways above the poem, and the upper pagination shrinks to a single line.
+   Wider screens keep the two columns. */
+@media (max-width: 760px) {
+  .collection.shell {
+    padding-top: 1rem;
+  }
+  .collection-logo.shell {
+    padding-block: 0.75rem;
+  }
+  .collection-results {
+    margin-bottom: 0.5rem;
+  }
+  .collection .collection-pagination:has(+ .collection-reader) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    text-align: start;
+  }
+  .collection-pagination:has(+ .collection-reader) [aria-current='page'] strong {
+    font-size: 1rem;
+  }
+  .collection-pagination:has(+ .collection-reader) .secondary-button {
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+  }
+  .collection-reader {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding-block: 0.75rem 1rem;
+  }
+  .collection-titles,
+  .collection-detail {
+    max-height: none;
+    overflow: visible;
+  }
+  .collection-titles {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.25rem 0.25rem 0.75rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .collection-titles > a.poem-card {
+    flex: 0 0 auto;
+    max-width: min(15rem, 70vw);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    scroll-snap-align: start;
+    font-size: 1rem;
+  }
+  .collection-titles > a.poem-card[aria-current] {
+    border-color: currentColor;
+  }
+  .collection-detail {
+    padding: 0;
+  }
+  .collection-detail > .site-language-menu.reader-language-menu {
+    display: none;
+  }
+}

@@ -149,3 +149,40 @@
     padding: 0.4rem 0.2rem;
   }
 }
+
+/* Phones: one compact language menu beside the wordmark, so the header takes two rows
+   (wordmark, language, options; then the sections). Wider screens keep the buttons. */
+.site-language-select {
+  display: none;
+}
+@media (max-width: 760px) {
+  .public-header {
+    grid-template-columns: 1fr auto auto;
+  }
+  .public-header > .site-language-menu {
+    display: none;
+  }
+  .public-header > .site-language-select {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 44px;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--tint);
+    color: var(--secondary-foreground);
+    font: 400 0.875rem/1.4 var(--sans);
+  }
+  .public-header > .site-language-select:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .public-header > .site-options {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .public-header .header-nav {
+    grid-row: 2;
+  }
+}
