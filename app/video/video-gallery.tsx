@@ -45,8 +45,11 @@ export default function VideoGallery({
     },
     [currentId],
   );
-  const countLabel = (video: VideoWithCommentCount) =>
-    commentCountLabel(commentCounts[video.id] ?? video.comment_count, language);
+  // A card names its comments only once there are some: "0 comments" reads as an empty site.
+  const countLabel = (video: VideoWithCommentCount) => {
+    const count = commentCounts[video.id] ?? video.comment_count;
+    return count > 0 ? commentCountLabel(count, language) : null;
+  };
   function changeLanguage(value: SiteLanguage) {
     setLanguage(value);
     rememberSiteLanguage(value);
@@ -131,7 +134,7 @@ export default function VideoGallery({
                     trigger.current = event.currentTarget;
                     setActive(index);
                   }}
-                  aria-label={`${pick(language, 'Redă', 'Play', 'Lire', 'Abspielen', 'Reproducir', 'Riproduci')}: ${video.title} · ${countLabel(video)}`}
+                  aria-label={`${pick(language, 'Redă', 'Play', 'Lire', 'Abspielen', 'Reproducir', 'Riproduci')}: ${video.title}${countLabel(video) ? ` · ${countLabel(video)}` : ''}`}
                 >
                   <VideoCover key={video.file_id} fileId={video.file_id} />
                   <span className="card-meta">
@@ -154,7 +157,7 @@ export default function VideoGallery({
                   <span className="card-bottom">
                     <span>
                       {video.author || 'Poetio'}
-                      <span className="card-comment-count">{countLabel(video)}</span>
+                      {countLabel(video) && <span className="card-comment-count">{countLabel(video)}</span>}
                     </span>
                     <span aria-hidden="true">↗</span>
                   </span>

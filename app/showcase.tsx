@@ -13,6 +13,7 @@ import SiteLogo from './site-logo';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
 import { poemHref } from '@/lib/content-metadata';
+import { namesPoem, poemRef } from '@/lib/poem-path';
 import './collection.css';
 import LegalLinks from './legal-links';
 
@@ -30,8 +31,18 @@ export default function Showcase({
     copy = siteCopy[language];
   const filtered = Boolean(filters.q || filters.theme || filters.topic || filters.translation !== 'all');
   const reset = collectionHref({ ...filters, q: '', theme: '', topic: '', translation: 'all' });
+  const searchLabel = pick(
+    language,
+    'Caută în poeme',
+    'Search the poems',
+    'Rechercher dans les poèmes',
+    'Gedichte durchsuchen',
+    'Buscar en los poemas',
+    'Cerca nelle poesie',
+  );
   const [selectedId, setSelectedId] = useState(initialPoem);
-  const selected = poems.find(poem => poem.id === selectedId) ?? poems[0];
+  // ?poem= holds the poem's title address; older links hold its id. Both name the same poem.
+  const selected = poems.find(poem => namesPoem(selectedId, poem.id)) ?? poems[0];
   const preferences = usePoemReadingPreferences();
   const recording = selected && poemRecording(selected, selected.language);
   useEffect(() => {
@@ -58,11 +69,11 @@ export default function Showcase({
       // A translation filter may exclude this poem in the new language.
       const href =
         filters.translation === 'all'
-          ? collectionPageHref(nextFilters, page, selected.id)
-          : poemHref(selected.path, value, collectionHref(nextFilters, page, selected.id));
+          ? collectionPageHref(nextFilters, page, poemRef(selected))
+          : poemHref(selected.path, value, collectionHref(nextFilters, page, poemRef(selected)));
       window.location.assign(href + '#poem-language');
     } else {
-      window.location.assign(collectionHref(nextFilters, page, selectedId));
+      window.location.assign(collectionHref(nextFilters, page, selectedId && selected ? poemRef(selected) : undefined));
     }
   }
   return (
@@ -78,6 +89,22 @@ export default function Showcase({
           </div>
         )}
         <section id="collection" className="collection shell" aria-label={copy.poems}>
+          {/* One field over titles and verses; the server search ignores diacritics. */}
+          <form className="collection-search" action="/#collection" method="get" role="search" aria-label={searchLabel}>
+            <input type="hidden" name="lang" value={language} />
+            <input
+              type="search"
+              name="q"
+              defaultValue={filters.q}
+              maxLength={120}
+              aria-label={searchLabel}
+              placeholder={searchLabel + '…'}
+              enterKeyHint="search"
+            />
+            <button type="submit" className="secondary-button">
+              {pick(language, 'Caută', 'Search', 'Rechercher', 'Suchen', 'Buscar', 'Cerca')}
+            </button>
+          </form>
           <p className="collection-results" role="status">
             {total
               ? pick(
@@ -124,7 +151,7 @@ export default function Showcase({
                     className="poem-card"
                     data-poem-id={poem.id}
                     key={poem.id}
-                    href={collectionHref(filters, page, poem.id)}
+                    href={collectionHref(filters, page, poemRef(poem))}
                     lang={poem.language}
                     aria-current={poem.id === selected.id ? 'true' : undefined}
                     aria-controls="selected-poem"
@@ -184,17 +211,27 @@ export default function Showcase({
           ) : (
             <div className="collection-empty">
               <p>
-                {filtered
+                {filters.q
                   ? pick(
                       language,
-                      'Niciun poem nu corespunde filtrelor.',
-                      'No poems match these filters.',
-                      'Aucun poème ne correspond à ces filtres.',
-                      'Keine Gedichte entsprechen diesen Filtern.',
-                      'Ningún poema coincide con estos filtros.',
-                      'Nessuna poesia corrisponde a questi filtri.',
+                      `Niciun poem nu conține „${filters.q}”. Încearcă alt cuvânt.`,
+                      `No poem contains “${filters.q}”. Try another word.`,
+                      `Aucun poème ne contient « ${filters.q} ». Essayez un autre mot.`,
+                      `Kein Gedicht enthält „${filters.q}“. Versuchen Sie ein anderes Wort.`,
+                      `Ningún poema contiene «${filters.q}». Prueba otra palabra.`,
+                      `Nessuna poesia contiene «${filters.q}». Prova un’altra parola.`,
                     )
-                  : copy.empty}
+                  : filtered
+                    ? pick(
+                        language,
+                        'Niciun poem nu corespunde filtrelor.',
+                        'No poems match these filters.',
+                        'Aucun poème ne correspond à ces filtres.',
+                        'Keine Gedichte entsprechen diesen Filtern.',
+                        'Ningún poema coincide con estos filtros.',
+                        'Nessuna poesia corrisponde a questi filtri.',
+                      )
+                    : copy.empty}
               </p>
               {canAdmin && !filtered && (
                 <a href="/admin" className="primary-button">

@@ -7,9 +7,28 @@ export const SITE_LANGUAGES: SiteLanguage[] = ['ro', 'en-US', 'fr', 'de', 'es', 
 export const isSiteLanguage = (value: unknown): value is SiteLanguage =>
   value === 'ro' || value === 'en-US' || value === 'fr' || value === 'de' || value === 'es' || value === 'it';
 
-export function siteLanguage(value?: string | null, preference?: string | null): SiteLanguage {
+const PRIMARY_LANGUAGES: Record<string, SiteLanguage> = {
+  ro: 'ro',
+  en: 'en-US',
+  fr: 'fr',
+  de: 'de',
+  es: 'es',
+  it: 'it',
+};
+
+/**
+ * The site language a ?lang= value names, also in the forms people type: "en", "EN",
+ * "en_GB" or "fr-FR" lead to the site's own version of that language. Null otherwise.
+ */
+export function readSiteLanguage(value?: string | null): SiteLanguage | null {
   if (isSiteLanguage(value)) return value;
-  return isSiteLanguage(preference) ? preference : 'ro';
+  if (typeof value !== 'string' || value.length > 35) return null;
+  const primary = value.trim().toLowerCase().split(/[-_]/)[0];
+  return Object.hasOwn(PRIMARY_LANGUAGES, primary) ? PRIMARY_LANGUAGES[primary] : null;
+}
+
+export function siteLanguage(value?: string | null, preference?: string | null): SiteLanguage {
+  return readSiteLanguage(value) ?? readSiteLanguage(preference) ?? 'ro';
 }
 
 /** The Romanian, American English, French, German, Spanish or Italian text, for the site's language. */

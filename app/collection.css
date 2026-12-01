@@ -161,6 +161,32 @@
   margin: 0 auto;
 }
 
+/* The public search: one field and its button, above the results line. */
+.collection-search {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 32rem;
+  margin: 0 0 1rem;
+}
+.collection-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1.5 var(--sans);
+}
+.collection-search input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.collection-search .secondary-button {
+  flex-shrink: 0;
+}
+
 /* Phones: the poem takes the full width and the page scrolls as one. The titles become a row
    that scrolls sideways above the poem, and the upper pagination shrinks to a single line.
    Wider screens keep the two columns. */
@@ -172,6 +198,10 @@
     padding-block: 0.75rem;
   }
   .collection-results {
+    margin-bottom: 0.5rem;
+  }
+  .collection-search {
+    max-width: none;
     margin-bottom: 0.5rem;
   }
   .collection .collection-pagination:has(+ .collection-reader) {

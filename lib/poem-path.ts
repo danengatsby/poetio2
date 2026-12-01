@@ -52,3 +52,14 @@ export function parsePoemRef(ref: string): { id: string } | { prefix: string } |
   const key = ref.match(KEY);
   return key ? { prefix: key[1].toLowerCase() } : null;
 }
+
+/** The segment after /poeme/ in a poem's address, also used as ?poem= in the collection. */
+export const poemRef = (poem: { path: string }) => poem.path.slice('/poeme/'.length);
+
+/** Whether a ?poem= value (a title address or, in older links, an id) names the poem with this id. */
+export function namesPoem(ref: string | undefined, id: string) {
+  if (ref === id) return true;
+  const parsed = ref ? parsePoemRef(ref) : null;
+  if (!parsed) return false;
+  return 'id' in parsed ? parsed.id === id.toLowerCase() : id.toLowerCase().startsWith(parsed.prefix);
+}

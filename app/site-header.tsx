@@ -15,6 +15,7 @@ export default function SiteHeader({
   videoPage = false,
   booksPage = false,
   poemPage = false,
+  otherPage = false,
 }: {
   language: SiteLanguage;
   onLanguageChange: (language: SiteLanguage) => void;
@@ -22,6 +23,8 @@ export default function SiteHeader({
   videoPage?: boolean;
   booksPage?: boolean;
   poemPage?: boolean;
+  /** A page outside the four sections, such as the not-found page: no section is marked. */
+  otherPage?: boolean;
 }) {
   const copy = siteCopy[language];
   const options = useRef<HTMLDetailsElement>(null);
@@ -43,11 +46,11 @@ export default function SiteHeader({
         <a
           className="nav-link"
           href={
-            authorPage || videoPage || booksPage || poemPage
+            authorPage || videoPage || booksPage || poemPage || otherPage
               ? withSiteLanguage('/#collection', language)
               : '#collection'
           }
-          aria-current={!authorPage && !videoPage && !booksPage ? 'page' : undefined}
+          aria-current={!authorPage && !videoPage && !booksPage && !otherPage ? 'page' : undefined}
         >
           {copy.poems}
         </a>

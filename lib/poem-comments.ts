@@ -3,7 +3,8 @@ import type { SiteLanguage } from './poem-types';
 export function commentCountLabel(count: number, language: SiteLanguage) {
   return pick(
     language,
-    `${count} ${count === 1 ? 'comentariu' : 'comentarii'}`,
+    // Romanian puts "de" after 20 and above: "20 de comentarii", "101 comentarii", "120 de comentarii".
+    `${count} ${count === 1 ? 'comentariu' : count % 100 >= 20 || (count >= 100 && count % 100 === 0) ? 'de comentarii' : 'comentarii'}`,
     `${count} ${count === 1 ? 'comment' : 'comments'}`,
     `${count} ${count > 1 ? 'commentaires' : 'commentaire'}`,
     `${count} ${count === 1 ? 'Kommentar' : 'Kommentare'}`,

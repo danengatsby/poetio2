@@ -9,11 +9,28 @@ import { requestLanguage } from '@/lib/request-language';
 import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
 import { listPoemCards } from '@/db/poem-collection';
+import { findPoemByRef } from '@/db/poems';
+import { poemMetadata } from '@/lib/poem-metadata';
 import { type CollectionParams, type PoemCollection } from '@/lib/poem-collection';
 import Showcase from './showcase';
 export const dynamic = 'force-dynamic';
-export async function generateMetadata(): Promise<Metadata> {
+/** The poem a ?poem= value names: its title address (roata-de-fum-si-stele-a7407c3a) or, in older links, its id. */
+async function selectedPoem(params: CollectionParams) {
+  return typeof params.poem === 'string' && params.poem ? findPoemByRef(getPoemDb(), params.poem) : null;
+}
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<CollectionParams>;
+}): Promise<Metadata> {
   const language = await requestLanguage();
+  // The collection opened on a poem previews that poem when shared, and names its page as canonical.
+  try {
+    const poem = await selectedPoem(await searchParams);
+    if (poem) return poemMetadata(poem, language);
+  } catch (error) {
+    console.error('Selected poem unavailable for metadata', error);
+  }
   return pageMetadata({ ...siteIntro[language], path: '/', language });
 }
 // Search engines read the site's name and its author from here (each poem page describes its poem).
@@ -50,8 +67,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
   const email = await getAdminEmail();
   const canAdmin = isOwnerEmail(email);
   let collection: PoemCollection | null = null;
+  let initialPoem: string | undefined;
   try {
-    collection = await listPoemCards(getPoemDb(), params, language);
+    initialPoem = (await selectedPoem(params))?.id ?? (typeof params.poem === 'string' ? params.poem : undefined);
+    collection = await listPoemCards(getPoemDb(), { ...params, poem: initialPoem }, language);
   } catch (error) {
     console.error('Collection unavailable', error);
   }
@@ -76,11 +95,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language) }} />
-      <Showcase
-        collection={collection}
-        canAdmin={canAdmin}
-        initialPoem={typeof params.poem === 'string' ? params.poem : undefined}
-      />
+      <Showcase collection={collection} canAdmin={canAdmin} initialPoem={initialPoem} />
     </>
   );
 }

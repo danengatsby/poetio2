@@ -5,11 +5,11 @@ import { findPoemByRef } from '@/db/poems';
 import { poemPath } from '@/lib/poem-path';
 import { poemVersion } from '@/lib/poem-languages';
 import { requestLanguage } from '@/lib/request-language';
-import { collectionReturnHref, withoutLeadingTitle } from '@/lib/poem-collection';
-import { poemImage } from '@/lib/poem-images';
-import { contentMetadata, excerpt, safeJsonLd, siteOrigin } from '@/lib/content-metadata';
+import { collectionReturnHref } from '@/lib/poem-collection';
+import { safeJsonLd, siteOrigin } from '@/lib/content-metadata';
+import { poemMetadata } from '@/lib/poem-metadata';
 import ContentDetail from '../../content-detail';
-import { pick, SITE_LANGUAGES } from '@/lib/site-language';
+import { pick } from '@/lib/site-language';
 export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ lang?: string; returnTo?: string }> };
 async function read(props: Props) {
@@ -30,19 +30,7 @@ async function read(props: Props) {
 }
 export async function generateMetadata(props: Props) {
   const { poem, language } = await read(props);
-  const version = poemVersion(poem, language) ?? poem;
-  return contentMetadata({
-    title: version.title,
-    author: poem.author,
-    description: excerpt(withoutLeadingTitle(version.content, version.title), version.title),
-    path: poemPath(poem),
-    image: poemImage(poem) + (poem.image_id ? '?w=1280' : ''),
-    language,
-    updated: poem.updated_at,
-    published: poem.created_at,
-    // hreflang lists only the languages that have their own version of this poem.
-    languages: SITE_LANGUAGES.filter(other => poemVersion(poem, other)),
-  });
+  return poemMetadata(poem, language);
 }
 export default async function PoemPage(props: Props) {
   const { poem, language, backHref } = await read(props);

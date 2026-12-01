@@ -101,7 +101,9 @@ test('the home page opens on the collection and a saved theme link leads to anot
     await page.locator('.collection-titles [aria-current]').innerText(),
   );
   await expect(page.getByRole('link', { name: 'Citește poemul', exact: true })).toHaveCount(0);
-  await expect(page.locator('.filter-disclosure, form[role="search"]')).toHaveCount(0);
+  // One search field, without the old filter panel.
+  await expect(page.locator('.filter-disclosure')).toHaveCount(0);
+  await expect(page.getByRole('search').getByRole('searchbox')).toHaveCount(1);
   await page.goto('/?' + new URLSearchParams({ lang: 'ro', topic: 'lumina de proba' }) + '#collection');
   const cards = page.locator('[data-poem-id]');
   await expect(cards).toHaveCount(2);

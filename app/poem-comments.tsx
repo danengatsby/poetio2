@@ -305,7 +305,7 @@ function CommentForm({
   );
   return (
     <section className="poem-comments" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{total === null ? labels.title : commentCountLabel(total, language)}</h2>
+      <h2 id={`${id}-title`}>{total ? commentCountLabel(total, language) : labels.title}</h2>
       {discussionFirst && discussion}
       <p className="comments-intro">{intro ?? labels.intro}</p>
       <form onSubmit={submit} className="comment-form" aria-describedby={`${id}-note`}>

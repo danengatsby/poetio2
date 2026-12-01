@@ -173,7 +173,9 @@ export default function BooksView({
                     <div className="card-bottom">
                       <span>
                         {item.author || 'Poetio'}
-                        <span className="card-comment-count">{commentCountLabel(item.comment_count, language)}</span>
+                        {item.comment_count > 0 && (
+                          <span className="card-comment-count">{commentCountLabel(item.comment_count, language)}</span>
+                        )}
                       </span>
                     </div>
                   </article>
