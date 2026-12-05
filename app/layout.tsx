@@ -11,16 +11,7 @@ import './admin.css';
 import './theme.css';
 import './language.css';
 export async function generateMetadata(): Promise<Metadata> {
-  return {
-    ...siteIntro[await requestLanguage()],
-    // favicon.ico for crawlers and older browsers; the SVG wherever it is supported.
-    icons: {
-      icon: [
-        { url: '/favicon.ico', sizes: '48x48' },
-        { url: '/favicon.svg', type: 'image/svg+xml' },
-      ],
-    },
-  };
+  return siteIntro[await requestLanguage()];
 }
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const language = await requestLanguage();
@@ -29,6 +20,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={language} suppressHydrationWarning>
       <body>
+        {/* favicon.ico for crawlers and older browsers; the SVG wherever it is supported. Not in the
+            metadata: React reuses its tags by position when the page changes, and an alternate link
+            turned into an icon for a moment makes the browser fetch the page as an image. */}
+        <link rel="icon" href="/favicon.ico" sizes="48x48" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
         <VisitTracker />
       </body>

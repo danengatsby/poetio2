@@ -12,7 +12,8 @@ test('an editor publishes, revises and removes subtitles on two films', async ({
   expect(upload.status()).toBe(201);
   for (const lang of ['ro', 'it']) {
     const id = crypto.randomUUID(),
-      title = 'Film test ' + lang;
+      // Unique per run: a retry shares the database with the attempt that failed.
+      title = 'Film test ' + lang + ' ' + id.slice(0, 8);
     const data = {
       id,
       title,
@@ -26,14 +27,24 @@ test('an editor publishes, revises and removes subtitles on two films', async ({
     await page.goto('/video/' + id);
     await expect(page.locator('track')).toHaveAttribute('srclang', lang);
     await page.goto('/video');
-    await page.getByRole('button', { name: new RegExp(title) }).click();
-    await expect(page.locator('dialog track, [role=dialog] track')).toHaveAttribute(
-      'src',
-      '/api/videos/' + id + '/subtitles',
-    );
+    // The lists are rendered on the server: a click before React hydrates the page does nothing.
+    await expect(async () => {
+      await page.getByRole('button', { name: new RegExp(title) }).click();
+      await expect(page.locator('dialog track, [role=dialog] track')).toHaveAttribute(
+        'src',
+        '/api/videos/' + id + '/subtitles',
+        { timeout: 2000 },
+      );
+    }).toPass();
     await page.setExtraHTTPHeaders({ 'x-poetio-owner': OWNER_EMAIL });
     await page.goto('/admin/video');
-    await page.getByRole('button', { name: new RegExp(title) }).click();
+    const titleField = page.getByLabel('Titlu', { exact: true });
+    await expect(async () => {
+      await page.getByRole('button', { name: new RegExp(title) }).click();
+      await expect(titleField).toHaveValue(title, { timeout: 2000 });
+    }).toPass();
+    // Opening a film moves focus to its title on the next frame; typing before that lands there.
+    await expect(titleField).toBeFocused();
     await page.getByLabel('Subtitrare WebVTT').fill(data.subtitle_text.replace('Vers', 'Vers revizuit'));
     await page.getByRole('button', { name: 'Previzualizare ca cititor' }).click();
     await expect(page.getByRole('dialog').locator('track')).toHaveAttribute('src', /^blob:/);
