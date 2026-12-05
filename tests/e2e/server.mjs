@@ -157,6 +157,20 @@ try {
   stop();
 }
 
+// /confirmation-link stands in for the buyer's mailbox: the link of the newest order request that
+// scripts/notify-comments.py would email.
 ready = createServer((request, response) => {
+  if (request.url === '/confirmation-link') {
+    const db = new DatabaseSync(join(data, 'poetio.sqlite3'));
+    try {
+      const row = db
+        .prepare('SELECT id, confirm_key FROM order_requests WHERE order_id IS NULL ORDER BY seq DESC LIMIT 1')
+        .get();
+      if (!row) return response.writeHead(404).end();
+      return response.writeHead(200).end(`/comanda/confirmare/${row.id}?cod=${row.confirm_key}`);
+    } finally {
+      db.close();
+    }
+  }
   response.writeHead(request.url === '/ready' ? 200 : 404).end();
 }).listen(port + 1, '127.0.0.1');

@@ -359,3 +359,131 @@ test('retries return one receipt and only the accepted offer reserves stock', as
     'luni, 16 noiembrie',
   );
 });
+
+async function request(db, body) {
+  return shop.requestOrder(db, {
+    ...body,
+    attempt_key: body.attempt_key ?? crypto.randomUUID(),
+    offer_token: (await shop.quote(db, body.items)).token,
+  });
+}
+
+const stored = (db, id) =>
+  db
+    .prepare('SELECT confirm_key, request_hash, attempt_key, payload FROM order_requests WHERE id = ?')
+    .bind(id)
+    .first();
+
+test('a checkout holds no stock and becomes an order only when confirmed from the email', async t => {
+  const db = await store(t);
+  const items = [{ book_id: BOOK, cover: 1, quantity: 2 }];
+  const body = { ...customer, items, note: 'Sun la interfon', language: 'fr', attempt_key: crypto.randomUUID() };
+  const sent = await request(db, body);
+  assert.equal(sent.request.replayed, false);
+  assert.equal(sent.order, undefined);
+  assert.equal((await shop.getBookShop(db, BOOK)).stock, 3);
+  assert.equal((await shop.listOrders(db, 'all', 0)).orders.length, 0);
+  // Sending the same checkout again (a lost response) keeps one request.
+  assert.deepEqual(await request(db, body), { request: { id: sent.request.id, replayed: true } });
+  await assert.rejects(request(db, { ...body, name: 'Alt nume' }), { status: 409 });
+
+  const row = await stored(db, sent.request.id);
+  assert.match(row.confirm_key, /^[0-9a-f]{48}$/);
+  assert.deepEqual(await shop.checkoutReceipt(db, row.attempt_key, row.request_hash), {
+    request: { id: sent.request.id },
+  });
+  assert.equal(await shop.getOrderRequest(db, sent.request.id, 'a'.repeat(48)), null);
+  await assert.rejects(shop.confirmOrderRequest(db, sent.request.id, 'a'.repeat(48)), { status: 404 });
+  const view = await shop.getOrderRequest(db, sent.request.id, row.confirm_key);
+  assert.equal(view.expired, false);
+  assert.equal(view.order, null);
+  assert.equal(view.language, 'fr');
+  assert.equal(view.summary.total_cents, 2 * 4990 + 1500);
+  assert.equal(view.summary.lines[0].title, 'Europa');
+  assert.equal(view.customer.name, 'Ana Pop');
+  assert.equal(view.customer.note, 'Sun la interfon');
+
+  const order = await shop.confirmOrderRequest(db, sent.request.id, row.confirm_key);
+  assert.equal(order.number, 1001);
+  assert.equal(order.replayed, false);
+  assert.equal((await shop.getBookShop(db, BOOK)).stock, 1);
+  const placed = await shop.getCustomerOrder(db, order.id, order.key);
+  assert.equal(placed.language, 'fr');
+  assert.equal(placed.note, 'Sun la interfon');
+  // The request keeps no personal details once confirmed.
+  assert.equal((await stored(db, sent.request.id)).payload, '{}');
+  // Confirming twice, or sending the checkout again, leads to the same order.
+  assert.deepEqual(await shop.confirmOrderRequest(db, sent.request.id, row.confirm_key), { ...order, replayed: true });
+  assert.equal((await shop.getBookShop(db, BOOK)).stock, 1);
+  assert.equal((await request(db, body)).order.id, order.id);
+  assert.equal((await shop.checkoutReceipt(db, row.attempt_key, row.request_hash)).order.id, order.id);
+  assert.deepEqual((await shop.getOrderRequest(db, sent.request.id, row.confirm_key)).order, {
+    id: order.id,
+    key: order.key,
+  });
+});
+
+test('confirmation checks stock and prices again and stops after the link expires', async t => {
+  const db = await store(t);
+  const items = [{ book_id: BOOK, cover: 1, quantity: 2 }];
+  const first = (await request(db, { ...customer, items })).request;
+  const second = (await request(db, { ...customer, items, email: 'ion@example.com', phone: '0733 000 111' })).request;
+  // Unconfirmed requests do not hold the copies: whoever confirms first gets them.
+  await shop.confirmOrderRequest(db, second.id, (await stored(db, second.id)).confirm_key);
+  await assert.rejects(shop.confirmOrderRequest(db, first.id, (await stored(db, first.id)).confirm_key), {
+    status: 409,
+  });
+  assert.equal((await shop.getBookShop(db, BOOK)).stock, 1);
+
+  const late = (await request(db, { ...customer, items: [{ book_id: BOOK, cover: 1, quantity: 1 }] })).request;
+  await db
+    .prepare('UPDATE order_requests SET created_at = created_at - ? WHERE id = ?')
+    .bind((rules.CONFIRM_HOURS + 1) * 3_600_000, late.id)
+    .run();
+  const code = (await stored(db, late.id)).confirm_key;
+  assert.equal((await shop.getOrderRequest(db, late.id, code)).expired, true);
+  await assert.rejects(shop.confirmOrderRequest(db, late.id, code), { status: 410 });
+  assert.equal((await shop.getBookShop(db, BOOK)).stock, 1);
+  assert.equal((await shop.listOrders(db, 'all', 0)).orders.length, 1);
+});
+
+test('requests are limited per contact and for the whole shop, and deleted after two days', async t => {
+  const db = await store(t);
+  await shop.saveBookShop(db, BOOK, { stock: null, language: 'ro' });
+  const items = [{ book_id: BOOK, cover: 1, quantity: 1 }];
+  const { perContactPerDay, perHour } = rules.REQUEST_LIMITS;
+  for (let i = 0; i < perContactPerDay; i++) await request(db, { ...customer, items });
+  await assert.rejects(request(db, { ...customer, items, email: 'ANA@example.com', phone: '0799 000 000' }), {
+    status: 429,
+    message: /ultimele 24 de ore/,
+  });
+  const count = async () => (await db.prepare('SELECT COUNT(*) AS n FROM order_requests').first()).n;
+  assert.equal(await count(), perContactPerDay);
+  // None of them holds a copy or counts as an order.
+  assert.equal((await shop.listOrders(db, 'all', 0)).orders.length, 0);
+
+  for (let i = perContactPerDay; i < perHour; i++)
+    await db
+      .prepare(
+        `INSERT INTO order_requests (id, attempt_key, request_hash, confirm_key, email, phone, payload, summary, created_at)
+         VALUES (?, ?, 'h', 'k', ?, ?, '{}', '{}', ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+        `x${i}@example.com`,
+        `07${String(i).padStart(8, '0')}`,
+        Date.now(),
+      )
+      .run();
+  const other = { ...customer, email: 'nou@example.com', phone: '0733 111 222', items };
+  await assert.rejects(request(db, other), { status: 429, message: /prea multe comenzi/ });
+
+  // Two days later the requests, with the details typed in, are gone and no longer count.
+  await db
+    .prepare('UPDATE order_requests SET created_at = created_at - ?')
+    .bind((rules.REQUEST_KEEP_HOURS + 1) * 3_600_000)
+    .run();
+  await request(db, other);
+  assert.equal(await count(), 1);
+});

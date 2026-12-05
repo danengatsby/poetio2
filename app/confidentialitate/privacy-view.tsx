@@ -1,7 +1,7 @@
 'use client';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, withSiteLanguage } from '@/lib/site-language';
-import { addressLine, type PublicShop } from '@/lib/shop';
+import { REQUEST_KEEP_HOURS, addressLine, type PublicShop } from '@/lib/shop';
 import { VISIT_IP_RETENTION_DAYS } from '@/lib/visits';
 import ShopFrame, { useShopLanguage } from '../shop-frame';
 
@@ -67,7 +67,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 <strong>Comenzile de cărți.</strong> Numele, adresa de livrare, telefonul, emailul și observațiile tale,
                 ca să livrăm cărțile, să emitem documentele de plată și să îți scriem despre comandă. Temeiul este
                 contractul (art. 6 alin. 1 lit. b din GDPR) și obligațiile legale de evidență contabilă (lit. c). Le
-                păstrăm cât e nevoie pentru comandă și apoi cât cere legislația contabilă și fiscală.
+                păstrăm cât e nevoie pentru comandă și apoi cât cere legislația contabilă și fiscală. O comandă
+                neconfirmată din emailul pe care ți-l trimitem se șterge, cu tot cu aceste date, după{' '}
+                {REQUEST_KEEP_HOURS} de ore.
               </li>
               <li>
                 <strong>Comentariile.</strong> Numele pe care îl scrii și textul comentariului. Apar public numai după
@@ -149,7 +151,8 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 pour livrer les livres, établir les documents de paiement et vous écrire au sujet de la commande. La
                 base légale est le contrat (art. 6, paragraphe 1, point b du RGPD) et nos obligations comptables (point
                 c). Nous les conservons le temps nécessaire à la commande, puis aussi longtemps que l’exige la
-                législation comptable et fiscale.
+                législation comptable et fiscale. Une commande non confirmée depuis l’e-mail que nous vous envoyons est
+                supprimée, avec ces données, au bout de {REQUEST_KEEP_HOURS}&nbsp;heures.
               </li>
               <li>
                 <strong>Commentaires.</strong> Le nom que vous saisissez et le texte du commentaire. Ils ne deviennent
@@ -236,7 +239,8 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 um die Bücher zu liefern, Zahlungsbelege auszustellen und Ihnen zur Bestellung zu schreiben.
                 Rechtsgrundlage sind der Vertrag (Art. 6 Abs. 1 lit. b DSGVO) und unsere buchhalterischen Pflichten
                 (lit. c). Wir speichern sie, solange die Bestellung es erfordert, und danach so lange, wie es das
-                Buchhaltungs- und Steuerrecht verlangt.
+                Buchhaltungs- und Steuerrecht verlangt. Eine Bestellung, die Sie nicht über die E-Mail bestätigen, die
+                wir Ihnen senden, wird mit diesen Daten nach {REQUEST_KEEP_HOURS} Stunden gelöscht.
               </li>
               <li>
                 <strong>Kommentare.</strong> Der Name, den Sie eingeben, und der Text des Kommentars. Sie werden erst
@@ -324,7 +328,8 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 observaciones, para entregar los libros, emitir los documentos de pago y escribirte sobre el pedido. La
                 base jurídica es el contrato (art. 6, apartado 1, letra b del RGPD) y nuestras obligaciones contables
                 (letra c). Los conservamos el tiempo que requiera el pedido y después el que exija la normativa contable
-                y fiscal.
+                y fiscal. Un pedido que no confirmas desde el correo que te enviamos se borra, con estos datos, a las{' '}
+                {REQUEST_KEEP_HOURS} horas.
               </li>
               <li>
                 <strong>Comentarios.</strong> El nombre que escribes y el texto del comentario. Solo se publican tras su
@@ -408,7 +413,8 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 consegnare i libri, emettere i documenti di pagamento e scriverti riguardo all’ordine. La base giuridica
                 è il contratto (art. 6, paragrafo 1, lettera b del GDPR) e i nostri obblighi contabili (lettera c). Li
                 conserviamo per il tempo necessario all’ordine e poi per quanto richiesto dalla normativa contabile e
-                fiscale.
+                fiscale. Un ordine non confermato dall’email che ti inviamo viene cancellato, con questi dati, dopo{' '}
+                {REQUEST_KEEP_HOURS} ore.
               </li>
               <li>
                 <strong>Commenti.</strong> Il nome che scrivi e il testo del commento. Diventano pubblici solo dopo
@@ -491,7 +497,8 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 <strong>Book orders.</strong> Your name, delivery address, phone, email and notes, to deliver the books,
                 issue payment documents and write to you about the order. The legal basis is the contract (GDPR art.
                 6(1)(b)) and our accounting obligations (c). We keep them as long as the order needs and then as long as
-                accounting and tax law requires.
+                accounting and tax law requires. An order you do not confirm from the email we send you is deleted, with
+                these details, after {REQUEST_KEEP_HOURS} hours.
               </li>
               <li>
                 <strong>Comments.</strong> The name you type and your comment. They become public only after approval.

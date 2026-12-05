@@ -133,7 +133,27 @@ test('the visit in which a reader places an order shows it in the Accesări tabl
     });
     return { status: response.status, ...(await response.json()) };
   }, fixtureBook.record.id);
-  expect(placed.status).toBe(201);
+  expect(placed.status).toBe(202);
+  // Confirmed from the link in the email (tests/e2e/server.mjs stands in for the mailbox), in the same visit.
+  const control = new URL(page.url());
+  control.port = String(Number(control.port) + 1);
+  const link = new URL(await (await page.request.get(new URL('/confirmation-link', control).href)).text(), page.url());
+  report = reported(page);
+  await page.goto(link.href);
+  expect((await report).status()).toBe(204);
+  const confirmed = await page.evaluate(
+    async ({ id, code }) => {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'confirm', request_id: id, code }),
+      });
+      return { status: response.status, ...(await response.json()) };
+    },
+    { id: link.pathname.split('/').pop(), code: link.searchParams.get('cod') },
+  );
+  expect(confirmed.status).toBe(201);
+  placed.order = confirmed.order;
   report = reported(page);
   await page.goto(`/comanda/${placed.order.id}?cheie=${placed.order.key}`);
   expect((await report).status()).toBe(204);

@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 spec = importlib.util.spec_from_file_location('notify', Path(__file__).parent.parent / 'scripts' / 'notify-comments.py')
@@ -236,6 +237,64 @@ class NoticeTests(unittest.TestCase):
         result = self.mail()
         self.assertEqual((result['failed'], result['delivered']), (1, 1))
         self.assertEqual(str(self.sent[0]['To']), 'ana@example.org')
+
+    def create_requests(self):
+        schema = Path(__file__).parent.parent / 'drizzle' / '0030_order_requests.sql'
+        with closing(sqlite3.connect(self.database)) as db:
+            db.executescript(schema.read_text())
+
+    def request(self, request_id, email='ana@example.org', language='ro', created_at=None, order_id=None):
+        summary = {'lines': [{'book_id': 'b', 'cover': 2, 'title': 'Carte  de probă', 'quantity': 2, 'unit_cents': 2500}],
+                   'currency': 'RON', 'subtotal_cents': 5000, 'shipping_cents': 1500, 'total_cents': 6500, 'payment_method': 'cod'}
+        payload = {'name': 'Cumpără acum de la http://spam.example', 'address': 'Text ales de oricine', 'note': 'Reclamă'}
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("""INSERT INTO order_requests (id, attempt_key, request_hash, confirm_key, email, phone, language, payload,
+                          summary, order_id, created_at) VALUES (?, ?, 'h', ?, ?, '0722 123 456', ?, ?, ?, ?, ?)""",
+                       (request_id, f'a-{request_id}', 'c' * 48, email, language, json.dumps(payload), json.dumps(summary),
+                        order_id, int(time.time() * 1000) if created_at is None else created_at))
+
+    def test_a_request_is_confirmed_by_an_email_without_text_typed_by_the_visitor(self):
+        self.create_shop()
+        self.create_requests()
+        self.request('r1')
+        self.assertEqual(self.mail()['delivered'], 1)
+        message = self.sent[0]
+        text = message.get_content()
+        self.assertEqual((str(message['To']), message['Subject']), ('ana@example.org', 'Poetio: Confirmă comanda de cărți'))
+        self.assertIn('2 × Carte de probă (coperta 2)', text)
+        self.assertIn('Total cu livrare: 65,00 RON', text)
+        self.assertIn(f"https://poetio.cloud/comanda/confirmare/r1?cod={'c' * 48}&lang=ro", text)
+        for typed in ('spam.example', 'Text ales', 'Reclamă', '0722'):
+            self.assertNotIn(typed, text)
+        # Sent once; a new request is the next one in line.
+        self.request('r2', 'ion@example.org', language='de')
+        self.assertEqual(self.mail()['delivered'], 1)
+        self.assertEqual(str(self.sent[1]['To']), 'ion@example.org')
+        self.assertIn('Bestellung bestätigen', self.sent[1].get_content())
+        self.assertIn('&lang=de', self.sent[1].get_content())
+        self.assertEqual(self.mail()['delivered'], 0)
+
+    def test_confirmed_expired_or_listed_requests_are_not_emailed(self):
+        self.create_shop()
+        self.create_requests()
+        old = int((time.time() - 25 * 3600) * 1000)
+        self.request('confirmed', order_id='o1001')
+        self.request('expired', created_at=old)
+        self.request('list', email='victim@example.org,extra@example.org')
+        result = self.mail()
+        self.assertEqual((result['delivered'], result['failed'], result['pending']), (0, 1, 1))
+        self.assertEqual(self.sent, [])
+
+    def test_requests_are_emailed_without_a_seller_address(self):
+        self.create_shop(contact=None)
+        self.create_requests()
+        self.request('r1')
+        no_recipient = {key: value for key, value in ENV.items() if key != 'POETIO_NOTIFY_TO'}
+        self.assertEqual(self.mail(env=no_recipient), {'configured': False, 'delivered': 1, 'failed': 0, 'pending': 0})
+        self.assertEqual(str(self.sent[0]['To']), 'ana@example.org')
+        # Without a mail server nothing is sent and the request waits.
+        self.request('r2')
+        self.assertEqual(self.mail(env={})['pending'], 1)
 
     def test_settings(self):
         self.assertEqual(module.settings({**ENV, 'POETIO_SMTP_PORT': '465'})['mode'], 'ssl')

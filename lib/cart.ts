@@ -55,6 +55,16 @@ export function addToCart(item: CartItem) {
 
 export const clearCart = () => writeCart([]);
 
+/** Empties the cart once its order is confirmed: only when it holds exactly the books ordered. */
+export function clearOrderedCart(ordered: CartItem[]) {
+  const key = (items: CartItem[]) =>
+    items
+      .map(item => `${item.book_id.toLowerCase()}:${item.cover}:${item.quantity}`)
+      .sort()
+      .join(',');
+  if (key(read(raw())) === key(ordered)) clearCart();
+}
+
 function subscribe(change: () => void) {
   window.addEventListener('storage', change);
   window.addEventListener(EVENT, change);

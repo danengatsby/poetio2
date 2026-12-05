@@ -5,13 +5,18 @@ import { AppError } from '../lib/access';
 import { normalizeBookPrice } from '../lib/book-price';
 import { validImageId } from './images';
 import type { Database } from './poems';
+import type { SiteLanguage } from '../lib/poem-types';
 import {
   BOOK_LANGUAGES,
+  CHECKOUT_KEYS,
+  CONFIRM_HOURS,
   DEFAULT_SHOP_SETTINGS,
   MAX_ITEM_QUANTITY,
   NEXT_STATUSES,
   ORDER_LIMITS,
   ORDER_STATUSES,
+  REQUEST_KEEP_HOURS,
+  REQUEST_LIMITS,
   amountCents,
   checkoutIdentity,
   isCurrency,
@@ -318,16 +323,21 @@ const HOUR = 3_600_000;
 // Phone numbers typed as +40 712 345 678, 0712345678 or 0040712345678 are the same number.
 const phoneKey = (phone: string) => phone.replace(/\D/g, '').slice(-9);
 
-/** Refuses an order when its contact details or the whole shop have placed too many recently (ORDER_LIMITS). */
-async function checkOrderLimits(
+/**
+ * Refuses an order or a request when its contact details or the whole shop have sent too many
+ * recently. The table name comes only from the two literals in the signature.
+ */
+async function checkLimits(
   db: Database,
+  table: 'orders' | 'order_requests',
+  limits: { perContactPerDay: number; perHour: number; perDay: number },
   customer: { email: string; phone: string },
   settings: ShopSettings,
   now: number,
 ) {
   const recent = (
     await db
-      .prepare('SELECT email, phone, created_at FROM orders WHERE created_at > ?')
+      .prepare(`SELECT email, phone, created_at FROM ${table} WHERE created_at > ?`)
       .bind(now - 24 * HOUR)
       .all<{ email: string; phone: string; created_at: number }>()
   ).results;
@@ -335,35 +345,45 @@ async function checkOrderLimits(
   const email = customer.email.toLowerCase(),
     phone = phoneKey(customer.phone);
   const sameContact = recent.filter(order => order.email.toLowerCase() === email || phoneKey(order.phone) === phone);
-  if (sameContact.length >= ORDER_LIMITS.perContactPerDay)
+  if (sameContact.length >= limits.perContactPerDay)
     throw new AppError(
       429,
       `Cu acest email sau telefon s-au trimis deja ${sameContact.length} comenzi în ultimele 24 de ore. Pentru o comandă nouă, revino mâine${contact}.`,
     );
-  if (
-    recent.length >= ORDER_LIMITS.perDay ||
-    recent.filter(order => order.created_at > now - HOUR).length >= ORDER_LIMITS.perHour
-  )
+  if (recent.length >= limits.perDay || recent.filter(order => order.created_at > now - HOUR).length >= limits.perHour)
     throw new AppError(429, `Magazinul primește acum prea multe comenzi. Încearcă din nou peste o oră${contact}.`);
 }
 
 const randomKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
 
-export async function createOrder(db: Database, value: unknown, allowNew: () => void = () => {}) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const stamp = db.changeStamp();
-    try {
-      const result = await placeOrder(db, value, allowNew, stamp);
-      if (result) return result;
-    } catch (error) {
-      if (db.changeStamp() === stamp || !(error instanceof AppError)) throw error;
-    }
-  }
-  throw new AppError(409, 'Magazinul s-a modificat între timp. Verifică oferta și reîncearcă.');
+/** Whether a secret from a link matches the stored one, comparing the whole key in constant time. */
+function sameKey(stored: string, key: string) {
+  let difference = stored.length ^ key.length;
+  for (let index = 0; index < key.length; index++) difference |= stored.charCodeAt(index) ^ key.charCodeAt(index);
+  return difference === 0;
 }
 
-async function placeOrder(db: Database, value: unknown, allowNew: () => void, stamp: string) {
+type Checkout = {
+  data: Row;
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    county: string;
+    postal_code: string;
+    note: string;
+  };
+  method: PaymentMethod;
+  language: SiteLanguage;
+  attemptKey: string;
+  requestHash: string;
+};
+
+/** The details typed at checkout, checked and tidied; refuses what the buyer has to correct. */
+function readCheckout(value: unknown): Checkout {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AppError(400, 'Comanda este goală.');
   const data = value as Row;
   // A field people do not see; bots fill it in.
@@ -387,32 +407,81 @@ async function placeOrder(db: Database, value: unknown, allowNew: () => void, st
   };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) throw new AppError(400, 'Adresa de email nu este validă.');
   if (!/^\+?[\d\s().-]{6,30}$/.test(customer.phone)) throw new AppError(400, 'Numărul de telefon nu este valid.');
-  const method = data.payment_method as PaymentMethod;
   if (
     !validImageId(data.attempt_key) ||
     typeof data.offer_token !== 'string' ||
     !/^[a-f0-9]{64}$/.test(data.offer_token)
   )
     throw new AppError(409, 'Reîncarcă oferta înainte de a confirma comanda.');
-  const language = siteLanguage(typeof data.language === 'string' ? data.language : null);
-  const requestHash = digest(checkoutIdentity(data));
-  const previous = await db
-    .prepare('SELECT id,number,access_key,request_hash FROM orders WHERE attempt_key=?')
-    .bind(data.attempt_key)
-    .first<{ id: string; number: number; access_key: string; request_hash: string }>();
-  if (previous) {
-    if (previous.request_hash !== requestHash) throw new AppError(409, 'Datele diferă de comanda deja confirmată.');
-    return { id: previous.id, number: previous.number, key: previous.access_key, replayed: true };
-  }
-  allowNew();
+  return {
+    data,
+    customer,
+    method: data.payment_method as PaymentMethod,
+    language: siteLanguage(typeof data.language === 'string' ? data.language : null),
+    attemptKey: data.attempt_key,
+    requestHash: digest(checkoutIdentity(data)),
+  };
+}
+
+/** The shop's settings, once it takes orders with this payment method and the terms are accepted. */
+async function openShop(db: Database, checkout: Checkout) {
   const settings = await getShopSettings(db);
   if (!shopReady(settings)) throw new AppError(409, 'Comenzile nu sunt deschise încă.');
-  if (!paymentMethods(settings).includes(method)) throw new AppError(409, 'Alege o metodă de plată disponibilă.');
-  if (data.accept_terms !== true) throw new AppError(400, 'Pentru a comanda, acceptă termenii și condițiile.');
-  await checkOrderLimits(db, customer, settings, Date.now());
-  const offer = await quote(db, data.items, settings);
-  if (!offer.ok || offer.token !== data.offer_token)
+  if (!paymentMethods(settings).includes(checkout.method))
+    throw new AppError(409, 'Alege o metodă de plată disponibilă.');
+  if (checkout.data.accept_terms !== true) throw new AppError(400, 'Pentru a comanda, acceptă termenii și condițiile.');
+  return settings;
+}
+
+/** Today's quote for the cart, refused unless it is still the offer the buyer accepted. */
+async function acceptedOffer(db: Database, checkout: Checkout, settings: ShopSettings) {
+  const offer = await quote(db, checkout.data.items, settings);
+  if (!offer.ok || offer.token !== checkout.data.offer_token)
     throw new AppError(409, 'Prețul sau stocul unui produs s-a schimbat. Verifică din nou coșul înainte de a comanda.');
+  return offer;
+}
+
+export type OrderReceipt = { id: string; number: number; key: string; replayed: boolean };
+
+/** The order already placed from this checkout attempt, if any; refuses the attempt key with other details. */
+async function placedOrder(db: Database, checkout: Checkout): Promise<OrderReceipt | null> {
+  const previous = await db
+    .prepare('SELECT id,number,access_key,request_hash FROM orders WHERE attempt_key=?')
+    .bind(checkout.attemptKey)
+    .first<{ id: string; number: number; access_key: string; request_hash: string }>();
+  if (!previous) return null;
+  if (previous.request_hash !== checkout.requestHash)
+    throw new AppError(409, 'Datele diferă de comanda deja confirmată.');
+  return { id: previous.id, number: previous.number, key: previous.access_key, replayed: true };
+}
+
+export async function createOrder(db: Database, value: unknown, allowNew: () => void = () => {}) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const stamp = db.changeStamp();
+    try {
+      const result = await placeOrder(db, value, allowNew, stamp);
+      if (result) return result;
+    } catch (error) {
+      if (db.changeStamp() === stamp || !(error instanceof AppError)) throw error;
+    }
+  }
+  throw new AppError(409, 'Magazinul s-a modificat între timp. Verifică oferta și reîncearcă.');
+}
+
+async function placeOrder(
+  db: Database,
+  value: unknown,
+  allowNew: () => void,
+  stamp: string,
+): Promise<OrderReceipt | null> {
+  const checkout = readCheckout(value);
+  const previous = await placedOrder(db, checkout);
+  if (previous) return previous;
+  allowNew();
+  const settings = await openShop(db, checkout);
+  await checkLimits(db, 'orders', ORDER_LIMITS, checkout.customer, settings, Date.now());
+  const offer = await acceptedOffer(db, checkout, settings);
+  const { customer } = checkout;
 
   const id = crypto.randomUUID(),
     key = randomKey(),
@@ -440,16 +509,16 @@ async function placeOrder(db: Database, value: unknown, allowNew: () => void, st
         customer.county,
         customer.postal_code,
         customer.note,
-        method,
+        checkout.method,
         offer.currency,
         offer.subtotal_cents,
         offer.shipping_cents,
         offer.total_cents,
         now,
         now,
-        data.attempt_key,
-        requestHash,
-        language,
+        checkout.attemptKey,
+        checkout.requestHash,
+        checkout.language,
         settings.delivery_min_days,
         settings.delivery_max_days,
       ),
@@ -470,6 +539,205 @@ async function placeOrder(db: Database, value: unknown, allowNew: () => void, st
   }
   const order = await db.prepare('SELECT number FROM orders WHERE id = ?').bind(id).first<{ number: number }>();
   return { id, key, number: order!.number, replayed: false };
+}
+
+/** What the confirmation email and page show: the server's quote, never text the buyer typed. */
+export type RequestSummary = Pick<Quote, 'currency' | 'subtotal_cents' | 'shipping_cents' | 'total_cents'> & {
+  lines: Pick<QuoteLine, 'book_id' | 'cover' | 'title' | 'author' | 'image_id' | 'quantity' | 'unit_cents'>[];
+  payment_method: PaymentMethod;
+  /** Sent from the cart rather than "Buy now": the cart is emptied once the order is confirmed. */
+  from_cart: boolean;
+};
+
+export type CheckoutResult = { order: OrderReceipt } | { request: { id: string; replayed: boolean } };
+
+/** The request already sent from this checkout attempt, if any; refuses the attempt key with other details. */
+async function sentRequest(db: Database, checkout: Checkout) {
+  const previous = await db
+    .prepare('SELECT id, request_hash FROM order_requests WHERE attempt_key = ?')
+    .bind(checkout.attemptKey)
+    .first<{ id: string; request_hash: string }>();
+  if (!previous) return null;
+  if (previous.request_hash !== checkout.requestHash) throw new AppError(409, 'Datele diferă de comanda deja trimisă.');
+  return previous.id;
+}
+
+/**
+ * Records a checkout to be confirmed from the email sent to the address typed in
+ * (scripts/notify-comments.py). It holds no stock and places no order: confirmOrderRequest does.
+ * Sending the same attempt again returns the same request, or the order once it is confirmed.
+ */
+export async function requestOrder(
+  db: Database,
+  value: unknown,
+  allowNew: () => void = () => {},
+): Promise<CheckoutResult> {
+  const checkout = readCheckout(value);
+  const placed = await placedOrder(db, checkout);
+  if (placed) return { order: placed };
+  const sent = await sentRequest(db, checkout);
+  if (sent) return { request: { id: sent, replayed: true } };
+  allowNew();
+  const settings = await openShop(db, checkout);
+  const now = Date.now();
+  await db
+    .prepare('DELETE FROM order_requests WHERE created_at < ?')
+    .bind(now - REQUEST_KEEP_HOURS * HOUR)
+    .run();
+  await checkLimits(db, 'order_requests', REQUEST_LIMITS, checkout.customer, settings, now);
+  const offer = await acceptedOffer(db, checkout, settings);
+  const summary: RequestSummary = {
+    lines: offer.lines.map(({ book_id, cover, title, author, image_id, quantity, unit_cents }) => ({
+      book_id,
+      cover,
+      title,
+      author,
+      image_id,
+      quantity,
+      unit_cents,
+    })),
+    currency: offer.currency,
+    subtotal_cents: offer.subtotal_cents,
+    shipping_cents: offer.shipping_cents,
+    total_cents: offer.total_cents,
+    payment_method: checkout.method,
+    from_cart: checkout.data.direct !== true,
+  };
+  // Only what makes up the order is kept, to place it unchanged on confirmation.
+  const payload = { ...Object.fromEntries(CHECKOUT_KEYS.map(key => [key, checkout.data[key] ?? null])) };
+  const id = crypto.randomUUID();
+  const saved = await db
+    .prepare(
+      `INSERT INTO order_requests (id, attempt_key, request_hash, confirm_key, email, phone, language, payload, summary, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(attempt_key) DO NOTHING`,
+    )
+    .bind(
+      id,
+      checkout.attemptKey,
+      checkout.requestHash,
+      randomKey(),
+      checkout.customer.email,
+      checkout.customer.phone,
+      checkout.language,
+      JSON.stringify({ ...payload, attempt_key: checkout.attemptKey }),
+      JSON.stringify(summary),
+      now,
+    )
+    .run();
+  if (!saved.meta.changes) {
+    // The same attempt, sent twice at once: both get the request that was saved.
+    const again = await sentRequest(db, checkout);
+    if (!again) throw new AppError(409, 'Comanda nu a putut fi trimisă. Reîncearcă.');
+    return { request: { id: again, replayed: true } };
+  }
+  return { request: { id, replayed: false } };
+}
+
+type StoredRequest = {
+  id: string;
+  confirm_key: string;
+  language: string;
+  payload: string;
+  summary: string;
+  order_id: string | null;
+  created_at: number;
+};
+
+/** A request, only with the code from its confirmation email. */
+async function findRequest(db: Database, id: unknown, code: unknown) {
+  if (!validImageId(id) || typeof code !== 'string' || !/^[0-9a-f]{48}$/.test(code)) return null;
+  const request = await db
+    .prepare(
+      'SELECT id, confirm_key, language, payload, summary, order_id, created_at FROM order_requests WHERE id = ?',
+    )
+    .bind(id.toLowerCase())
+    .first<StoredRequest>();
+  return request && sameKey(request.confirm_key, code) ? request : null;
+}
+
+async function requestOrderReceipt(db: Database, request: StoredRequest): Promise<OrderReceipt | null> {
+  if (!request.order_id) return null;
+  const order = await db
+    .prepare('SELECT id, number, access_key FROM orders WHERE id = ?')
+    .bind(request.order_id)
+    .first<{ id: string; number: number; access_key: string }>();
+  return order ? { id: order.id, number: order.number, key: order.access_key, replayed: true } : null;
+}
+
+const requestExpired = (request: StoredRequest, now = Date.now()) => now - request.created_at > CONFIRM_HOURS * HOUR;
+
+export type OrderRequestView = {
+  id: string;
+  language: SiteLanguage;
+  created_at: number;
+  expired: boolean;
+  /** The order once confirmed: the confirmation page then sends the buyer to it. */
+  order: { id: string; key: string } | null;
+  summary: RequestSummary;
+  customer: Checkout['customer'];
+};
+
+/** The buyer's view of a request on the confirmation page, only with the code from the email. */
+export async function getOrderRequest(db: Database, id: unknown, code: unknown): Promise<OrderRequestView | null> {
+  const request = await findRequest(db, id, code);
+  if (!request) return null;
+  const order = await requestOrderReceipt(db, request);
+  if (request.order_id && !order) return null;
+  const data = JSON.parse(request.payload) as Row;
+  const value = (key: string) =>
+    typeof data[key] === 'string' ? (data[key] as string).replace(/\s+/g, ' ').trim() : '';
+  return {
+    id: request.id,
+    language: siteLanguage(request.language),
+    created_at: request.created_at,
+    expired: requestExpired(request),
+    order: order && { id: order.id, key: order.key },
+    summary: JSON.parse(request.summary) as RequestSummary,
+    customer: {
+      name: value('name'),
+      email: value('email'),
+      phone: value('phone'),
+      address: value('address'),
+      city: value('city'),
+      county: value('county'),
+      postal_code: value('postal_code'),
+      note: typeof data.note === 'string' ? data.note.trim() : '',
+    },
+  };
+}
+
+/**
+ * Places the order of a request, with the code from its confirmation email: stock, prices and limits
+ * are checked again now. Confirming twice returns the same order. The request then keeps no details.
+ */
+export async function confirmOrderRequest(db: Database, id: unknown, code: unknown): Promise<OrderReceipt> {
+  const request = await findRequest(db, id, code);
+  if (!request) throw new AppError(404, 'Linkul de confirmare nu este valid. Deschide-l din nou din email.');
+  const confirmed = await requestOrderReceipt(db, request);
+  if (confirmed) return confirmed;
+  if (request.order_id || requestExpired(request))
+    throw new AppError(410, 'Linkul de confirmare a expirat. Trimite comanda din nou.');
+  const order = await createOrder(db, JSON.parse(request.payload));
+  await db
+    .prepare("UPDATE order_requests SET order_id = ?, payload = '{}' WHERE id = ?")
+    .bind(order.id, request.id)
+    .run();
+  return order;
+}
+
+/** After a lost response: the order or the request sent from this browser's checkout attempt. */
+export async function checkoutReceipt(db: Database, attemptKey: unknown, signature: unknown) {
+  if (typeof attemptKey !== 'string' || typeof signature !== 'string') return {};
+  const order = await db
+    .prepare('SELECT id, access_key AS key, number FROM orders WHERE attempt_key = ? AND request_hash = ?')
+    .bind(attemptKey, signature)
+    .first<{ id: string; key: string; number: number }>();
+  if (order) return { order };
+  const request = await db
+    .prepare('SELECT id FROM order_requests WHERE attempt_key = ? AND request_hash = ? AND order_id IS NULL')
+    .bind(attemptKey, signature)
+    .first<{ id: string }>();
+  return request ? { request } : {};
 }
 
 export type Order = {
@@ -529,11 +797,7 @@ export async function getCustomerOrder(db: Database, id: unknown, key: unknown) 
   if (!validImageId(id) || typeof key !== 'string' || !/^[0-9a-f]{48}$/.test(key)) return null;
   const order = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Row>();
   if (!order) return null;
-  // Compare the whole key in constant time.
-  const stored = order.access_key as string;
-  let difference = stored.length ^ key.length;
-  for (let index = 0; index < key.length; index++) difference |= stored.charCodeAt(index) ^ key.charCodeAt(index);
-  return difference ? null : withItems(db, order);
+  return sameKey(order.access_key as string, key) ? withItems(db, order) : null;
 }
 
 export async function listOrders(db: Database, status: unknown, offset: unknown) {

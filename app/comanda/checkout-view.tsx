@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { clearCart, useCart, type CartItem } from '@/lib/cart';
-import { checkoutIdentity, formatMoney, paymentLabel, type PaymentMethod } from '@/lib/shop';
+import { CONFIRM_HOURS, checkoutIdentity, formatMoney, paymentLabel, type PaymentMethod } from '@/lib/shop';
 import { pick, withSiteLanguage } from '@/lib/site-language';
 import ShopFrame, { useShopLanguage } from '../shop-frame';
 import { ShopLine, ShopTotals } from '../shop-lines';
@@ -35,6 +35,8 @@ export default function CheckoutView({
   const [accepted, setAccepted] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  // The address the confirmation email went to, once the request is sent (db/shop.ts requestOrder).
+  const [sentTo, setSentTo] = useState('');
 
   useEffect(() => {
     let pending;
@@ -54,11 +56,12 @@ export default function CheckoutView({
     })
       .then(r => r.json())
       .then(data => {
-        if (!controller.signal.aborted && data.order?.key) {
+        if (controller.signal.aborted) return;
+        if (data.order?.key) {
           sessionStorage.removeItem('poetio-checkout-attempt');
           if (!direct) clearCart();
           window.location.replace(withSiteLanguage(`/comanda/${data.order.id}?cheie=${data.order.key}`, language));
-        }
+        } else if (data.request?.id && typeof pending.email === 'string') setSentTo(pending.email);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -85,6 +88,7 @@ export default function CheckoutView({
         items,
         language,
         offer_token: state.quote.token,
+        direct: Boolean(direct),
       };
       const bytes = await crypto.subtle.digest(
         'SHA-256',
@@ -98,7 +102,13 @@ export default function CheckoutView({
           if (old?.signature === signature && typeof old.key === 'string') key = old.key;
           sessionStorage.setItem(
             'poetio-checkout-attempt',
-            JSON.stringify({ key, signature, direct: Boolean(direct), cart: JSON.stringify(items) }),
+            JSON.stringify({
+              key,
+              signature,
+              direct: Boolean(direct),
+              cart: JSON.stringify(items),
+              email: values.email.trim(),
+            }),
           );
         } catch {
           /* Memory still covers retries on this page. */
@@ -140,6 +150,13 @@ export default function CheckoutView({
                   'Non è stato possibile inviare l’ordine.',
                 ),
         );
+      if (data.request?.id) {
+        // The order is placed from the link in the email; the cart stays until then.
+        setSentTo(values.email.trim());
+        receiptPending.current = false;
+        setSending(false);
+        return;
+      }
       if (!data.order?.key || !data.order?.id)
         throw new Error(
           pick(
@@ -221,6 +238,55 @@ export default function CheckoutView({
           )}
         </a>
       </div>
+    );
+  else if (sentTo)
+    content = (
+      <section className="shop-panel shop-document" aria-labelledby="sent-title">
+        <h2 id="sent-title">
+          {pick(
+            language,
+            'Verifică emailul',
+            'Check your email',
+            'Consultez votre messagerie',
+            'Bitte prüfen Sie Ihre E-Mails',
+            'Revisa tu correo',
+            'Controlla la tua email',
+          )}
+        </h2>
+        <p role="status">
+          {pick(
+            language,
+            `Ți-am trimis un email la ${sentTo}. Deschide linkul din el și apasă „Confirmă comanda” în următoarele ${CONFIRM_HOURS} de ore.`,
+            `We sent an email to ${sentTo}. Open the link in it and press “Confirm order” within ${CONFIRM_HOURS} hours.`,
+            `Nous avons envoyé un e-mail à ${sentTo}. Ouvrez le lien qu’il contient et cliquez sur «\u00a0Confirmer la commande\u00a0» dans les ${CONFIRM_HOURS}\u00a0heures.`,
+            `Wir haben eine E-Mail an ${sentTo} gesendet. Öffnen Sie den Link darin und klicken Sie innerhalb von ${CONFIRM_HOURS} Stunden auf „Bestellung bestätigen“.`,
+            `Te hemos enviado un correo a ${sentTo}. Abre el enlace que contiene y pulsa «Confirmar el pedido» en las próximas ${CONFIRM_HOURS} horas.`,
+            `Ti abbiamo inviato un’email a ${sentTo}. Apri il link che contiene e premi «Conferma l’ordine» entro ${CONFIRM_HOURS} ore.`,
+          )}
+        </p>
+        <p>
+          {pick(
+            language,
+            'Până atunci comanda nu este trimisă și cărțile nu sunt rezervate. Dacă emailul nu sosește în câteva minute, verifică dosarul Spam.',
+            'Until then the order is not sent and the books are not reserved. If the email does not arrive within a few minutes, check your spam folder.',
+            'D’ici là, la commande n’est pas transmise et les livres ne sont pas réservés. Si l’e-mail n’arrive pas d’ici quelques minutes, vérifiez vos courriers indésirables.',
+            'Bis dahin ist die Bestellung nicht abgeschickt und die Bücher sind nicht reserviert. Wenn die E-Mail nicht in wenigen Minuten ankommt, sehen Sie im Spam-Ordner nach.',
+            'Hasta entonces el pedido no se envía y los libros no quedan reservados. Si el correo no llega en unos minutos, revisa la carpeta de spam.',
+            'Fino ad allora l’ordine non viene inviato e i libri non sono riservati. Se l’email non arriva entro qualche minuto, controlla la cartella spam.',
+          )}
+        </p>
+        <button type="button" className="shop-button" onClick={() => setSentTo('')}>
+          {pick(
+            language,
+            'Modifică datele comenzii',
+            'Change the order details',
+            'Modifier la commande',
+            'Bestelldaten ändern',
+            'Cambiar los datos del pedido',
+            'Modifica i dati dell’ordine',
+          )}
+        </button>
+      </section>
     );
   else if (state.status === 'error')
     content = (
@@ -310,12 +376,12 @@ export default function CheckoutView({
               max: 200,
               hint: pick(
                 language,
-                'Pentru confirmarea comenzii.',
-                'For the order confirmation.',
-                'Pour la confirmation de commande.',
-                'Für die Bestellbestätigung.',
-                'Para la confirmación del pedido.',
-                'Per la conferma dell’ordine.',
+                'Aici îți trimitem linkul de confirmare a comenzii.',
+                'We send the link to confirm your order here.',
+                'Nous y envoyons le lien de confirmation de la commande.',
+                'Hierher senden wir den Link zur Bestätigung der Bestellung.',
+                'Aquí te enviamos el enlace para confirmar el pedido.',
+                'Qui ti inviamo il link per confermare l’ordine.',
               ),
             })}
             {field(

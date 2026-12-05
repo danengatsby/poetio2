@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send comment moderation notices and individual shop order confirmations via SMTP."""
+"""Send comment moderation notices, shop order confirmations and order confirmation requests via SMTP."""
 import argparse
 from contextlib import closing
 import datetime as dt
@@ -175,6 +175,93 @@ BUYER_COPY = {
 }
 
 
+# The email that turns a checkout into an order (db/shop.ts requestOrder). It goes to an address
+# nobody has proven yet, so it carries nothing the visitor typed: only the shop's own book titles,
+# the total and the link. Kept in step with CONFIRM_HOURS in lib/shop.ts.
+CONFIRM_HOURS = 24
+CONFIRM_COPY = {
+    'ro': {
+        'subject': 'Confirmă comanda de cărți',
+        'intro': 'Cineva, probabil tu, a cerut pe poetio.cloud o comandă de cărți cu această adresă de email.',
+        'books': 'Cărțile',
+        'cover': 'coperta',
+        'total': 'Total cu livrare',
+        'action': f'Ca să trimiți comanda, deschide linkul de mai jos în următoarele {CONFIRM_HOURS} de ore și apasă „Confirmă comanda”',
+        'ignore': 'Dacă nu ai cerut tu această comandă, ignoră mesajul: nu se trimite nimic și nu mai primești alte emailuri despre ea.',
+    },
+    'en-US': {
+        'subject': 'Confirm your book order',
+        'intro': 'Someone, probably you, asked for a book order on poetio.cloud with this email address.',
+        'books': 'Books',
+        'cover': 'cover',
+        'total': 'Total including shipping',
+        'action': f'To send the order, open the link below within {CONFIRM_HOURS} hours and press “Confirm order”',
+        'ignore': 'If you did not ask for this order, ignore this message: nothing is sent and you will get no more emails about it.',
+    },
+    'fr': {
+        'subject': 'Confirmez votre commande de livres',
+        'intro': 'Quelqu’un, sans doute vous, a demandé une commande de livres sur poetio.cloud avec cette adresse e-mail.',
+        'books': 'Livres',
+        'cover': 'couverture',
+        'total': 'Total avec livraison',
+        'action': f'Pour transmettre la commande, ouvrez le lien ci-dessous dans les {CONFIRM_HOURS} heures et cliquez sur « Confirmer la commande »',
+        'ignore': 'Si vous n’avez pas demandé cette commande, ignorez ce message : rien n’est transmis et vous ne recevrez plus d’e-mail à ce sujet.',
+    },
+    'de': {
+        'subject': 'Bitte bestätigen Sie Ihre Buchbestellung',
+        'intro': 'Jemand, vermutlich Sie, hat auf poetio.cloud mit dieser E-Mail-Adresse eine Buchbestellung angefordert.',
+        'books': 'Bücher',
+        'cover': 'Umschlag',
+        'total': 'Gesamtbetrag einschließlich Versand',
+        'action': f'Um die Bestellung abzuschicken, öffnen Sie innerhalb von {CONFIRM_HOURS} Stunden den Link unten und klicken Sie auf „Bestellung bestätigen“',
+        'ignore': 'Wenn Sie diese Bestellung nicht angefordert haben, ignorieren Sie diese Nachricht: Es wird nichts abgeschickt, und Sie erhalten dazu keine weiteren E-Mails.',
+    },
+    'es': {
+        'subject': 'Confirma tu pedido de libros',
+        'intro': 'Alguien, probablemente tú, ha solicitado un pedido de libros en poetio.cloud con esta dirección de correo.',
+        'books': 'Libros',
+        'cover': 'cubierta',
+        'total': 'Total con envío',
+        'action': f'Para enviar el pedido, abre el enlace de abajo en las próximas {CONFIRM_HOURS} horas y pulsa «Confirmar el pedido»',
+        'ignore': 'Si no has solicitado este pedido, ignora este mensaje: no se envía nada y no recibirás más correos sobre él.',
+    },
+    'it': {
+        'subject': 'Conferma il tuo ordine di libri',
+        'intro': 'Qualcuno, probabilmente tu, ha richiesto su poetio.cloud un ordine di libri con questo indirizzo email.',
+        'books': 'Libri',
+        'cover': 'copertina',
+        'total': 'Totale con spedizione',
+        'action': f'Per inviare l’ordine, apri il link qui sotto entro {CONFIRM_HOURS} ore e premi «Conferma l’ordine»',
+        'ignore': 'Se non hai richiesto tu questo ordine, ignora questo messaggio: non viene inviato nulla e non riceverai altre email al riguardo.',
+    },
+}
+
+
+def money(cents, currency, language):
+    separator = '.' if language == 'en-US' else ','
+    return f"{cents // 100}{separator}{cents % 100:02d} {currency}"
+
+
+def compose_confirm(request, config):
+    """The confirmation request for an unconfirmed order: books, total and link, nothing typed by the visitor."""
+    language = request["language"] if request["language"] in CONFIRM_COPY else 'ro'
+    copy = CONFIRM_COPY[language]
+    summary = json.loads(request["summary"])
+    books = "\n".join(f"  {line['quantity']} × {' '.join(str(line['title']).split())} ({copy['cover']} {line['cover']})"
+                      for line in summary["lines"])
+    message = EmailMessage()
+    message["From"] = config["sender"]
+    # Reject address lists, so a request cannot reach a second mailbox.
+    message["To"] = mailbox(request["email"], "customer")
+    message["Subject"] = f"Poetio: {copy['subject']}"
+    message["Message-ID"] = f"<order-request-{request['id']}@poetio.cloud>"
+    link = f"{config['site']}/comanda/confirmare/{request['id']}?cod={request['confirm_key']}&lang={language}"
+    message.set_content(f"{copy['intro']}\n\n{copy['books']}:\n{books}\n"
+                        f"{copy['total']}: {money(summary['total_cents'], summary['currency'], language)}\n\n"
+                        f"{copy['action']}:\n{link}\n\n{copy['ignore']}\n")
+    return message
+
+
 def buyer_terms(config, copy, language):
     seller = config.get("seller") or {}
     who = ", ".join(seller[key] for key in ("seller_name", "seller_address") if seller.get(key))
@@ -193,8 +280,7 @@ def compose_order(order, items, role, config):
     if language not in BUYER_COPY:
         language = 'ro'
     copy = BUYER_COPY[language]
-    separator = '.' if language == 'en-US' else ','
-    total = f"{order['total_cents'] // 100}{separator}{order['total_cents'] % 100:02d} {order['currency']}"
+    total = money(order['total_cents'], order['currency'], language)
     books = "\n".join(f"  {item['quantity']} × {' '.join(item['title'].split())} ({copy['cover']} {item['cover']})" for item in items)
     message = EmailMessage()
     message["From"] = config["sender"]
@@ -238,13 +324,57 @@ def queue_orders(source, queue, has_shop):
             queue.execute("UPDATE cursor SET last_number = ?", (order["number"],))
 
 
-def deliver_orders(source, queue, config, send):
+def queue_requests(source, queue):
+    """One confirmation email per order request, in the order they arrived (seq never goes back)."""
+    with queue:
+        queue.execute("CREATE TABLE IF NOT EXISTS request_cursor (last_seq INTEGER NOT NULL)")
+        if not source.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'order_requests'").fetchone():
+            return
+        if queue.execute("SELECT last_seq FROM request_cursor").fetchone() is None:
+            # Expired requests are skipped when delivered, so starting from the first one is safe.
+            queue.execute("INSERT INTO request_cursor VALUES (0)")
+        last = queue.execute("SELECT last_seq FROM request_cursor").fetchone()
+        for request in source.execute("SELECT seq, id FROM order_requests WHERE seq > ? ORDER BY seq LIMIT 200", last):
+            queue.execute("INSERT OR IGNORE INTO deliveries(order_id, role) VALUES (?, 'confirm')", (request["id"],))
+            queue.execute("UPDATE request_cursor SET last_seq = ?", (request["seq"],))
+
+
+def confirmation_job(source, request_id):
+    """The request to email, or None once it is confirmed, expired or deleted."""
+    request = source.execute(
+        "SELECT id, email, language, summary, confirm_key, order_id, created_at FROM order_requests WHERE id = ?",
+        (request_id,)).fetchone()
+    if request is None or request["order_id"] or request["created_at"] < (time.time() - CONFIRM_HOURS * 3600) * 1000:
+        return None
+    return request
+
+
+def deliver_orders(source, queue, config, send, orders=True):
+    """Sends what is due; without the seller's address (orders=False) only the confirmation requests."""
     delivered = failed = 0
     jobs = queue.execute(
-        "SELECT order_id, role FROM deliveries WHERE retry_at <= ? ORDER BY retry_at, rowid LIMIT 50",
-        (time.time(),),
+        "SELECT order_id, role FROM deliveries WHERE retry_at <= ? AND (role = 'confirm' OR ?) ORDER BY retry_at, rowid LIMIT 50",
+        (time.time(), orders),
     ).fetchall()
     for order_id, role in jobs:
+        if role == "confirm":
+            request = confirmation_job(source, order_id)
+            if request is None:
+                with queue:
+                    queue.execute("DELETE FROM deliveries WHERE order_id = ? AND role = 'confirm'", (order_id,))
+                continue
+            try:
+                send(compose_confirm(request, config), config)
+            except (ValueError, MessageError, smtplib.SMTPException, OSError) as error:
+                print(f"Order request ({role}): {type(error).__name__}", file=sys.stderr)
+                with queue:
+                    queue.execute("UPDATE deliveries SET retry_at = ? WHERE order_id = ? AND role = ?", (int(time.time()) + 300, order_id, role))
+                failed += 1
+            else:
+                with queue:
+                    queue.execute("DELETE FROM deliveries WHERE order_id = ? AND role = ?", (order_id, role))
+                delivered += 1
+            continue
         order = source.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
         if order is None:
             # An order removed by a database restore can no longer be announced.
@@ -280,7 +410,10 @@ def order_notices(database, state, env, send):
         if config:
             config["seller"] = seller_details(source, has_shop)
         queue_orders(source, queue, has_shop)
-        delivered, failed = deliver_orders(source, queue, config, send) if config and has_shop else (0, 0)
+        queue_requests(source, queue)
+        # Confirmation requests go to the buyer: they need the mail server, not the seller's address.
+        mail = config or settings({**env, "POETIO_NOTIFY_TO": "-"})
+        delivered, failed = deliver_orders(source, queue, mail, send, orders=bool(config)) if mail and has_shop else (0, 0)
         return {"configured": bool(config), "delivered": delivered, "failed": failed,
                 "pending": queue.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0]}
 
@@ -363,7 +496,7 @@ def main():
         orders = 0
         if ledger.exists():
             with closing(sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                orders = db.execute("SELECT COUNT(DISTINCT order_id) FROM deliveries").fetchone()[0]
+                orders = db.execute("SELECT COUNT(DISTINCT order_id) FROM deliveries WHERE role != 'confirm'").fetchone()[0]
         print(json.dumps({"pending": len(pending(args.database, load(args.state))), "orders": orders}))
         return
     if args.orders_only:

@@ -66,9 +66,13 @@ Dacă GitHub nu e disponibil, poți construi și împacheta local, într-un chec
 
 ## Confirmările de comandă prin email
 
-Pe VPS, `poetio-order-mail.timer` verifică comenzile noi la fiecare 15 secunde. Serviciul trimite câte un mesaj vânzătorului și la adresa cumpărătorului din comandă. Vânzătorul primește mesajul la `POETIO_ORDER_TO`, dacă e setat în `/etc/poetio/notify.env`; altfel la emailul de contact din `/admin/magazin`, iar în lipsa lui la `POETIO_NOTIFY_TO`. La prima pornire ia drept punct de plecare ultima comandă existentă. Păstrează directorul privat `/var/lib/poetio-notify` la mutarea serviciului pe alt server.
+O comandă are doi pași. Checkout-ul trimite o cerere, care nu rezervă stoc și nu apare în `/admin/comenzi`. Cumpărătorul primește un email cu un link de confirmare valabil 24 de ore. Emailul conține doar titlurile cărților, totalul și linkul, nimic din ce a scris vizitatorul. Comanda se plasează când cumpărătorul apasă „Confirmă comanda” pe pagina deschisă din link. Atunci se verifică din nou stocul, prețul și limitele. Cererile neconfirmate se șterg după 48 de ore. Astfel, nimeni nu poate bloca stocul sau limitele magazinului cu adrese inventate sau ale altora, iar emailurile către adrese nedovedite nu pot transporta text străin. Limitele sunt în `REQUEST_LIMITS` și `ORDER_LIMITS`, în [lib/shop.ts](../lib/shop.ts).
+
+Pe VPS, `poetio-order-mail.timer` verifică cererile și comenzile noi la fiecare 15 secunde. Pentru fiecare cerere trimite emailul de confirmare la adresa scrisă în checkout. Acest email are nevoie doar de SMTP, nu și de adresa vânzătorului. Pentru fiecare comandă confirmată trimite câte un mesaj vânzătorului și la adresa cumpărătorului din comandă. Vânzătorul primește mesajul la `POETIO_ORDER_TO`, dacă e setat în `/etc/poetio/notify.env`; altfel la emailul de contact din `/admin/magazin`, iar în lipsa lui la `POETIO_NOTIFY_TO`. La prima pornire ia drept punct de plecare ultima comandă existentă. Păstrează directorul privat `/var/lib/poetio-notify` la mutarea serviciului pe alt server.
 
 Instalează scriptul și unitățile din checkout pentru a activa serviciul pe un VPS nou.
+
+`release.py` nu actualizează scriptul instalat în `/usr/local/sbin`. Când [notify-comments.py](../scripts/notify-comments.py) se schimbă, instalează-l din nou cu prima linie de mai jos înainte de a publica versiunea. Scriptul funcționează și cu baza de dinaintea migrării, așa că această ordine este sigură. Fără scriptul nou, cererile de comandă ar aștepta un email de confirmare care nu pleacă.
 
 ```sh
 sudo install -m 0755 scripts/notify-comments.py /usr/local/sbin/poetio-notify-comments
@@ -77,7 +81,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now poetio-order-mail.timer
 ```
 
-Serviciul citește expeditorul și datele SMTP din `/etc/poetio/notify.env` la fiecare rulare. Folosește modelul [poetio-notify.env.example](poetio-notify.env.example) și salvează configurația cu proprietarul root și permisiuni 0600. Pentru un cont Gmail, `sudo python3 -I deploy/configure-order-gmail.py` cere adresa contului și parola de aplicație, verifică autentificarea și scrie datele SMTP în acest fișier. Mesajele așteaptă până la configurarea SMTP. După un refuz SMTP, serviciul reîncearcă livrarea pentru destinatarul respectiv după cinci minute. Poți verifica numărul de comenzi în așteptare cu `sudo -u poetio /usr/local/sbin/poetio-notify-comments --check`.
+Serviciul citește expeditorul și datele SMTP din `/etc/poetio/notify.env` la fiecare rulare. Folosește modelul [poetio-notify.env.example](poetio-notify.env.example) și salvează configurația cu proprietarul root și permisiuni 0600. Pentru un cont Gmail, `sudo python3 -I deploy/configure-order-gmail.py` cere adresa contului și parola de aplicație, verifică autentificarea și scrie datele SMTP în acest fișier. Mesajele așteaptă până la configurarea SMTP. După un refuz SMTP, serviciul reîncearcă livrarea pentru destinatarul respectiv după cinci minute. Poți verifica numărul de comenzi în așteptare cu `sudo -u poetio /usr/local/sbin/poetio-notify-comments --check`. Emailurile de confirmare nu intră în acest număr.
 
 ## Statistica vizitelor
 

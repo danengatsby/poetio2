@@ -8,6 +8,23 @@ const salePath = `/carti/${fixtureBook.record.id}/cumpara?coperta=1`;
 const nbsp = text => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
 const cartCount = page => page.locator('.shop-cart-count');
 
+/** Opens the link the buyer gets by email (tests/e2e/server.mjs) and confirms the order there. */
+async function confirmFromEmail(page, baseURL) {
+  const control = new URL(baseURL);
+  control.port = String(Number(control.port) + 1);
+  const link = await page.request.get(new URL('/confirmation-link', control).href);
+  expect(link.status()).toBe(200);
+  const path = await link.text();
+  // A wrong code shows nothing.
+  expect((await page.request.get(path.replace(/cod=[0-9a-f]+/, 'cod=' + '0'.repeat(48)))).status()).toBe(404);
+  await page.goto(path);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirmă comanda');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await expect(page.getByText('Ana Cititoare')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmă comanda' }).click();
+  await expect(page).toHaveURL(/\/comanda\/[0-9a-f-]{36}\?cheie=[0-9a-f]{48}/);
+}
+
 async function fillAddress(page) {
   await page.getByLabel('Nume și prenume').fill('Ana Cititoare');
   await page.getByLabel('Telefon').fill('0722 123 456');
@@ -49,7 +66,7 @@ test('a changed delivery price requires the buyer to accept the new quote', asyn
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBe(true);
   }
 });
-test('cart and checkout: an order paid by bank transfer', async ({ page }) => {
+test('cart and checkout: an order paid by bank transfer', async ({ page, baseURL }) => {
   await page.goto(salePath);
   await page.getByLabel('Cantitate:').selectOption('2');
   await page.getByRole('button', { name: 'Adaugă în coș' }).click();
@@ -75,7 +92,14 @@ test('cart and checkout: an order paid by bank transfer', async ({ page }) => {
   await page.getByLabel(/Am citit și accept/).check();
   await page.getByRole('button', { name: 'Comandă cu obligație de plată' }).click();
 
-  await expect(page).toHaveURL(/\/comanda\/[0-9a-f-]{36}\?cheie=[0-9a-f]{48}/);
+  // Nothing is ordered or reserved until the buyer confirms from the email.
+  await expect(page.getByRole('heading', { name: 'Verifică emailul' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'ana@example.com' })).toBeVisible();
+  await expect(cartCount(page)).toHaveText('1');
+  await page.goto(salePath);
+  await expect(page.locator('.shop-stock')).toHaveText('Doar 3 exemplare în stoc');
+
+  await confirmFromEmail(page, baseURL);
   await expect(page.getByRole('status').first()).toHaveText('Mulțumim! Comanda nr. 1001 a fost înregistrată.');
   const payment = page.getByRole('region', { name: 'Plata prin transfer bancar' });
   await expect(payment).toContainText('RO49 AAAA 1B31 0075 9384 0000');
@@ -90,7 +114,7 @@ test('cart and checkout: an order paid by bank transfer', async ({ page }) => {
   expect((await page.request.get(url.pathname + '?cheie=' + '0'.repeat(48))).status()).toBe(404);
 });
 
-test('buy now orders one book with cash on delivery and leaves the cart alone', async ({ page }) => {
+test('buy now orders one book with cash on delivery and leaves the cart alone', async ({ page, baseURL }) => {
   await page.goto(salePath);
   await page.getByRole('button', { name: 'Adaugă în coș' }).click();
   await expect(cartCount(page)).toHaveText('1');
@@ -106,13 +130,16 @@ test('buy now orders one book with cash on delivery and leaves the cart alone', 
   await page.route('**/api/orders', async route => {
     if (route.request().postDataJSON().action === 'receipt') return route.continue();
     const response = await route.fetch();
-    expect(response.status()).toBe(201);
+    expect(response.status()).toBe(202);
     await route.abort();
   });
   await page.getByRole('button', { name: 'Comandă cu obligație de plată' }).click();
   await expect(page.locator('.shop-alert').filter({ hasText: /fetch|network/i })).toBeVisible();
   await page.reload({ waitUntil: 'commit' });
+  await expect(page.getByRole('heading', { name: 'Verifică emailul' })).toBeVisible();
+  await page.unroute('**/api/orders');
 
+  await confirmFromEmail(page, baseURL);
   await expect(page.getByRole('status').first()).toHaveText('Mulțumim! Comanda nr. 1002 a fost înregistrată.');
   await expect(page.getByText(nbsp('Plătești 15,00 USD curierului, când primești coletul.'))).toBeVisible();
   await expect(cartCount(page)).toHaveText('1');

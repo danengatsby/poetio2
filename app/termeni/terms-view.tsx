@@ -207,9 +207,10 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             <p>
               Comanda se plasează din coșul de cumpărături sau cu butonul „Cumpără acum”. Înainte de trimitere vezi
               cărțile, prețul total cu livrarea și metoda de plată. După ce apeși „Comandă cu obligație de plată”
-              primești numărul comenzii, un link unde îi vezi oricând starea și un email de confirmare. Contractul se
-              încheie când vânzătorul confirmă comanda; dacă o carte nu mai poate fi livrată, te anunțăm și nu plătești
-              nimic.
+              primești un email cu un link: comanda este trimisă abia când o confirmi din el, în 24 de ore, iar până
+              atunci cărțile nu sunt rezervate. După confirmare primești numărul comenzii, un link unde îi vezi oricând
+              starea și un email de confirmare. Contractul se încheie când vânzătorul confirmă comanda; dacă o carte nu
+              mai poate fi livrată, te anunțăm și nu plătești nimic.
             </p>
             <h2 id="preturi">Prețuri și plată</h2>
             <p>
@@ -282,8 +283,10 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             <p>
               Commandez depuis le panier ou avec le bouton «&nbsp;Acheter maintenant&nbsp;». Avant l’envoi, vous voyez
               les livres, le prix total avec la livraison et le mode de paiement. Après avoir cliqué sur «&nbsp;Commande
-              avec obligation de paiement&nbsp;», vous recevez le numéro de commande, un lien pour en suivre l’état à
-              tout moment et un e-mail de confirmation. Le contrat est conclu lorsque le vendeur confirme la
+              avec obligation de paiement&nbsp;», vous recevez un e-mail contenant un lien&nbsp;: la commande n’est
+              transmise qu’une fois confirmée depuis ce lien, dans les 24&nbsp;heures, et les livres ne sont pas
+              réservés d’ici là. Après la confirmation, vous recevez le numéro de commande, un lien pour en suivre
+              l’état à tout moment et un e-mail de confirmation. Le contrat est conclu lorsque le vendeur confirme la
               commande&nbsp;; si un livre ne peut plus être livré, nous vous prévenons et vous ne payez rien.
             </p>
             <h2 id="preturi">Prix et paiement</h2>
@@ -362,9 +365,11 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             <p>
               Sie bestellen über den Warenkorb oder mit „Jetzt kaufen“. Vor dem Absenden sehen Sie die Bücher, den
               Gesamtpreis mit Versand und die Zahlungsart. Nachdem Sie auf „Zahlungspflichtig bestellen“ geklickt haben,
-              erhalten Sie die Bestellnummer, einen Link, unter dem Sie jederzeit den Status sehen, und eine Bestätigung
-              per E-Mail. Der Vertrag kommt zustande, wenn der Verkäufer die Bestellung bestätigt; kann ein Buch nicht
-              mehr geliefert werden, informieren wir Sie und Sie zahlen nichts.
+              erhalten Sie eine E-Mail mit einem Link: Die Bestellung wird erst abgeschickt, wenn Sie sie dort innerhalb
+              von 24 Stunden bestätigen; bis dahin sind die Bücher nicht reserviert. Nach der Bestätigung erhalten Sie
+              die Bestellnummer, einen Link, unter dem Sie jederzeit den Status sehen, und eine Bestätigung per E-Mail.
+              Der Vertrag kommt zustande, wenn der Verkäufer die Bestellung bestätigt; kann ein Buch nicht mehr
+              geliefert werden, informieren wir Sie und Sie zahlen nichts.
             </p>
             <h2 id="preturi">Preise und Zahlung</h2>
             <p>
@@ -437,10 +442,11 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             <h2 id="comanda">El pedido y el contrato</h2>
             <p>
               Haces el pedido desde el carrito o con el botón «Comprar ahora». Antes de enviarlo ves los libros, el
-              precio total con el envío y la forma de pago. Después de pulsar «Pedido con obligación de pago» recibes el
-              número del pedido, un enlace donde puedes ver su estado en cualquier momento y un correo de confirmación.
-              El contrato se celebra cuando el vendedor confirma el pedido; si un libro ya no se puede entregar, te
-              avisamos y no pagas nada.
+              precio total con el envío y la forma de pago. Después de pulsar «Pedido con obligación de pago» recibes un
+              correo con un enlace: el pedido solo se envía cuando lo confirmas desde él, en un plazo de 24 horas, y
+              hasta entonces los libros no quedan reservados. Tras la confirmación recibes el número del pedido, un
+              enlace donde puedes ver su estado en cualquier momento y un correo de confirmación. El contrato se celebra
+              cuando el vendedor confirma el pedido; si un libro ya no se puede entregar, te avisamos y no pagas nada.
             </p>
             <h2 id="preturi">Precios y pago</h2>
             <p>
@@ -513,9 +519,10 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             <p>
               Puoi ordinare dal carrello o con il pulsante «Acquista ora». Prima dell’invio vedi i libri, il prezzo
               totale con la spedizione e il metodo di pagamento. Dopo aver premuto «Ordine con obbligo di pagamento»
-              ricevi il numero dell’ordine, un link dove puoi vederne lo stato in qualsiasi momento e un’email di
-              conferma. Il contratto si conclude quando il venditore conferma l’ordine; se un libro non può più essere
-              consegnato, ti avvisiamo e non paghi nulla.
+              ricevi un’email con un link: l’ordine viene inviato solo quando lo confermi da lì, entro 24 ore, e fino ad
+              allora i libri non sono riservati. Dopo la conferma ricevi il numero dell’ordine, un link dove puoi
+              vederne lo stato in qualsiasi momento e un’email di conferma. Il contratto si conclude quando il venditore
+              conferma l’ordine; se un libro non può più essere consegnato, ti avvisiamo e non paghi nulla.
             </p>
             <h2 id="preturi">Prezzi e pagamento</h2>
             <p>
@@ -588,9 +595,11 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             <h2 id="comanda">Orders and the contract</h2>
             <p>
               Order from the shopping cart or with “Buy now”. Before sending you see the books, the total price with
-              delivery and the payment method. After you press “Order with obligation to pay” you get the order number,
-              a link where you can see its status at any time, and a confirmation email. The contract is made when the
-              seller confirms the order; if a book can no longer be delivered, we tell you and you pay nothing.
+              delivery and the payment method. After you press “Order with obligation to pay” you get an email with a
+              link: the order is sent only when you confirm it there, within 24 hours, and until then the books are not
+              reserved. Once you confirm, you get the order number, a link where you can see its status at any time, and
+              a confirmation email. The contract is made when the seller confirms the order; if a book can no longer be
+              delivered, we tell you and you pay nothing.
             </p>
             <h2 id="preturi">Prices and payment</h2>
             <p>

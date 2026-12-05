@@ -410,6 +410,32 @@ export const orderItems = sqliteTable(
   table => [primaryKey({ columns: [table.orderId, table.bookId, table.cover] })],
 );
 
+// Orders sent from the checkout but not yet confirmed from the email sent to the address typed in.
+// They reserve no stock and become orders only on confirmation (db/shop.ts confirmOrderRequest);
+// scripts/notify-comments.py sends the confirmation email, in seq order. Rows are deleted after
+// REQUEST_KEEP_HOURS (lib/shop.ts), and a confirmed request keeps no personal details.
+export const orderRequests = sqliteTable(
+  'order_requests',
+  {
+    // Only ever grows, even after deletions: the email queue's cursor.
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull().unique(),
+    attemptKey: text('attempt_key').notNull().unique(),
+    requestHash: text('request_hash').notNull(),
+    confirmKey: text('confirm_key').notNull(),
+    email: text('email').notNull(),
+    phone: text('phone').notNull(),
+    language: text('language').notNull().default('ro'),
+    // The checkout as sent, to place the order on confirmation; '{}' once confirmed.
+    payload: text('payload').notNull(),
+    // Books, quantities and totals from the server's quote: what the email may show.
+    summary: text('summary').notNull(),
+    orderId: text('order_id'),
+    createdAt: integer('created_at').notNull(),
+  },
+  table => [index('idx_order_requests_created_at').on(table.createdAt)],
+);
+
 // Page views of the public site, for /admin/vizite. The IP address and browser
 // string are cleared after VISIT_IP_RETENTION_DAYS (lib/visits.ts); the page,
 // time and approximate place stay for long-term statistics.

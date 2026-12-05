@@ -3,22 +3,25 @@ import { BOOK_PRICE_CURRENCIES, normalizeBookPrice, type BookPriceCurrency } fro
 import { pick } from './site-language';
 import type { SiteLanguage } from './poem-types';
 
+/** What a checkout consists of; the same values make the same order (checkoutIdentity). */
+export const CHECKOUT_KEYS = [
+  'name',
+  'phone',
+  'email',
+  'address',
+  'city',
+  'county',
+  'postal_code',
+  'note',
+  'payment_method',
+  'accept_terms',
+  'items',
+  'language',
+  'offer_token',
+] as const;
+
 export function checkoutIdentity(data: Record<string, unknown>) {
-  return [
-    'name',
-    'phone',
-    'email',
-    'address',
-    'city',
-    'county',
-    'postal_code',
-    'note',
-    'payment_method',
-    'accept_terms',
-    'items',
-    'language',
-    'offer_token',
-  ].map(key => data[key] ?? null);
+  return CHECKOUT_KEYS.map(key => data[key] ?? null);
 }
 export type PaymentMethod = 'cod' | 'transfer';
 export const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'] as const;
@@ -35,6 +38,20 @@ export const ORDER_LIMITS = {
   perHour: 20,
   perDay: 50,
 };
+// An order counts only once it is confirmed from the email sent to the address typed in, so
+// nobody can hold stock or fill the limits above with other people's or made-up addresses.
+// Each request sends that one email, so requests are limited too; they hold nothing.
+export const REQUEST_LIMITS = {
+  /** Same email address or same phone number, in 24 hours. */
+  perContactPerDay: 3,
+  /** The whole shop, in an hour and in 24 hours. */
+  perHour: 30,
+  perDay: 100,
+};
+/** How long the link in the confirmation email works. */
+export const CONFIRM_HOURS = 24;
+/** When an unconfirmed request, with the details typed in, is deleted. */
+export const REQUEST_KEEP_HOURS = 48;
 
 export type ShopSettings = {
   seller_name: string;
