@@ -1,5 +1,34 @@
 import { test, expect } from './test.mjs';
-import { fixtureBook, fixturePoems } from './fixture.mjs';
+import { fixtureBook, fixturePoems, OWNER_EMAIL } from './fixture.mjs';
+
+test('only the authenticated owner sees the administration link in Options', async ({ page }) => {
+  const menu = page.locator('.site-options');
+  const link = menu.locator('a[href="/admin"]');
+  await page.goto('/');
+  await menu.locator('summary').click();
+  await expect(link).toHaveCount(0);
+
+  await page.setExtraHTTPHeaders({ 'x-poetio-owner': 'other@example.test' });
+  await page.reload();
+  await expect(link).toHaveCount(0);
+
+  await page.setExtraHTTPHeaders({ 'x-poetio-owner': OWNER_EMAIL });
+  await page.goto('/');
+  await menu.locator('summary').click();
+  await expect(link).toHaveAccessibleName('Administrare');
+  await link.click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.locator('header a[href="/"]').first()).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/autor?lang=de');
+  await menu.locator('summary').click();
+  await expect(link).toHaveAccessibleName('Verwaltung');
+  await expect(link).toBeInViewport();
+  await page.setExtraHTTPHeaders({});
+  await page.reload();
+  await expect(link).toHaveCount(0);
+});
 
 test('a new visitor can read, save, reopen, compare and export a poem on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

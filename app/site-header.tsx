@@ -8,6 +8,7 @@ import SiteLogo from './site-logo';
 import { ShoppingCart } from 'lucide-react';
 import { cartCount, useCart } from '@/lib/cart';
 import { ReaderOptions } from './reader-options';
+import { useAdminVisibility } from './admin-visibility';
 import ThemeToggle from './theme-toggle';
 import { useEffect, useRef } from 'react';
 import './site-header.css';
@@ -33,6 +34,7 @@ export default function SiteHeader({
   shopBar?: boolean;
 }) {
   const count = cartCount(useCart());
+  const canAdmin = useAdminVisibility();
   const copy = siteCopy[language];
   const options = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -134,6 +136,11 @@ export default function SiteHeader({
         <summary>{pick(language, 'Opțiuni', 'Options', 'Options', 'Optionen', 'Opciones', 'Opzioni')}</summary>
         <div className="site-options-panel">
           <ThemeToggle language={language} />
+          {canAdmin && (
+            <a className="admin-entry" href="/admin">
+              {copy.administration}
+            </a>
+          )}
           {!booksPage && !videoPage && !authorPage && !otherPage && <ReaderOptions language={language} />}
           <a href={withSiteLanguage('/feed.xml', language)}>Poetio RSS</a>
         </div>

@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { isOwnerEmail } from '@/lib/access';
+import { getAdminEmail } from './admin-auth';
+import { AdminVisibilityProvider } from './admin-visibility';
 import { NONCE_HEADER } from '@/lib/security-headers';
 import { siteIntro } from '@/lib/content-metadata';
 import { requestLanguage } from '@/lib/request-language';
@@ -15,6 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const language = await requestLanguage();
+  const canAdmin = isOwnerEmail(await getAdminEmail());
   // The theme script runs before the page appears; the policy needs it to carry this page's nonce (proxy.ts).
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   return (
@@ -25,7 +29,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             turned into an icon for a moment makes the browser fetch the page as an image. */}
         <link rel="icon" href="/favicon.ico" sizes="48x48" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
+        <ThemeProvider nonce={nonce}>
+          <AdminVisibilityProvider visible={canAdmin}>{children}</AdminVisibilityProvider>
+        </ThemeProvider>
         <VisitTracker />
       </body>
     </html>
