@@ -106,6 +106,9 @@ function Reader({ fileId, title, language = 'ro', preview = false, previewText }
           } catch {
             setMemoryAvailable(false);
           }
+          const directPage = Number(new URLSearchParams(location.search).get('pagina'));
+          if (!preview && Number.isInteger(directPage) && directPage > 0 && directPage <= data.pages)
+            saved = directPage;
           setPage(saved);
           setInput(String(saved));
           setResumed(saved > 1 ? saved : null);

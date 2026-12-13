@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import type { SiteLanguage } from '@/lib/poem-types';
+import { clockTime } from '@/lib/discovery';
 import { pick } from '@/lib/site-language';
 import './poem-audio-player.css';
 
@@ -14,6 +15,10 @@ export default function PoemAudioPlayer({
   recording,
   showStatus = false,
   compactControl = false,
+  queueId,
+  startPlaying,
+  onResume,
+  onEnded,
 }: {
   audioId: string | null;
   src?: string;
@@ -24,11 +29,16 @@ export default function PoemAudioPlayer({
   recording: SiteLanguage;
   showStatus?: boolean;
   compactControl?: boolean;
+  queueId?: string;
+  startPlaying?: boolean;
+  onResume?: () => void;
+  onEnded?: () => void;
 }) {
   const id = useId();
   const element = useRef<HTMLAudioElement>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [time, setTime] = useState('');
   const [playing, setPlaying] = useState(false);
   const source = src || (audioId ? `/api/audio/${audioId}` : undefined);
   const recordingName = new Intl.DisplayNames([language], { type: 'language' }).of(recording);
@@ -45,8 +55,25 @@ export default function PoemAudioPlayer({
       audio?.load();
     };
   }, [source]);
+  useEffect(() => {
+    const audio = element.current;
+    if (!audio || !queueId || !source) return;
+    let resume = false;
+    try {
+      const data = JSON.parse(sessionStorage.getItem('poetio:queue') || 'null');
+      sessionStorage.removeItem('poetio:queue');
+      resume = data?.id === queueId && Date.now() - data.at < 15000;
+    } catch {}
+    if (resume) onResume?.();
+    if (resume || startPlaying)
+      void audio.play().catch(() => {
+        /* browser may require a fresh tap */
+      });
+    // Only a newly mounted recording may resume a user-initiated playlist.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queueId, source, startPlaying]);
   return (
-    <section className="poem-audio-player" aria-label={`Audio: ${title}`}>
+    <section data-playing={playing} className="poem-audio-player" aria-label={`Audio: ${title}`}>
       <audio
         ref={element}
         controls
@@ -57,6 +84,8 @@ export default function PoemAudioPlayer({
         aria-describedby={!source || failed ? `${id}-status` : undefined}
         onPlay={compactControl ? () => setPlaying(true) : undefined}
         onPause={compactControl ? () => setPlaying(false) : undefined}
+        onEnded={onEnded}
+        onDurationChange={e => setTime(clockTime(e.currentTarget.duration))}
         onLoadedMetadata={() => {
           setFailed(false);
           setReady(true);
@@ -85,6 +114,7 @@ export default function PoemAudioPlayer({
           {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
         </button>
       )}
+      {compactControl && <small className="recording-length">{time}</small>}
       {showStatus && source && !failed && (
         <p role="status">
           {ready

@@ -1,0 +1,96 @@
+import { test, expect } from './test.mjs';
+import { fixtureBook, fixturePoems } from './fixture.mjs';
+
+test('a new visitor can read, save, reopen, compare and export a poem on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const title = page.locator('#selected-poem-title');
+  await expect(page.locator('.collection-verses')).toBeInViewport();
+  await page.getByRole('button', { name: /Toate poemele/ }).click();
+  const list = page.getByRole('dialog');
+  await expect(list).toBeVisible();
+  await list.getByRole('link', { name: fixturePoems[0].title, exact: true }).click();
+  await expect(title).toHaveText(fixturePoems[0].title);
+  await page.getByRole('button', { name: 'Salvează', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: /Favorite/ }).click();
+  await expect(list.getByRole('link')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await title.locator('a').click();
+  await page.getByLabel('Lectură bilingvă').selectOption('fr');
+  await expect(page.locator('.parallel-text [lang=fr]')).toContainText(fixturePoems[0].fr_title);
+  await page.getByRole('button', { name: 'Versuri în imagine' }).click();
+  const saved = page.waitForEvent('download');
+  await list.getByRole('button', { name: 'Descarcă PNG' }).click();
+  expect((await saved).suggestedFilename()).toBe('poetio.png');
+});
+
+test('public search links to books, author, matching verses and resumes a bookmark', async ({ page }) => {
+  await page.goto('/?q=dan+enache');
+  await expect(page.locator('.related-results a[href^="/autor"]')).toBeVisible();
+  await page.goto('/?q=labirintul');
+  await expect(page.locator('#verse-match')).toHaveText(/labirintul/i);
+  await expect(page.locator('.collection-results')).toHaveText('Un poem găsit');
+  await page.goto('/?q=carte+de+proba');
+  await page.locator('.related-results a[href^="/carti/"]').first().click();
+  await expect(page.locator('h1')).toHaveText(fixtureBook.record.title);
+  await page.goto('/carti/' + fixtureBook.record.id + '?pagina=5#lectura');
+  await expect(page.locator('.book-controls-top input')).toHaveValue('5');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(localStorage).some(
+          k => k.startsWith('poetio:book-position:') && JSON.parse(localStorage[k]).page === 5,
+        ),
+      ),
+    )
+    .toBeTruthy();
+  await page.goto('/carti');
+  await expect(page.getByRole('link', { name: 'Continuă de la pagina 5' })).toBeVisible();
+});
+
+test('desktop reading is not clipped and the next title works across pages', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await expect(page.locator('.collection-detail')).toHaveCSS('overflow-y', 'visible');
+  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(660);
+  await page.locator('.collection-titles a').last().click();
+  const next = page.locator('.poem-steps a[rel=next]');
+  const title = (await next.innerText()).replace(/ →$/, '');
+  await next.click();
+  await expect(page.locator('h1')).toHaveText(title);
+  await expect(page.locator('.collection-results')).toContainText('10–');
+  await page.locator('.poem-steps a[rel=prev]').click();
+  await expect(page.locator('.collection-titles a').last()).toHaveAttribute('aria-current', 'true');
+});
+
+test('reading preferences, browser history and optional continuous audio', async ({ page }) => {
+  await page.goto('/?theme=Lumina+de+proba');
+  const first = page.locator('.collection-titles a').first();
+  const second = page.locator('.collection-titles a').nth(1);
+  await page.locator('.site-options summary').click();
+  await page.getByLabel('Spațiere între rânduri').selectOption('2');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.collection-verses')).toHaveCSS('line-height', '36px');
+  await page.getByLabel('Redare continuă').check();
+  await page.locator('audio').evaluate(audio => audio.play());
+  await expect(second).toHaveAttribute('aria-current', 'true', { timeout: 8500 });
+  await expect.poll(() => page.locator('audio').evaluate(el => !el.paused)).toBeTruthy();
+  await page.goBack();
+  await expect(first).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true);
+  await page.getByRole('button', { name: 'Lasă un comentariu' }).click();
+  await expect(page.getByLabel('Numele tău')).toBeVisible();
+});
+
+test('cart remains accessible in the catalog and reader', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/carti/' + fixtureBook.record.id + '/cumpara');
+  await page.getByRole('button', { name: 'Adaugă în coș' }).click();
+  await page.getByRole('link', { name: 'Cărți', exact: true }).click();
+  await expect(page.locator('header .header-cart')).toHaveAccessibleName('Coș (1)');
+  await page.getByRole('link', { name: 'Citește gratuit', exact: true }).click();
+  await page.locator('header .header-cart').click();
+  await expect(page).toHaveURL(/\/cos\?/);
+  await expect(page.locator('main')).toContainText(fixtureBook.record.title);
+});

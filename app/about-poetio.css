@@ -124,3 +124,35 @@
     padding: 1.7rem 1.5rem;
   }
 }
+.author-intro {
+  max-width: 42rem;
+  font: 1.3rem/1.55 var(--serif);
+  margin: 1rem 0;
+}
+.author-links {
+  display: flex;
+  gap: 1.6rem;
+}
+.author-links a,
+.about-biography summary {
+  color: var(--blue);
+  cursor: pointer;
+  padding: 0.8rem 0;
+}
+.author-links a {
+  text-decoration: underline;
+}
+.author-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.4rem;
+  margin-top: 1rem;
+}
+.author-choices a {
+  font: 1.15rem/1.45 var(--serif);
+  border-bottom: 1px solid var(--line);
+  padding: 0.55rem 0;
+}
+.author-choices a:hover {
+  color: var(--blue);
+}

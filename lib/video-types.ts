@@ -12,7 +12,7 @@ export type Video = {
   created_at: number;
   updated_at: number;
 };
-export type VideoWithCommentCount = Video & { comment_count: number; has_subtitles: number };
+export type VideoWithCommentCount = Video & { comment_count: number; has_subtitles: number; duration?: number };
 export type VideoInput = Pick<
   Video,
   'title' | 'author' | 'description' | 'file_id' | 'subtitle_text' | 'subtitle_language'

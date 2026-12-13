@@ -98,8 +98,9 @@
 .video-player video {
   display: block;
   width: 100%;
-  max-height: 65dvh;
-  aspect-ratio: 16/9;
+  max-height: 66dvh;
+  height: auto;
+  aspect-ratio: auto 16/9;
   object-fit: contain;
   background: #000;
   border-radius: 4px;
@@ -219,4 +220,32 @@
   .video-intro:has(> .homepage-logo:only-child) {
     display: none;
   }
+}
+.transcript summary {
+  color: var(--blue);
+  min-height: 44px;
+  padding: 0.8rem 0;
+  cursor: pointer;
+}
+.transcript div {
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+.transcript button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: pre-line;
+  font: 1.1rem/1.45 var(--serif);
+  min-height: 44px;
+  cursor: pointer;
+  padding: 0.5rem;
+}
+.transcript button:hover {
+  background: var(--tint);
+}
+.video-article .reader-navigation {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0;
+  flex-wrap: wrap;
 }

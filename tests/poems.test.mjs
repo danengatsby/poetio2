@@ -37,6 +37,8 @@ for (const file of [
   'lib/site-language',
   'db/poem-collection',
   'lib/poem-collection',
+  'lib/discovery',
+  'lib/catalog-summaries',
   'db/book-text',
   'lib/book-text',
   'db/book-validation',
@@ -2982,4 +2984,29 @@ test('book prices are normalized, need no purchase link and survive updates that
     price_2: null,
   };
   assert.equal(books.validateBook(base, current).price_1, '9.99 EUR');
+});
+
+test('discovery handles Romanian result counts, adjacent typos and media duration', () => {
+  const { resultCount, suggestWord, clockTime } = require(join(output, 'lib/discovery.js'));
+  assert.equal(resultCount(1, 1, 1), 'Un poem găsit');
+  assert.equal(resultCount(9, 1, 9), '9 poeme');
+  assert.equal(resultCount(20, 10, 18), '10–18 din 20 de poeme');
+  assert.equal(suggestWord('iubrie', ['iubire']), 'iubire');
+  assert.equal(suggestWord('iubire', ['iubire']), undefined);
+  assert.equal(clockTime(94.66), '1:34');
+  assert.equal(clockTime(NaN), '');
+});
+
+test('catalog summaries preserve the original and never follow a renamed work', () => {
+  const { catalogSummary } = require(join(output, 'lib/catalog-summaries.js'));
+  const book = {
+    id: 'e635bba8-f10d-4103-b009-49ff508196c5',
+    title: 'Pentru tine, femeie',
+    author: 'Dan Enache',
+    description: 'Un volum de poezie.',
+  };
+  for (const language of ['en-US', 'fr', 'de', 'es', 'it']) assert.ok(catalogSummary(book, language));
+  assert.equal(catalogSummary(book, 'ro'), undefined);
+  assert.equal(catalogSummary({ ...book, title: 'Alt volum' }, 'en-US'), undefined);
+  assert.equal(catalogSummary({ ...book, description: '' }, 'en-US'), undefined);
 });

@@ -8,7 +8,7 @@ const SITE = 'https://poetio.cloud';
 
 test('the search field finds poems without diacritics and says when nothing matches', async ({ page }) => {
   await page.goto('/');
-  const field = page.getByRole('search').getByRole('searchbox', { name: 'Caută în poeme' });
+  const field = page.getByRole('search').getByRole('searchbox', { name: 'Caută în Poetio' });
   await field.fill('Intalnirea din crang');
   await field.press('Enter');
   await expect(page).toHaveURL(/[?&]q=Intalnirea\+din\+crang/);
@@ -66,7 +66,7 @@ test('?lang=en and other usual forms lead to the site language', async ({ page }
   expect(new URL(page.url()).searchParams.get('lang')).toBe('en-US');
   expect(new URL(page.url()).searchParams.get('q')).toBe('labirintul');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
-  await expect(page.getByRole('search').getByRole('searchbox', { name: 'Search the poems' })).toBeVisible();
+  await expect(page.getByRole('search').getByRole('searchbox', { name: 'Search Poetio' })).toBeVisible();
   // A value that names no language is left alone and the page stays in Romanian.
   const unknown = await page.request.get('/autor?lang=xx', { maxRedirects: 0 });
   expect(unknown.status()).toBe(200);

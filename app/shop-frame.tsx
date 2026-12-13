@@ -75,7 +75,7 @@ export default function ShopFrame({
           'Vai al contenuto',
         )}
       </a>
-      <SiteHeader language={language} onLanguageChange={onLanguageChange} booksPage />
+      <SiteHeader language={language} onLanguageChange={onLanguageChange} booksPage shopBar />
       <main id="main" className="shop shell" lang={language}>
         <div className="shop-bar">
           {back ? (

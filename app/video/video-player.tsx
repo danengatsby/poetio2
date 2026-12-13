@@ -34,15 +34,40 @@ export default function VideoPlayer({
     return () => URL.revokeObjectURL(url);
   }, [previewText]);
   const trackLabel = new Intl.DisplayNames([language], { type: 'language' }).of(subtitleLanguage) || subtitleLanguage;
+  const [transcript, setTranscript] = useState<{ at: number; text: string }[]>([]);
+  const [trackError, setTrackError] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const video = element.current;
+    const subtitles = trackRef.current;
+    const readCues = () => {
+      const cues = subtitles?.track.cues;
+      if (!cues) return;
+      setTranscript(
+        Array.from(cues, cue => ({
+          at: cue.startTime,
+          text: (cue as VTTCue).getCueAsHTML().textContent || '',
+        })),
+      );
+      setTrackError(false);
+    };
+    const trackFailed = () => setTrackError(true);
+    // Track load events do not bubble. A cached track can be ready before hydration.
+    if (subtitles) {
+      subtitles.addEventListener('load', readCues);
+      subtitles.addEventListener('error', trackFailed);
+      if (subtitles.track.mode === 'disabled') subtitles.track.mode = 'hidden';
+      if (subtitles.readyState === HTMLTrackElement.LOADED) readCues();
+      if (subtitles.readyState === HTMLTrackElement.ERROR) trackFailed();
+    }
     const pause = () => video?.pause();
     const syncSubtitles = () => setSubtitlesOn(video?.textTracks[0]?.mode === 'showing');
     video?.textTracks.addEventListener('change', syncSubtitles);
     window.addEventListener('pagehide', pause);
     return () => {
+      subtitles?.removeEventListener('load', readCues);
+      subtitles?.removeEventListener('error', trackFailed);
       window.removeEventListener('pagehide', pause);
       video?.textTracks.removeEventListener('change', syncSubtitles);
       video?.pause();
@@ -71,7 +96,7 @@ export default function VideoPlayer({
           <track kind="subtitles" ref={trackRef} srcLang={subtitleLanguage} label={trackLabel} src={subtitleSrc} />
         )}
       </video>
-      {hasSubtitles && !failed && (
+      {hasSubtitles && !failed && !trackError && (
         <button
           type="button"
           className="secondary-button video-subtitles"
@@ -79,7 +104,7 @@ export default function VideoPlayer({
           onClick={() => {
             const track = element.current?.querySelector('track')?.track;
             if (track) {
-              track.mode = track.mode === 'showing' ? 'disabled' : 'showing';
+              track.mode = track.mode === 'showing' ? 'hidden' : 'showing';
               setSubtitlesOn(track.mode === 'showing');
             }
           }}
@@ -87,6 +112,51 @@ export default function VideoPlayer({
           {pick(language, 'Subtitrări', 'Subtitles', 'Sous-titres', 'Untertitel', 'Subtítulos', 'Sottotitoli')} ·{' '}
           {trackLabel}
         </button>
+      )}
+      {trackError && (
+        <p role="status">
+          {pick(
+            language,
+            'Subtitrarea nu s-a încărcat.',
+            'Subtitles failed to load.',
+            'Sous-titres indisponibles.',
+            'Untertitel nicht verfügbar.',
+            'Subtítulos no disponibles.',
+            'Sottotitoli non disponibili.',
+          )}
+        </p>
+      )}
+      {!showStatus && !failed && !trackError && transcript.length > 0 && (
+        <details className="transcript">
+          <summary>
+            {pick(
+              language,
+              'Transcriere',
+              'Transcript',
+              'Transcription',
+              'Transkript',
+              'Transcripción',
+              'Trascrizione',
+            )}{' '}
+            · {trackLabel}
+          </summary>
+          <div lang={subtitleLanguage}>
+            {transcript.map(({ at, text }, index) => (
+              <button
+                type="button"
+                key={index}
+                onClick={() => {
+                  if (element.current) {
+                    element.current.currentTime = at;
+                    element.current.focus();
+                  }
+                }}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        </details>
       )}
       {showStatus && !failed && (
         <p role="status">

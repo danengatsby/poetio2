@@ -23,3 +23,26 @@
 .poem-reading-text[data-width='wide'] {
   max-width: 56rem;
 }
+.parallel-button select {
+  min-height: 44px;
+  background: var(--paper);
+  color: var(--blue);
+  padding-inline: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.parallel-text {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 1rem;
+}
+@media (max-width: 760px) {
+  .parallel-text {
+    grid-template-columns: 1fr;
+  }
+  .poem-reading-text {
+    padding-inline-start: 1em;
+    text-indent: -1em each-line;
+  }
+}

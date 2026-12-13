@@ -1,4 +1,4 @@
-export type PoemReadingPreferences = { textSize: number; width: 'narrow' | 'normal' | 'wide' };
+export type PoemReadingPreferences = { textSize: number; spacing?: number; width: 'narrow' | 'normal' | 'wide' };
 export const poemReadingKey = 'poetio:poem-reading:v1';
 export const defaultPoemReading: Readonly<PoemReadingPreferences> = Object.freeze({ textSize: 1.125, width: 'normal' });
 export function restoredPoemReading(value: string | null): PoemReadingPreferences {
@@ -6,6 +6,7 @@ export function restoredPoemReading(value: string | null): PoemReadingPreference
     const saved = value ? JSON.parse(value) : null;
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { ...defaultPoemReading };
     return {
+      ...([1.5, 1.75, 2].includes(saved.spacing) ? { spacing: saved.spacing } : {}),
       textSize:
         typeof saved.textSize === 'number' &&
         Number.isFinite(saved.textSize) &&

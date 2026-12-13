@@ -626,3 +626,49 @@
     display: none;
   }
 }
+.book-grid.poem-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.book-grid .book-card {
+  border-right: 1px solid var(--line);
+  align-items: flex-start;
+}
+.book-card .book-kind,
+.book-related {
+  display: block;
+  color: var(--blue);
+  font: 0.9rem/1.5 var(--sans);
+  margin-bottom: 1rem;
+}
+.book-related {
+  width: fit-content;
+  padding: 0.65rem 0;
+  text-decoration: underline;
+}
+.book-grid .book-card > p {
+  display: block;
+  overflow: visible;
+}
+@media (min-width: 1050px) {
+  .book-grid .book-card {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 1.75rem;
+    align-content: start;
+  }
+  .book-grid .book-card .book-covers {
+    grid-row: 1/6;
+    grid-column: 1;
+  }
+  .book-grid .book-card > :not(.book-covers) {
+    grid-column: 2;
+  }
+  .book-grid .book-card .card-bottom {
+    margin-top: 1rem;
+  }
+}
+@media (max-width: 760px) {
+  .book-grid.poem-grid {
+    grid-template-columns: 1fr;
+  }
+}

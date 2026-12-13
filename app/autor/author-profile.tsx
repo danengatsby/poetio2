@@ -10,7 +10,13 @@ import SiteHeader from '../site-header';
 import { ReaderComments } from '../poem-comments';
 import LegalLinks from '../legal-links';
 
-export default function AuthorProfile({ initialLanguage }: { initialLanguage: SiteLanguage }) {
+export default function AuthorProfile({
+  initialLanguage,
+  choices,
+}: {
+  initialLanguage: SiteLanguage;
+  choices: { path: string; title: string }[];
+}) {
   const [language, setLanguage] = useState(initialLanguage);
   const router = useRouter();
   const copy = siteCopy[language];
@@ -38,17 +44,34 @@ export default function AuthorProfile({ initialLanguage }: { initialLanguage: Si
       <main id="main" lang={language}>
         <section className="intro shell" aria-labelledby="page-title">
           <p className="eyebrow">{copy.author}</p>
-          <h1 id="page-title">
+          <h1 id="page-title">Dan Enache</h1>
+          <p className="author-intro">
             {pick(
               language,
-              'Despre Poetio',
-              'About Poetio',
-              'À propos de Poetio',
-              'Über Poetio',
-              'Sobre Poetio',
-              'Su Poetio',
+              'Dan Enache scrie despre iubire, memorie și vis. Pe Poetio îi poți citi poemele, le poți asculta sau poți deschide un volum întreg.',
+              'Dan Enache writes about love, memory and dreams. Read or listen to a poem, or open a whole book.',
+              'Dan Enache écrit sur l’amour, la mémoire et le rêve. Lis ou écoute un poème, ou ouvre un livre.',
+              'Dan Enache schreibt über Liebe, Erinnerung und Träume. Lies ein Gedicht, hör es dir an oder öffne ein Buch.',
+              'Dan Enache escribe sobre el amor, la memoria y los sueños. Lee o escucha un poema o abre un libro.',
+              'Dan Enache scrive di amore, memoria e sogni. Leggi o ascolta una poesia oppure apri un libro.',
             )}
-          </h1>
+          </p>
+          <div className="author-links">
+            <a href={withSiteLanguage('/#collection', language)}>{copy.poems}</a>
+            <a href={withSiteLanguage('/video', language)}>Video</a>
+            <a href={withSiteLanguage('/carti', language)}>
+              {pick(language, 'Cărți', 'Books', 'Livres', 'Bücher', 'Libros', 'Libri')}
+            </a>
+          </div>
+          {choices.length > 0 && (
+            <div className="author-choices">
+              {choices.map(item => (
+                <a key={item.path} href={withSiteLanguage(item.path, language)}>
+                  {item.title} →
+                </a>
+              ))}
+            </div>
+          )}
         </section>
         <AboutPoetio language={language} portrait={{ src: '/assets/dan-enache.jpg', width: 960, height: 960 }} />
         <div className="about-comments shell">

@@ -9,20 +9,31 @@ import PoemAudioPlayer from './poem-audio-player';
 import './poem-reading.css';
 import usePoemReadingPreferences from './use-poem-reading-preferences';
 import PoemComments from './poem-comments';
-import SiteLogo from './site-logo';
+import CollectionMenu from './collection-menu';
+import ReadingTools, { Verses } from './reading-tools';
+import { resultCount, type Discovery } from '@/lib/discovery';
+import { foldSearch } from '@/lib/search-normalization';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
-import { poemHref } from '@/lib/content-metadata';
+import { poemHref, siteIntro } from '@/lib/content-metadata';
 import { namesPoem, poemRef } from '@/lib/poem-path';
 import './collection.css';
 import LegalLinks from './legal-links';
 
+function continueQueue(id: string) {
+  try {
+    sessionStorage.setItem('poetio:queue', JSON.stringify({ id, at: Date.now() }));
+  } catch {}
+}
+
 export default function Showcase({
   collection,
+  explore,
   canAdmin,
   initialPoem,
 }: {
   collection: PoemCollection;
+  explore: Discovery;
   canAdmin: boolean;
   initialPoem?: string;
 }) {
@@ -33,34 +44,71 @@ export default function Showcase({
   const reset = collectionHref({ ...filters, q: '', theme: '', topic: '', translation: 'all' });
   const searchLabel = pick(
     language,
-    'Caută în poeme',
-    'Search the poems',
-    'Rechercher dans les poèmes',
-    'Gedichte durchsuchen',
-    'Buscar en los poemas',
-    'Cerca nelle poesie',
+    'Caută în Poetio',
+    'Search Poetio',
+    'Rechercher dans Poetio',
+    'Poetio durchsuchen',
+    'Buscar en Poetio',
+    'Cerca in Poetio',
   );
+  const [continuous, setContinuous] = useState(false);
+  const [playId, setPlayId] = useState<string>();
   const [selectedId, setSelectedId] = useState(initialPoem);
   // ?poem= holds the poem's title address; older links hold its id. Both name the same poem.
   const selected = poems.find(poem => namesPoem(selectedId, poem.id)) ?? poems[0];
   const preferences = usePoemReadingPreferences();
   const recording = selected && poemRecording(selected, selected.language);
   useEffect(() => {
-    const restore = () => setSelectedId(new URL(location.href).searchParams.get('poem') ?? undefined);
+    const restore = () => {
+      setPlayId(undefined);
+      setSelectedId(new URL(location.href).searchParams.get('poem') ?? initialPoem);
+    };
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
-  }, []);
-  const selectedPoemId = selected?.id;
+  }, [initialPoem]);
+  const current = selected?.id;
+  const sequence = filtered || !explore.titles.length ? poems : explore.titles;
+  const position = sequence.findIndex(item => item.id === current);
+  const previous = sequence[position - 1],
+    next = sequence[position + 1];
   useEffect(() => {
-    // On phones the titles form a row that scrolls sideways; keep the open poem's title in view.
-    // The vertical list on wider screens has no sideways overflow and is left alone.
-    const titles = document.querySelector<HTMLElement>('.collection-titles');
-    const current = titles?.querySelector<HTMLElement>('[aria-current]');
-    if (!titles || !current || titles.scrollWidth <= titles.clientWidth) return;
-    const row = titles.getBoundingClientRect(),
-      item = current.getBoundingClientRect();
-    if (item.left < row.left || item.right > row.right) titles.scrollLeft += item.left - row.left - 8;
-  }, [selectedPoemId]);
+    if (selected && selectedId) document.title = selected.title + ' — ' + selected.author + ' · Poetio';
+    else if (!selectedId) document.title = siteIntro[language].title;
+  }, [selected, selectedId, language]);
+  useEffect(() => {
+    if (!current) return;
+    const active = document.querySelector<HTMLElement>('.collection-titles [aria-current]');
+    if (
+      active &&
+      active.offsetParent &&
+      active.parentElement &&
+      active.parentElement.scrollHeight > active.parentElement.clientHeight
+    )
+      active.parentElement.scrollTop = Math.max(0, active.offsetTop - active.parentElement.clientHeight / 2);
+  }, [current]);
+  function choose(id: string, href: string, play = false) {
+    if (!poems.some(item => item.id === id)) {
+      if (play) continueQueue(id);
+      location.assign(href);
+      return;
+    }
+    history.pushState(history.state, '', href);
+    setPlayId(play ? id : undefined);
+    setSelectedId(id);
+    requestAnimationFrame(() => {
+      const article = document.getElementById('selected-poem');
+      if (article && article.getBoundingClientRect().top < 0) article.scrollIntoView({ block: 'start' });
+    });
+  }
+  function advance() {
+    if (!continuous) return;
+    const item = sequence
+      .slice(position + 1)
+      .find(item => ('hasAudio' in item ? item.hasAudio : poemRecording(item, item.language).id));
+    if (item) choose(item.id, collectionHref(filters, page, poemRef(item)), true);
+    else setContinuous(false);
+  }
+  const jump = selected && filters.q && foldSearch(selected.content).includes(foldSearch(filters.q));
   const pagination = pages > 1 && <CollectionPagination filters={filters} page={page} pages={pages} />;
   function changeLanguage(value: SiteLanguage, fromPoem = false) {
     rememberSiteLanguage(value);
@@ -83,91 +131,96 @@ export default function Showcase({
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} />
       <main id="main" lang={language}>
-        {poems.length > 0 && (
-          <div className="collection-logo shell">
-            <SiteLogo />
-          </div>
-        )}
         <section id="collection" className="collection shell" aria-label={copy.poems}>
-          {/* One field over titles and verses; the server search ignores diacritics. */}
-          <form className="collection-search" action="/#collection" method="get" role="search" aria-label={searchLabel}>
-            <input type="hidden" name="lang" value={language} />
-            <input
-              type="search"
-              name="q"
-              defaultValue={filters.q}
-              maxLength={120}
-              aria-label={searchLabel}
-              placeholder={searchLabel + '…'}
-              enterKeyHint="search"
-            />
-            <button type="submit" className="secondary-button">
-              {pick(language, 'Caută', 'Search', 'Rechercher', 'Suchen', 'Buscar', 'Cerca')}
-            </button>
-          </form>
-          <p className="collection-results" role="status">
-            {total
-              ? pick(
-                  language,
-                  `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} din ${total} de poeme`,
-                  `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} of ${total} poems`,
-                  `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} sur ${total} poèmes`,
-                  `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} von ${total} Gedichten`,
-                  `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} de ${total} poemas`,
-                  `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} di ${total} poesie`,
-                )
-              : pick(language, '0 poeme', '0 poems', '0 poème', '0 Gedichte', '0 poemas', '0 poesie')}
-          </p>
-          {filtered && (
-            <a className="collection-reset" href={reset}>
-              {pick(
-                language,
-                'Vezi toate poemele',
-                'View all poems',
-                'Voir tous les poèmes',
-                'Alle Gedichte anzeigen',
-                'Ver todos los poemas',
-                'Vedi tutte le poesie',
-              )}
-            </a>
-          )}
-          {pagination}
-          {selected ? (
-            <div className="collection-reader" id="collection-reader">
-              <nav
-                className="collection-titles"
-                aria-label={pick(
-                  language,
-                  'Titlurile poemelor',
-                  'Poem titles',
-                  'Titres des poèmes',
-                  'Gedichttitel',
-                  'Títulos de los poemas',
-                  'Titoli delle poesie',
-                )}
-              >
-                {poems.map(poem => (
-                  <a
-                    className="poem-card"
-                    data-poem-id={poem.id}
-                    key={poem.id}
-                    href={collectionHref(filters, page, poemRef(poem))}
-                    lang={poem.language}
-                    aria-current={poem.id === selected.id ? 'true' : undefined}
-                    aria-controls="selected-poem"
-                    onClick={event => {
-                      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                        return;
-                      event.preventDefault();
-                      if (poem.id === selected.id) return;
-                      window.history.pushState(window.history.state, '', event.currentTarget.href);
-                      setSelectedId(poem.id);
-                    }}
-                  >
-                    {poem.title}
+          <div className="collection-reader" id="collection-reader">
+            <aside className="collection-sidebar" data-filtered={filtered}>
+              <div className="collection-controls">
+                <form
+                  className="collection-search"
+                  action="/#collection"
+                  method="get"
+                  role="search"
+                  aria-label={searchLabel}
+                >
+                  <input type="hidden" name="lang" value={language} />
+                  <input
+                    type="search"
+                    name="q"
+                    defaultValue={filters.q}
+                    maxLength={120}
+                    aria-label={searchLabel}
+                    placeholder={searchLabel + '…'}
+                    enterKeyHint="search"
+                  />
+                  <button type="submit" className="secondary-button">
+                    {pick(language, 'Caută', 'Search', 'Rechercher', 'Suchen', 'Buscar', 'Cerca')}
+                  </button>
+                </form>
+                <CollectionMenu collection={collection} explore={explore} selectedId={selected?.id} />
+                <p className="collection-results" role="status">
+                  {total
+                    ? pick(
+                        language,
+                        resultCount(total, (page - 1) * POEM_PAGE_SIZE + 1, (page - 1) * POEM_PAGE_SIZE + poems.length),
+                        `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} of ${total} poems`,
+                        `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} sur ${total} poèmes`,
+                        `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} von ${total} Gedichten`,
+                        `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} de ${total} poemas`,
+                        `${(page - 1) * POEM_PAGE_SIZE + 1}–${(page - 1) * POEM_PAGE_SIZE + poems.length} di ${total} poesie`,
+                      )
+                    : pick(language, '0 poeme', '0 poems', '0 poème', '0 Gedichte', '0 poemas', '0 poesie')}
+                </p>
+                {filtered && (
+                  <a className="collection-reset" href={reset}>
+                    {pick(
+                      language,
+                      'Vezi toate poemele',
+                      'View all poems',
+                      'Voir tous les poèmes',
+                      'Alle Gedichte anzeigen',
+                      'Ver todos los poemas',
+                      'Vedi tutte le poesie',
+                    )}
                   </a>
-                ))}
-              </nav>
+                )}
+              </div>
+              {selected && (
+                <nav
+                  className="collection-titles"
+                  aria-label={pick(
+                    language,
+                    'Titlurile poemelor',
+                    'Poem titles',
+                    'Titres des poèmes',
+                    'Gedichttitel',
+                    'Títulos de los poemas',
+                    'Titoli delle poesie',
+                  )}
+                >
+                  {poems.map(poem => (
+                    <a
+                      className="poem-card"
+                      data-poem-id={poem.id}
+                      key={poem.id}
+                      href={collectionHref(filters, page, poemRef(poem))}
+                      lang={poem.language}
+                      aria-current={poem.id === selected.id ? 'true' : undefined}
+                      aria-controls="selected-poem"
+                      onClick={event => {
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                          return;
+                        event.preventDefault();
+                        choose(poem.id, event.currentTarget.href);
+                      }}
+                    >
+                      {poem.title}
+                    </a>
+                  ))}
+                </nav>
+              )}
+              {pagination}
+            </aside>
+            {selected ? (
               <article
                 key={selected.id}
                 id="selected-poem"
@@ -178,11 +231,17 @@ export default function Showcase({
                 <LanguageSelector language={language} onChange={value => changeLanguage(value, true)} compact forPoem />
                 <div className="collection-poem-heading">
                   <h1 id="selected-poem-title" lang={selected.language}>
-                    {selected.title}
+                    <a href={poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected)))}>
+                      {selected.title}
+                    </a>
                   </h1>
                   {recording?.id && (
                     <PoemAudioPlayer
                       compactControl
+                      queueId={selected.id}
+                      startPlaying={playId === selected.id}
+                      onResume={() => setContinuous(true)}
+                      onEnded={advance}
                       audioId={recording.id}
                       title={selected.title}
                       language={language}
@@ -191,55 +250,166 @@ export default function Showcase({
                   )}
                 </div>
                 <div className="collection-byline">
-                  <span>{selected.author}</span>
-                  {selected.theme && <span lang={selected.language}>{selected.theme}</span>}
+                  {selected.author === 'Dan Enache' ? (
+                    <a href={withSiteLanguage('/autor', language)}>{selected.author}</a>
+                  ) : (
+                    <span>{selected.author}</span>
+                  )}
+                  {explore.daily?.id === current && (
+                    <strong>
+                      {pick(
+                        language,
+                        'Poemul zilei',
+                        'Poem of the day',
+                        'Poème du jour',
+                        'Gedicht des Tages',
+                        'Poema del día',
+                        'Poesia del giorno',
+                      )}
+                    </strong>
+                  )}
+                  {selected.theme && (
+                    <a
+                      href={collectionHref({ ...filters, q: '', topic: '', theme: selected.theme })}
+                      lang={selected.language}
+                    >
+                      {selected.theme}
+                    </a>
+                  )}
                   {selected.language !== language && (
                     <span>{selected.source_language === 'ro' ? copy.originalRomanian : copy.originalEnglish}</span>
                   )}
                 </div>
+                <ReadingTools poem={selected} language={language} />
+                {selected.has_translation && (
+                  <a
+                    className="parallel-entry"
+                    href={
+                      poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected))) + '#parallel'
+                    }
+                  >
+                    {pick(
+                      language,
+                      'Lectură bilingvă',
+                      'Bilingual reading',
+                      'Lecture bilingue',
+                      'Zweisprachig lesen',
+                      'Lectura bilingüe',
+                      'Lettura bilingue',
+                    )}{' '}
+                    ↗
+                  </a>
+                )}
+                {recording?.id && (
+                  <label className="continuous">
+                    <input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />{' '}
+                    {pick(
+                      language,
+                      'Redare continuă',
+                      'Continuous playback',
+                      'Lecture continue',
+                      'Fortlaufende Wiedergabe',
+                      'Reproducción continua',
+                      'Riproduzione continua',
+                    )}
+                  </label>
+                )}
+                {jump && (
+                  <a className="verse-jump" href="#verse-match">
+                    {pick(
+                      language,
+                      'Mergi la vers',
+                      'Go to verse',
+                      'Aller au vers',
+                      'Zum Vers',
+                      'Ir al verso',
+                      'Vai al verso',
+                    )}{' '}
+                    ↓
+                  </a>
+                )}
                 <p
                   className="collection-verses poem-reading-text"
                   data-width={preferences.width}
-                  style={{ fontSize: `${preferences.textSize}rem` }}
+                  style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
                   lang={selected.language}
                 >
-                  {selected.content}
+                  <Verses text={selected.content} query={filters.q} />
                 </p>
+                <div className="poem-steps">
+                  {[previous, next].map((item, i) => {
+                    const targetPage = i ? page + 1 : page - 1;
+                    if (!item && (!filtered || targetPage < 1 || targetPage > pages)) return null;
+                    const href = item
+                      ? collectionHref(filters, page, poemRef(item))
+                      : collectionPageHref(filters, targetPage) + (i ? '' : '&last=1') + '#collection-reader';
+                    return (
+                      <a
+                        key={i}
+                        href={href}
+                        rel={i ? 'next' : 'prev'}
+                        onClick={e => {
+                          if (!item || e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                          e.preventDefault();
+                          choose(item.id, href);
+                          requestAnimationFrame(() => document.getElementById('selected-poem')?.focus());
+                        }}
+                      >
+                        {i ? '' : '← '}
+                        {item?.title ||
+                          (i
+                            ? pick(language, 'Următorul', 'Next', 'Suivant', 'Weiter', 'Siguiente', 'Successivo')
+                            : copy.previous)}
+                        {i ? ' →' : ''}
+                      </a>
+                    );
+                  })}
+                </div>
                 <PoemComments poemId={selected.id} language={language} discussionFirst />
               </article>
-            </div>
-          ) : (
-            <div className="collection-empty">
-              <p>
-                {filters.q
-                  ? pick(
-                      language,
-                      `Niciun poem nu conține „${filters.q}”. Încearcă alt cuvânt.`,
-                      `No poem contains “${filters.q}”. Try another word.`,
-                      `Aucun poème ne contient « ${filters.q} ». Essayez un autre mot.`,
-                      `Kein Gedicht enthält „${filters.q}“. Versuchen Sie ein anderes Wort.`,
-                      `Ningún poema contiene «${filters.q}». Prueba otra palabra.`,
-                      `Nessuna poesia contiene «${filters.q}». Prova un’altra parola.`,
-                    )
-                  : filtered
+            ) : (
+              <div className="collection-empty">
+                <p>
+                  {explore.related.length
                     ? pick(
                         language,
-                        'Niciun poem nu corespunde filtrelor.',
-                        'No poems match these filters.',
-                        'Aucun poème ne correspond à ces filtres.',
-                        'Keine Gedichte entsprechen diesen Filtern.',
-                        'Ningún poema coincide con estos filtros.',
-                        'Nessuna poesia corrisponde a questi filtri.',
+                        'Rezultate în alte secțiuni',
+                        'Results in other sections',
+                        'Résultats dans d’autres sections',
+                        'Ergebnisse in anderen Bereichen',
+                        'Resultados en otras secciones',
+                        'Risultati in altre sezioni',
                       )
-                    : copy.empty}
-              </p>
-              {canAdmin && !filtered && (
-                <a href="/admin" className="primary-button">
-                  {copy.addFirst}
-                </a>
-              )}
-            </div>
-          )}
+                    : filters.q
+                      ? pick(
+                          language,
+                          `Niciun poem nu conține „${filters.q}”. Încearcă alt cuvânt.`,
+                          `No poem contains “${filters.q}”. Try another word.`,
+                          `Aucun poème ne contient « ${filters.q} ». Essayez un autre mot.`,
+                          `Kein Gedicht enthält „${filters.q}“. Versuchen Sie ein anderes Wort.`,
+                          `Ningún poema contiene «${filters.q}». Prueba otra palabra.`,
+                          `Nessuna poesia contiene «${filters.q}». Prova un’altra parola.`,
+                        )
+                      : filtered
+                        ? pick(
+                            language,
+                            'Niciun poem nu corespunde filtrelor.',
+                            'No poems match these filters.',
+                            'Aucun poème ne correspond à ces filtres.',
+                            'Keine Gedichte entsprechen diesen Filtern.',
+                            'Ningún poema coincide con estos filtros.',
+                            'Nessuna poesia corrisponde a questi filtri.',
+                          )
+                        : copy.empty}
+                </p>
+                {canAdmin && !filtered && (
+                  <a href="/admin" className="primary-button">
+                    {copy.addFirst}
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
           {pagination}
         </section>
         <div className="closing shell">
@@ -256,7 +426,8 @@ export default function Showcase({
           Poetio<span aria-hidden="true">✳</span>
         </a>
         <p>
-          {copy.count(total)}. {copy.footer} · <LegalLinks language={language} />
+          {copy.count(explore.titles.length || total)}. {copy.footer} ·{' '}
+          <a href={withSiteLanguage('/feed.xml', language)}>RSS</a> · <LegalLinks language={language} />
         </p>
         <a className="back-top" href="#">
           {copy.back} <span aria-hidden="true">↑</span>

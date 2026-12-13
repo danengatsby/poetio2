@@ -98,7 +98,7 @@ export const siteCopy = {
     unavailableTitle: 'Poemele vor reveni.',
     unavailable: 'Colecția nu a putut fi încărcată. Încearcă din nou peste câteva clipe.',
     retry: 'Încearcă din nou',
-    count: (n: number) => `${n} ${n === 1 ? 'poem' : 'poeme'}`,
+    count: (n: number) => `${n} ${n === 1 ? 'poem' : n % 100 >= 20 || (n > 0 && n % 100 === 0) ? 'de poeme' : 'poeme'}`,
     lineCount: (n: number) => `${n} ${n === 1 ? 'vers' : 'versuri'}`,
     readBy: (title: string, author: string) => `Citește „${title}”, de ${author}`,
   },

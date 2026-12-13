@@ -37,7 +37,7 @@ async function fillAddress(page) {
 test('the sale page sells the book on Poetio: price, delivery, stock and quantity', async ({ page }) => {
   await page.goto(salePath);
   const box = page.getByRole('complementary', { name: 'Cumpărare' });
-  await expect(box.locator('.book-sale-amount')).toHaveAttribute('aria-label', '10,00 USD');
+  await expect(box.locator('.book-sale-amount')).toHaveText('10,00 USD');
   await expect(box).toContainText(nbsp('+ 5,00 USD livrare'));
   await expect(box).toContainText(/Livrare estimată: \S+, \d+ \S+ – \S+, \d+ \S+/);
   await expect(box.locator('.shop-stock')).toHaveText('Doar 3 exemplare în stoc');
@@ -282,7 +282,7 @@ test.describe('owner', () => {
 
     await page.goto(`/carti/${fixtureBook.record.id}/cumpara?coperta=2`);
     await expect(page.getByRole('group', { name: 'Variante' }).getByRole('button')).toHaveCount(2);
-    await expect(page.locator('.book-sale-amount')).toHaveAttribute('aria-label', '12,50\u00a0USD');
+    await expect(page.locator('.book-sale-amount')).toHaveText('12,50\u00a0USD');
 
     // Without any price nothing can be ordered, and the page says so.
     await page.goto('/admin/magazin');
@@ -304,6 +304,6 @@ test.describe('owner', () => {
     await expect(row.getByText('Salvat.')).toBeVisible();
     await expect(page.getByText('Magazinul este deschis: o carte se poate comanda.')).toBeVisible();
     await page.goto(salePath);
-    await expect(page.locator('.book-sale-amount')).toHaveAttribute('aria-label', '10,00\u00a0USD');
+    await expect(page.locator('.book-sale-amount')).toHaveText('10,00\u00a0USD');
   });
 });

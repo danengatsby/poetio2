@@ -86,7 +86,7 @@ test('a cover opens the sale page with that cover, details and an order button o
   await expect(page.getByRole('button', { name: 'Adaugă în coș' })).toBeEnabled();
   await expect(page.locator('.book-sale-facts')).toContainText(`${fixtureBook.pages} pagini`);
   await expect(page.locator('.book-sale-facts')).toContainText('Română');
-  await expect(page.locator('.book-sale-amount')).toHaveAttribute('aria-label', '10,00\u00a0USD');
+  await expect(page.locator('.book-sale-amount')).toHaveText('10,00\u00a0USD');
   await expect(page.getByRole('button', { name: /Carte tipărită\s*10,00/ })).toHaveAttribute('aria-pressed', 'true');
   const offer = await page
     .locator('script[type="application/ld+json"]')
@@ -99,7 +99,7 @@ test('a cover opens the sale page with that cover, details and an order button o
     links.map(link => link.href).filter(href => new URL(href).origin !== location.origin),
   );
   expect(external).toEqual([]);
-  await expect(page.getByRole('link', { name: 'Citește un fragment' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Citește gratuit' })).toHaveAttribute(
     'href',
     new RegExp(`/carti/${fixtureBook.record.id}(\\?|$)`),
   );
@@ -164,9 +164,9 @@ test.describe('editor', () => {
 
     await page.goto(`/carti/${fixtureBook.record.id}/cumpara?coperta=2`);
     await expect(page.getByRole('button', { name: /Coperta 2\s*12,50/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.book-sale-amount')).toHaveAttribute('aria-label', '12,50\u00a0USD');
+    await expect(page.locator('.book-sale-amount')).toHaveText('12,50\u00a0USD');
     await page.goto(`/carti/${fixtureBook.record.id}/cumpara?coperta=2&lang=en-US`);
-    await expect(page.locator('.book-sale-amount')).toHaveAttribute('aria-label', '$12.50');
+    await expect(page.locator('.book-sale-amount')).toHaveText('$12.50');
 
     // A price in another currency than the shop's is kept, but not offered.
     await page.goto('/admin/carti');
@@ -187,7 +187,7 @@ test('library offers online reading and the priced printed edition under the tit
   await page.goto('/carti');
   const card = page.locator('.book-card').filter({ hasText: fixtureBook.record.title });
   await expect(card.locator('p')).toHaveText(fixtureBook.record.description.split('\n')[0]);
-  const read = card.getByRole('link', { name: 'Citește online' });
+  const read = card.getByRole('link', { name: 'Citește gratuit' });
   const buy = card.getByRole('link', { name: /Cumpără cartea tipărită.*10,00.*USD/ });
   await expect(read).toBeInViewport({ ratio: 1 });
   await expect(buy).toBeInViewport({ ratio: 1 });
@@ -196,5 +196,5 @@ test('library offers online reading and the priced printed edition under the tit
   await expect(page.locator('#lectura')).toBeInViewport();
   await page.goBack();
   await buy.click();
-  await expect(page.locator('.book-sale-amount')).toHaveAttribute('aria-label', '10,00\u00a0USD');
+  await expect(page.locator('.book-sale-amount')).toHaveText('10,00\u00a0USD');
 });

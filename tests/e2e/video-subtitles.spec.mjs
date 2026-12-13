@@ -26,6 +26,10 @@ test('an editor publishes, revises and removes subtitles on two films', async ({
     await expect.poll(async () => (await request.post('/api/videos', { headers: owner, data })).status()).toBe(201);
     await page.goto('/video/' + id);
     await expect(page.locator('track')).toHaveAttribute('srclang', lang);
+    await page.locator('.transcript summary').click();
+    await expect(page.locator('.transcript button')).toHaveText('Vers');
+    await page.locator('.video-subtitles').click();
+    await expect(page.locator('.video-subtitles')).toHaveAttribute('aria-pressed', 'true');
     await page.goto('/video');
     // The lists are rendered on the server: a click before React hydrates the page does nothing.
     await expect(async () => {

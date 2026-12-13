@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/content-metadata';
+import { getPoemDb } from '@/db/binding';
+import { feedPoems } from '@/db/poem-collection';
 import { requestLanguage } from '@/lib/request-language';
 import AuthorProfile from './author-profile';
 import { pick } from '@/lib/site-language';
@@ -35,5 +37,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AuthorPage() {
   const language = await requestLanguage();
-  return <AuthorProfile initialLanguage={language} />;
+  const choices = await feedPoems(getPoemDb(), language)
+    .then(poems =>
+      poems
+        .filter(poem => poem.author === 'Dan Enache')
+        .slice(0, 3)
+        .map(({ path, title }) => ({ path, title })),
+    )
+    .catch(() => []);
+  return <AuthorProfile choices={choices} initialLanguage={language} />;
 }

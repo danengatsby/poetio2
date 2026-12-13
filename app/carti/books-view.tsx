@@ -1,5 +1,6 @@
 'use client';
-import SiteLogo from '../site-logo';
+import { catalogSummary } from '@/lib/catalog-summaries';
+
 // Use document navigation with the shared header.
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -10,23 +11,27 @@ import SiteHeader from '../site-header';
 import BookPresentation from './book-presentation';
 import BookCovers from './book-covers';
 import { bookSalePath, type SaleVariant } from '@/lib/book-sale';
+import { BOOK_LANGUAGES } from '@/lib/shop';
+import ReadLink from './read-link';
 import { formatBookPrice } from '@/lib/book-price';
 import { ReaderComments } from '../poem-comments';
 import { commentCountLabel } from '@/lib/poem-comments';
 import './books.css';
 import LegalLinks from '../legal-links';
 
-export type LibraryBook = BookWithCommentCount & { offer?: SaleVariant };
+export type LibraryBook = BookWithCommentCount & { offer?: SaleVariant; poetry: boolean; book_language: string };
 
 export default function BooksView({
   books = [],
   book,
+  relatedVideo,
   initialLanguage,
   canAdmin = false,
   failed = false,
 }: {
   books?: LibraryBook[];
   book?: Book;
+  relatedVideo?: { id: string; title: string; page: number };
   initialLanguage: SiteLanguage;
   canAdmin?: boolean;
   failed?: boolean;
@@ -42,7 +47,15 @@ export default function BooksView({
   return (
     <>
       <a className="skip-link" href="#main">
-        {copy.skip}
+        {pick(
+          language,
+          'Mergi la conținut',
+          'Skip to content',
+          'Aller au contenu',
+          'Zum Inhalt springen',
+          'Ir al contenido',
+          'Vai al contenuto',
+        )}
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} booksPage />
       <main id="main" className="books-main shell" lang={language}>
@@ -60,6 +73,11 @@ export default function BooksView({
                 'Tutti i libri',
               )}
             </a>
+            {relatedVideo && (
+              <a className="book-related" href={withSiteLanguage('/video/' + relatedVideo.id, language)}>
+                ▶ Video · {relatedVideo.title} · p. {relatedVideo.page}
+              </a>
+            )}
             <BookPresentation book={book} language={language} />
             <div className="book-comments">
               <ReaderComments
@@ -80,7 +98,6 @@ export default function BooksView({
           </>
         ) : (
           <>
-            <SiteLogo />
             <div className="section-heading">
               <div>
                 <p className="eyebrow">
@@ -132,23 +149,32 @@ export default function BooksView({
               <div className="poem-grid book-grid">
                 {books.map(item => (
                   <article className="poem-card book-card" key={item.id}>
-                    <h2>
+                    <div className="book-kind">
+                      {item.poetry
+                        ? pick(language, 'Poezie', 'Poetry', 'Poésie', 'Lyrik', 'Poesía', 'Poesia')
+                        : /^Ghid practic/i.test(item.description)
+                          ? pick(
+                              language,
+                              'Ghid practic',
+                              'Practical guide',
+                              'Guide pratique',
+                              'Ratgeber',
+                              'Guía práctica',
+                              'Guida pratica',
+                            )
+                          : pick(language, 'Carte', 'Book', 'Livre', 'Buch', 'Libro', 'Libro')}
+                      {item.book_language &&
+                        ' · ' +
+                          (BOOK_LANGUAGES[item.book_language]?.[pick(language, 'ro', 'en', 'fr', 'de', 'es', 'it')] ||
+                            item.book_language)}
+                    </div>
+                    <h2 lang={item.book_language || undefined}>
                       <a className="book-title-link" href={withSiteLanguage(`/carti/${item.id}`, language)}>
                         {item.title}
                       </a>
                     </h2>
                     <div className="library-actions">
-                      <a className="book-read-link" href={withSiteLanguage(`/carti/${item.id}#lectura`, language)}>
-                        {pick(
-                          language,
-                          'Citește online',
-                          'Read online',
-                          'Lire en ligne',
-                          'Online lesen',
-                          'Leer en línea',
-                          'Leggi online',
-                        )}
-                      </a>
+                      <ReadLink id={item.id} fileId={item.file_id} language={language} className="book-read-link" />
                       {item.offer && (
                         <a
                           className="book-read-link"
@@ -169,7 +195,11 @@ export default function BooksView({
                       )}
                     </div>
                     <BookCovers book={item} language={language} compact />
-                    {item.description && <p>{item.description}</p>}
+                    {item.description && (
+                      <p lang={catalogSummary(item, language) ? language : item.book_language || undefined}>
+                        {catalogSummary(item, language) ?? item.description}
+                      </p>
+                    )}
                     <div className="card-bottom">
                       <span>
                         {item.author || 'Poetio'}

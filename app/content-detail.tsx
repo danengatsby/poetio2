@@ -8,6 +8,8 @@ import { poemPath } from '@/lib/poem-path';
 import { pick, rememberSiteLanguage, withSiteLanguage } from '@/lib/site-language';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
+import ReadingTools from './reading-tools';
+import { poemVersion } from '@/lib/poem-languages';
 import PoemReading from './poem-reading';
 import { ReaderComments } from './poem-comments';
 import VideoReading from './video/video-reading';
@@ -19,12 +21,14 @@ import LegalLinks from './legal-links';
 export default function ContentDetail({
   poem,
   video,
+  relatedBook,
   language,
   backHref,
   recommendation,
 }: {
   poem?: Poem;
   video?: Video;
+  relatedBook?: { id: string; title: string; page: number };
   language: SiteLanguage;
   backHref?: string;
   recommendation?: Pick<PoemCard, 'id' | 'path' | 'title' | 'language' | 'theme'> | null;
@@ -127,6 +131,11 @@ export default function ContentDetail({
             <LanguageSelector language={language} onChange={value => changeLanguage(value, true)} compact forPoem />
             <PoemReading poem={poem} language={language}>
               {share}
+              <ReadingTools
+                language={language}
+                share={false}
+                poem={{ ...poem, ...poemVersion(poem, language), path }}
+              />
             </PoemReading>
           </>
         ) : (
@@ -138,6 +147,23 @@ export default function ContentDetail({
           >
             {share}
           </VideoReading>
+        )}
+        {relatedBook && (
+          <a
+            className="content-page-link"
+            href={withSiteLanguage('/carti/' + relatedBook.id + '?pagina=' + relatedBook.page + '#lectura', language)}
+          >
+            {pick(
+              language,
+              'Citește în volum',
+              'Read in the book',
+              'Lire dans le livre',
+              'Im Buch lesen',
+              'Leer en el libro',
+              'Leggi nel libro',
+            )}{' '}
+            · {relatedBook.title} · p. {relatedBook.page} →
+          </a>
         )}
         {recommendation && (
           <aside className="next-poem">

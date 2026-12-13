@@ -8,7 +8,7 @@ import { siteCopy } from '@/lib/site-language';
 import { requestLanguage } from '@/lib/request-language';
 import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
-import { listPoemCards } from '@/db/poem-collection';
+import { discovery, listPoemCards } from '@/db/poem-collection';
 import { findPoemByRef } from '@/db/poems';
 import { poemMetadata } from '@/lib/poem-metadata';
 import { type CollectionParams, type PoemCollection } from '@/lib/poem-collection';
@@ -71,6 +71,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
   try {
     initialPoem = (await selectedPoem(params))?.id ?? (typeof params.poem === 'string' ? params.poem : undefined);
     collection = await listPoemCards(getPoemDb(), { ...params, poem: initialPoem }, language);
+    if (!initialPoem && params.last === '1') initialPoem = collection.poems.at(-1)?.id;
   } catch (error) {
     console.error('Collection unavailable', error);
   }
@@ -92,10 +93,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
         )}
       </main>
     );
+  const explore = await discovery(getPoemDb(), collection).catch(error => {
+    console.error('Discovery unavailable', error);
+    return { titles: [], related: [] };
+  });
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language) }} />
-      <Showcase collection={collection} canAdmin={canAdmin} initialPoem={initialPoem} />
+      <Showcase explore={explore} collection={collection} canAdmin={canAdmin} initialPoem={initialPoem} />
     </>
   );
 }

@@ -6,7 +6,7 @@ export default function SiteLogo() {
     <img
       className="homepage-logo"
       {...responsiveImage('/assets/poetio-balloons.png')}
-      sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1050px) calc(100vw - 64px), (max-width: 1232px) calc(100vw - 112px), 1120px"
+      sizes="(max-width:760px) 140px, 204px"
       alt="Poetio"
       width={2048}
       height={683}

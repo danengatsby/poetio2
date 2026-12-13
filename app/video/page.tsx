@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { getPoemDb } from '@/db/binding';
 import type { VideoWithCommentCount } from '@/lib/video-types';
+import { getMediaValidator } from '@/db/media-binding';
+import type { MediaFile } from '@/db/media-validation';
 import { listVideos } from '@/db/videos';
 import { isOwnerEmail } from '@/lib/access';
 import { pageMetadata } from '@/lib/content-metadata';
@@ -40,7 +42,24 @@ export default async function VideoPage() {
   let videos: VideoWithCommentCount[] = [];
   let failed = false;
   try {
-    videos = await listVideos(getPoemDb(), false);
+    const db = getPoemDb();
+    videos = await listVideos(db, false);
+    const validator = getMediaValidator();
+    if (validator?.cachedDuration && videos.length) {
+      const files = await db
+        .prepare(
+          'SELECT id,object_key,content_hash,byte_size,content_type FROM video_files WHERE id IN (SELECT file_id FROM videos)',
+        )
+        .all<MediaFile>();
+      const durations = new Map<string, number>();
+      await Promise.all(
+        files.results.map(async file => {
+          const duration = await validator.cachedDuration?.(file).catch(() => undefined);
+          if (duration) durations.set(file.id, duration);
+        }),
+      );
+      videos = videos.map(video => ({ ...video, duration: durations.get(video.file_id) }));
+    }
   } catch (error) {
     console.error('Video collection unavailable', error);
     failed = true;

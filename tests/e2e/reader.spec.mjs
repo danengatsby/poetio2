@@ -155,7 +155,7 @@ test('choosing a title updates the highlighted item and the single reading panel
       expect(lastOption.x + lastOption.width).toBeLessThanOrEqual(right.x + right.width);
       expect(lastOption.y + lastOption.height).toBeLessThanOrEqual((await article.locator('h1').boundingBox()).y);
     } else {
-      // Phones: one language menu in the header, the titles in a row above a full-width poem.
+      // Phones: one language menu in the header, filtered titles above a full-width poem.
       await expect(selector).toBeHidden();
       await expect(page.locator('header').getByRole('radiogroup')).toBeHidden();
       await expect(headerMenu).toBeVisible();
@@ -182,7 +182,7 @@ test('choosing a title updates the highlighted item and the single reading panel
   const oldAudio = await audio.elementHandle();
   const firstSource = await audio.getAttribute('src');
   await oldAudio.evaluate(element => element.play());
-  const discussion = article.locator('.collection-verses + .poem-comments .comment-list p');
+  const discussion = article.locator('.collection-verses ~ .poem-comments .comment-list p');
   await expect(discussion).toHaveText(await select(first).getAttribute('data-poem-id'));
   await select(second).focus();
   await page.keyboard.press('Enter');
@@ -218,14 +218,14 @@ test('the public reader shows nine poems at a time and returns to the same first
   await expect(image).toBeInViewport();
   await expect(links).toHaveCount(9);
   const first = await poemIds(page);
-  const top = page.locator('.collection-pagination:has(+ .collection-reader)');
+  const top = page.locator('.collection-sidebar .collection-pagination');
   const bottom = page.locator('.collection-reader + .collection-pagination');
   await expect(top.locator('[aria-current=page]')).toHaveText(await bottom.locator('[aria-current=page]').innerText());
   await top.locator('[rel=next]').click();
   await expect(page.locator('.collection-results')).toHaveText(/^10–/);
   await expect(page).toHaveURL(/#collection-reader$/);
   await expect(page.locator('#selected-poem-title')).toBeInViewport();
-  await expect(image).not.toBeInViewport();
+  await expect(page.locator('.collection-reader')).toBeInViewport();
   await image.evaluate(element => element.decode());
   const second = await poemIds(page);
   expect(second.length).toBeGreaterThan(0);
@@ -238,7 +238,7 @@ test('the public reader shows nine poems at a time and returns to the same first
   expect(await poemIds(page)).toEqual(first);
   await expect(page).toHaveURL(/#collection-reader$/);
   await expect(page.locator('#selected-poem-title')).toBeInViewport();
-  await expect(image).not.toBeInViewport();
+  await expect(page.locator('.collection-reader')).toBeInViewport();
 });
 
 test('on a phone the poem page starts its verses on the first screen', async ({ page }) => {

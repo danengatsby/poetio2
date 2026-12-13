@@ -255,7 +255,7 @@ export function openMediaValidator(directory, { run = execute } = {}) {
       active = false;
     }
   }
-  async function validation(file, kind) {
+  async function validation(file, kind, cacheOnly = false) {
     const prefix = kind === 'audio' ? 'poem-audio' : 'videos';
     if (
       !['audio', 'video'].includes(kind) ||
@@ -284,6 +284,8 @@ export function openMediaValidator(directory, { run = execute } = {}) {
       } catch (error) {
         if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
       }
+      // Gallery requests may read a saved duration but never start a full media validation.
+      if (cacheOnly) return null;
       const bytes = await readFile(source);
       if (bytes.length !== file.byte_size || hashOf(bytes) !== file.content_hash) throw new MediaCheckError('invalid');
       const result = await checkUpload(bytes, kind, file.content_type);
@@ -307,5 +309,5 @@ export function openMediaValidator(directory, { run = execute } = {}) {
       throw new MediaCheckError(error.code === 'ENOENT' ? 'invalid' : 'unavailable');
     }
   }
-  return { checkUpload, validation };
+  return { checkUpload, validation, cachedDuration: async file => (await validation(file, 'video', true))?.duration };
 }

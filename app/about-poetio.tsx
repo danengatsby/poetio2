@@ -1,4 +1,5 @@
 import type { SiteLanguage } from '@/lib/poem-types';
+import { pick, withSiteLanguage } from '@/lib/site-language';
 import Image from 'next/image';
 import Link from 'next/link';
 import { biographySource, danEnacheBiography } from '@/lib/dan-enache';
@@ -57,6 +58,14 @@ type AboutPoetioProps = {
 export default function AboutPoetio({ language, portrait }: AboutPoetioProps) {
   const text = copy[language];
   const biography = danEnacheBiography[language];
+  const sections = biography.sections.map(section => (
+    <section key={section.id} className="biography-section" aria-labelledby={`biography-${section.id}`}>
+      <h3 id={`biography-${section.id}`}>{section.title}</h3>
+      {section.paragraphs.map((paragraph, index) => (
+        <p key={index}>{paragraph}</p>
+      ))}
+    </section>
+  ));
 
   return (
     <section id="about" className="about-poetio shell" aria-labelledby="about-title" lang={language}>
@@ -73,10 +82,8 @@ export default function AboutPoetio({ language, portrait }: AboutPoetioProps) {
         />
       </div>
       <article className="about-story">
-        <p className="eyebrow">{text.about}</p>
         <div className="about-content">
-          <p className="about-label">{text.biography}</p>
-          <h2 id="about-title">Dan Enache</h2>
+          <h2 id="about-title">{text.biography}</h2>
           <div className="about-biography">
             <dl className="about-profile">
               {biography.profile.map(fact => (
@@ -86,20 +93,27 @@ export default function AboutPoetio({ language, portrait }: AboutPoetioProps) {
                 </div>
               ))}
             </dl>
-            {biography.sections.map(section => (
-              <section key={section.id} className="biography-section" aria-labelledby={`biography-${section.id}`}>
-                <h3 id={`biography-${section.id}`}>{section.title}</h3>
-                {section.paragraphs.map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
-                ))}
-              </section>
-            ))}
+            {sections[0]}
+            <details>
+              <summary>
+                {pick(
+                  language,
+                  'Continuă biografia',
+                  'Continue reading',
+                  'Lire la suite',
+                  'Weiterlesen',
+                  'Seguir leyendo',
+                  'Continua a leggere',
+                )}
+              </summary>
+              {sections.slice(1)}
+            </details>
           </div>
           <a className="about-source" href={biographySource} target="_blank" rel="noopener noreferrer">
             {text.source} <span aria-hidden="true">↗</span>
           </a>
         </div>
-        <Link className="read-link" href="/#collection" prefetch={false}>
+        <Link className="read-link" href={withSiteLanguage('/#collection', language)} prefetch={false}>
           {text.read}{' '}
           <span className="circle-arrow" aria-hidden="true">
             ↗

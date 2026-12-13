@@ -4,6 +4,10 @@
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, siteCopy, SITE_LANGUAGES, withSiteLanguage } from '@/lib/site-language';
 import LanguageSelector from './language-selector';
+import SiteLogo from './site-logo';
+import { ShoppingCart } from 'lucide-react';
+import { cartCount, useCart } from '@/lib/cart';
+import { ReaderOptions } from './reader-options';
 import ThemeToggle from './theme-toggle';
 import { useEffect, useRef } from 'react';
 import './site-header.css';
@@ -16,6 +20,7 @@ export default function SiteHeader({
   booksPage = false,
   poemPage = false,
   otherPage = false,
+  shopBar = false,
 }: {
   language: SiteLanguage;
   onLanguageChange: (language: SiteLanguage) => void;
@@ -25,7 +30,9 @@ export default function SiteHeader({
   poemPage?: boolean;
   /** A page outside the four sections, such as the not-found page: no section is marked. */
   otherPage?: boolean;
+  shopBar?: boolean;
 }) {
+  const count = cartCount(useCart());
   const copy = siteCopy[language];
   const options = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -39,9 +46,9 @@ export default function SiteHeader({
   return (
     <header className="site-header public-header shell" lang={language}>
       <a href={withSiteLanguage('/', language)} className="wordmark" aria-label={copy.home}>
-        Poetio<span aria-hidden="true">✳</span>
+        <SiteLogo />
       </a>
-      <span className="header-note">{copy.note}</span>
+
       <nav className="header-nav" aria-label={copy.navigation}>
         <a
           className="nav-link"
@@ -75,6 +82,18 @@ export default function SiteHeader({
         >
           {copy.author}
         </a>
+        {!shopBar && count > 0 && (
+          <a
+            className="nav-link header-cart"
+            href={withSiteLanguage('/cos', language)}
+            aria-label={
+              pick(language, 'Coș', 'Cart', 'Panier', 'Warenkorb', 'Carrito', 'Carrello') + ' (' + count + ')'
+            }
+          >
+            <ShoppingCart size={17} aria-hidden="true" />
+            {count}
+          </a>
+        )}
       </nav>
       <LanguageSelector language={language} onChange={onLanguageChange} compact />
       {/* Phones get one compact menu in place of the six buttons; CSS hides it on wider screens. */}
@@ -115,9 +134,8 @@ export default function SiteHeader({
         <summary>{pick(language, 'Opțiuni', 'Options', 'Options', 'Optionen', 'Opciones', 'Opzioni')}</summary>
         <div className="site-options-panel">
           <ThemeToggle language={language} />
-          <a className="admin-entry" href="/admin">
-            {copy.administration}
-          </a>
+          {!booksPage && !videoPage && !authorPage && !otherPage && <ReaderOptions language={language} />}
+          <a href={withSiteLanguage('/feed.xml', language)}>Poetio RSS</a>
         </div>
       </details>
     </header>

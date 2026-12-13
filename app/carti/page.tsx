@@ -47,14 +47,17 @@ export default async function BooksPage() {
     const [items, settings] = await Promise.all([listBooks(db), getShopSettings(db)]);
     const shop = publicShop(settings);
     const sentences = new Intl.Segmenter(language, { granularity: 'sentence' });
-    books = items.map(item => {
-      const offer =
-        shop.ready && !item.sold_out
-          ? saleVariants(item).find(variant => variant.price.endsWith(' ' + shop.currency))
-          : undefined;
-      const description = sentences.segment(item.description.trim()).containing(0)?.segment.trim() ?? '';
-      return { ...withoutPurchaseLinks(item), description, offer };
-    });
+    books = items
+      .map(item => {
+        const offer =
+          shop.ready && !item.sold_out
+            ? saleVariants(item).find(variant => variant.price.endsWith(' ' + shop.currency))
+            : undefined;
+        const description = sentences.segment(item.description.trim()).containing(0)?.segment.trim() ?? '';
+        const poetry = /\b(poem|poezi|poetry|poème|gedicht|poes[ií])/iu.test(item.title + ' ' + item.description);
+        return { ...withoutPurchaseLinks(item), description, offer, poetry };
+      })
+      .sort((a, b) => Number(b.poetry) - Number(a.poetry));
   } catch (error) {
     console.error('Book collection unavailable', error);
     failed = true;

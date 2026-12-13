@@ -1,0 +1,154 @@
+.reading-tools,
+.dialog-top,
+.reader-shortcuts,
+.poem-steps {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem 1rem;
+  flex-wrap: wrap;
+  font: 400 0.93rem/1.35 var(--sans);
+}
+.reading-tools {
+  margin-block: 0.45rem 0.8rem;
+}
+.reading-tools button,
+.reader-shortcuts button,
+.reader-dialog button,
+.poem-steps a,
+.verse-jump,
+.parallel-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--blue);
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: 400 0.9rem/1.3 var(--sans);
+}
+.reading-tools button:hover,
+.poem-steps a:hover,
+.reader-shortcuts button:hover,
+.reader-dialog a:hover,
+.parallel-button:hover {
+  text-decoration: underline;
+}
+.reader-dialog {
+  margin: auto;
+  position: fixed;
+  inset: 0;
+  width: min(34rem, 93vw);
+  max-height: 85dvh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 1.25rem 1.25rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.55 var(--sans);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.reader-dialog::backdrop {
+  background: #0b152d80;
+}
+.dialog-top {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding-block: 0.65rem;
+  justify-content: space-between;
+  font: 1.55rem var(--serif);
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+}
+.dialog-top button {
+  font-size: 1.65rem;
+  justify-content: center;
+  min-width: 44px;
+}
+.reader-dialog textarea {
+  display: block;
+  width: 100%;
+  margin: 1rem 0;
+  padding: 0.6rem;
+  font: 1.05rem/1.5 var(--serif);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.reader-dialog blockquote {
+  margin: 0;
+  white-space: pre-wrap;
+  background: #132545;
+  color: #fffaf0;
+  font: 1.2rem/1.45 var(--serif);
+  padding: 1.2rem;
+}
+.reader-dialog button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.reader-dialog a {
+  display: block;
+  min-height: 44px;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.reader-dialog a[aria-current] {
+  color: var(--blue);
+  font-weight: bold;
+}
+.reader-dialog a:focus-visible,
+.reading-tools button:focus-visible,
+.reader-shortcuts button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.poem-steps {
+  margin-top: 2rem;
+  padding-block: 0.65rem;
+  border-block: 1px solid var(--line);
+  justify-content: space-between;
+}
+.poem-steps a {
+  max-width: 46%;
+}
+.poem-steps a[rel='next'] {
+  margin-inline-start: auto;
+  text-align: right;
+}
+.reader-shortcuts {
+  gap: 0 1rem;
+}
+.reader-shortcuts button:first-child {
+  font-weight: bold;
+}
+.reader-shortcuts button[aria-pressed='true'] {
+  text-decoration: underline;
+}
+.poem-reading-text mark {
+  background: #ffe5a0;
+  color: #142241;
+  scroll-margin-block: 25vh;
+}
+@media (max-width: 500px) {
+  .reading-tools {
+    gap: 0 0.7rem;
+  }
+  .reading-tools button {
+    font-size: 0.84rem;
+  }
+  .reading-tools > button svg {
+    display: none;
+  }
+  .reader-shortcuts button {
+    font-size: 0.84rem;
+  }
+  .reader-shortcuts {
+    gap: 0 0.8rem;
+  }
+}

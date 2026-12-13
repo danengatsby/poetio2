@@ -66,14 +66,16 @@ async function requireFile(db: Database, id: string, validator?: BookValidator) 
   if (!file || !isOwnerEmail(file.owner_email)) throw new AppError(400, 'Încarcă fișierul PDF înainte de salvare.');
   await requireReadyBook(file, validator);
 }
-export async function listBooks(db: Database): Promise<(BookWithCommentCount & { sold_out: number })[]> {
+export async function listBooks(
+  db: Database,
+): Promise<(BookWithCommentCount & { sold_out: number; book_language: string })[]> {
   return (
     await db
       .prepare(
-        `SELECT books.*, coalesce(book_shop.stock = 0, 0) AS sold_out, (SELECT COUNT(*) FROM book_comments WHERE book_id = books.id AND status = 'approved') AS comment_count
+        `SELECT books.*,coalesce(book_shop.language,'') AS book_language, coalesce(book_shop.stock = 0, 0) AS sold_out, (SELECT COUNT(*) FROM book_comments WHERE book_id = books.id AND status = 'approved') AS comment_count
     FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id ORDER BY books.created_at DESC, books.id DESC`,
       )
-      .all<BookWithCommentCount & { sold_out: number }>()
+      .all<BookWithCommentCount & { sold_out: number; book_language: string }>()
   ).results;
 }
 export function getBook(db: Database, id: string) {

@@ -1,7 +1,9 @@
 'use client';
+import { catalogSummary } from '@/lib/catalog-summaries';
+import { clockTime } from '@/lib/discovery';
 import { contentPath } from '@/lib/content-metadata';
 import '../content-detail.css';
-import SiteLogo from '../site-logo';
+
 // Use document navigation with the shared header.
 import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -75,9 +77,6 @@ export default function VideoGallery({
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} videoPage />
       <main id="main" className="video-main shell" lang={language}>
-        <div className="video-intro">
-          <SiteLogo />
-        </div>
         <div className="section-heading">
           <div>
             <p className="eyebrow">
@@ -139,11 +138,17 @@ export default function VideoGallery({
                   <VideoCover key={video.file_id} fileId={video.file_id} />
                   <span className="card-meta">
                     <span>{String(index + 1).padStart(2, '0')}</span>
-                    <span>{pick(language, 'Video', 'Video', 'Vidéo', 'Video', 'Vídeo', 'Video')}</span>
+                    <span>
+                      {clockTime(video.duration || 0)}{' '}
+                      {video.has_subtitles
+                        ? 'CC · ' + video.subtitle_language.toUpperCase()
+                        : pick(language, 'Video', 'Video', 'Vidéo', 'Video', 'Vídeo', 'Video')}
+                    </span>
                   </span>
                   <h2>{video.title}</h2>
                   <p>
-                    {video.description ||
+                    {catalogSummary(video, language) ||
+                      video.description ||
                       pick(
                         language,
                         'Deschide pentru a viziona.',
@@ -270,8 +275,28 @@ export default function VideoGallery({
                   title={current.title}
                   language={language}
                 />
+                <div className="reader-navigation">
+                  <button disabled={active === 0} onClick={() => navigate(-1)}>
+                    {copy.previous}
+                  </button>
+                  <span aria-live="polite">
+                    {(active ?? 0) + 1} / {videos.length}
+                  </span>
+                  <button disabled={active === videos.length - 1} onClick={() => navigate(1)}>
+                    {pick(
+                      language,
+                      'Următorul →',
+                      'Next video →',
+                      'Vidéo suivante →',
+                      'Nächstes Video →',
+                      'Vídeo siguiente →',
+                      'Video successivo →',
+                    )}
+                  </button>
+                </div>
                 <DialogDescription className="video-description">
-                  {current.description ||
+                  {catalogSummary(current, language) ||
+                    current.description ||
                     pick(
                       language,
                       'Video din colecția Poetio.',
@@ -309,25 +334,6 @@ export default function VideoGallery({
                   'Che cosa ti ha suscitato questo video? Condividi qualche pensiero.',
                 )}
               />
-              <div className="reader-navigation">
-                <button disabled={active === 0} onClick={() => navigate(-1)}>
-                  {copy.previous}
-                </button>
-                <span aria-live="polite">
-                  {(active ?? 0) + 1} / {videos.length}
-                </span>
-                <button disabled={active === videos.length - 1} onClick={() => navigate(1)}>
-                  {pick(
-                    language,
-                    'Următorul →',
-                    'Next video →',
-                    'Vidéo suivante →',
-                    'Nächstes Video →',
-                    'Vídeo siguiente →',
-                    'Video successivo →',
-                  )}
-                </button>
-              </div>
             </>
           )}
         </DialogContent>

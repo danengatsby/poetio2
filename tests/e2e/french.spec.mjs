@@ -16,7 +16,7 @@ test('the language selector switches the collection to French and remembers it',
   await expect(french).toHaveAttribute('lang', 'fr');
   await page.locator('a.poem-card', { hasText: 'Seara la margine'.normalize('NFD') }).click();
   await expect(page.locator('#selected-poem')).toContainText('Original en roumain');
-  await expect(page.getByRole('search').getByRole('searchbox', { name: 'Rechercher dans les poèmes' })).toBeVisible();
+  await expect(page.getByRole('search').getByRole('searchbox', { name: 'Rechercher dans Poetio' })).toBeVisible();
   // The choice is kept without the parameter.
   const cookies = await page.context().cookies();
   expect(cookies.find(cookie => cookie.name === 'poetio-language')?.value).toBe('fr');

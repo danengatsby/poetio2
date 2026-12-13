@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getPoemDb } from '@/db/binding';
+import { videoForBook } from '@/db/related-reading';
 import { getBook } from '@/db/books';
 import { withoutPurchaseLinks } from '@/lib/book-types';
 import { validImageId } from '@/db/images';
@@ -53,5 +54,11 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function BookPage(props: Props) {
   const { book, language } = await read(props);
-  return <BooksView book={withoutPurchaseLinks(book)} initialLanguage={language} />;
+  return (
+    <BooksView
+      relatedVideo={await videoForBook(getPoemDb(), book.file_id)}
+      book={withoutPurchaseLinks(book)}
+      initialLanguage={language}
+    />
+  );
 }

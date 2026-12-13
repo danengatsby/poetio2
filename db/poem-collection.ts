@@ -1,4 +1,8 @@
-import { AUDIO_FIELDS } from '../lib/poem-audio';
+import { catalogSummary } from '../lib/catalog-summaries';
+import { type Discovery, suggestWord } from '../lib/discovery';
+import { foldSearch } from '../lib/search-normalization';
+import { poemRecording } from '../lib/poem-languages';
+import { AUDIO_FIELDS, type AudioField } from '../lib/poem-audio';
 import { rebuildPendingPoemSearch } from './poem-search-index';
 import { ensureInitialPoems, ensureLanguageVariants, type Database } from './poems';
 import {
@@ -166,4 +170,52 @@ export async function listPoemCards(
     page,
     pages,
   };
+}
+
+// A small navigation index. Full poem texts remain paged, including on mobile.
+export async function discovery(db: Database, collection: PoemCollection): Promise<Discovery> {
+  const { filters, total } = collection;
+  const { display, locale } = poemColumns(filters.language);
+  const rows = await db
+    .prepare(
+      `SELECT id, title AS original, ${display('title')} AS title,${display('theme')} AS theme, ${locale} AS language,source_language,${AUDIO_FIELDS.join(',')} FROM poems ORDER BY created_at,id`,
+    )
+    .all<
+      Pick<PoemCard, 'id' | 'language' | 'title' | 'theme' | 'source_language' | AudioField> & { original: string }
+    >();
+  const titles = rows.results.map(row => ({
+    id: row.id,
+    title: row.title,
+    language: row.language,
+    path: poemPath({ id: row.id, title: row.original }),
+    hasAudio: !!poemRecording(row, row.language).id,
+  }));
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(new Date());
+  const daily = titles[Math.floor(Date.parse(day) / 86400000) % titles.length];
+  const related: Discovery['related'] = [];
+  const q = foldSearch(filters.q);
+  if (!q) return { titles, daily, related };
+  if ('dan enache'.includes(q)) related.push({ title: 'Dan Enache', path: '/autor', kind: 'author' });
+  for (const kind of ['video', 'book'] as const) {
+    const items = await db
+      .prepare(
+        `SELECT id,title,description,author FROM ${kind === 'book' ? 'books' : 'videos'} ORDER BY created_at DESC`,
+      )
+      .all<{ id: string; title: string; description: string; author: string }>();
+    for (const item of items.results) {
+      if (
+        foldSearch(
+          [item.title, item.author, item.description, catalogSummary(item, filters.language)].join('\n'),
+        ).includes(q)
+      )
+        related.push({ kind, title: item.title, path: (kind === 'book' ? '/carti/' : '/video/') + item.id });
+    }
+  }
+  const suggestion = total
+    ? undefined
+    : suggestWord(
+        q,
+        rows.results.flatMap(item => (item.title + ' ' + item.theme).split(/[^\p{L}]+/u)),
+      );
+  return { titles, daily, related, suggestion };
 }

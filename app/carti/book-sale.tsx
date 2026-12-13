@@ -8,6 +8,7 @@ import type { SiteLanguage } from '@/lib/poem-types';
 import { bookCovers, bookSalePath, saleVariants, type CoverNumber } from '@/lib/book-sale';
 import { addToCart } from '@/lib/cart';
 import { BOOK_LANGUAGES, MAX_ITEM_QUANTITY, amountCents, formatMoney, paymentLabel, type PublicShop } from '@/lib/shop';
+import ReadLink from './read-link';
 import { bookPriceDisplay } from '@/lib/book-price';
 import { responsiveImage } from '@/lib/responsive-images';
 import { pick, rememberSiteLanguage, siteCopy, withSiteLanguage } from '@/lib/site-language';
@@ -20,16 +21,7 @@ import LegalLinks from '../legal-links';
 function Price({ value, language }: { value: string | null; language: SiteLanguage }) {
   const price = bookPriceDisplay(value, language);
   if (!price) return null;
-  return (
-    <span className="book-sale-amount" aria-label={price.label}>
-      <span aria-hidden="true">
-        {price.before && <sup>{price.before}</sup>}
-        {price.whole}
-        {price.fraction && <sup>{price.fraction}</sup>}
-        {price.after && <span className="book-sale-currency"> {price.after}</span>}
-      </span>
-    </span>
-  );
+  return <span className="book-sale-amount">{price.label}</span>;
 }
 
 export default function BookSale({
@@ -150,9 +142,17 @@ export default function BookSale({
   return (
     <>
       <a className="skip-link" href="#main">
-        {copy.skip}
+        {pick(
+          language,
+          'Mergi la conținut',
+          'Skip to content',
+          'Aller au contenu',
+          'Zum Inhalt springen',
+          'Ir al contenido',
+          'Vai al contenuto',
+        )}
       </a>
-      <SiteHeader language={language} onLanguageChange={changeLanguage} booksPage />
+      <SiteHeader language={language} onLanguageChange={changeLanguage} booksPage shopBar />
       <main id="main" className="book-sale shell" lang={language}>
         <div className="shop-bar">
           <a className="book-back" href={readHref}>
@@ -183,7 +183,7 @@ export default function BookSale({
                   <span className="book-sale-divider" aria-hidden="true" />
                 </>
               )}
-              Format:{' '}
+              {bookLanguageName && <span>{bookLanguageName} · </span>}
               <span className="book-sale-format-name">
                 {pick(
                   language,
@@ -245,17 +245,12 @@ export default function BookSale({
                 ))}
               </div>
             )}
-            <a className="book-sale-pill book-sale-sample" href={readHref}>
-              {pick(
-                language,
-                'Citește un fragment',
-                'Read sample',
-                'Lire un extrait',
-                'Leseprobe',
-                'Leer un fragmento',
-                'Leggi un estratto',
-              )}
-            </a>
+            <ReadLink
+              id={book.id}
+              fileId={book.file_id}
+              language={language}
+              className="book-sale-pill book-sale-sample"
+            />
           </section>
 
           <section className="book-sale-details">
@@ -384,12 +379,13 @@ export default function BookSale({
                       onClick={() => choose(item.cover)}
                     >
                       <span>{variantLabel(item)}</span>
-                      <strong>{bookPriceDisplay(item.price, language)?.label}</strong>
+                      {item === variant ? (
+                        <Price value={item.price} language={language} />
+                      ) : (
+                        <strong>{bookPriceDisplay(item.price, language)?.label}</strong>
+                      )}
                     </button>
                   ))}
-                </div>
-                <div className="book-sale-price-line">
-                  <Price value={variant.price} language={language} />
                 </div>
               </>
             ) : (
@@ -589,7 +585,7 @@ export default function BookSale({
                         'Puoi leggerlo gratis su Poetio.',
                       )}
                 </p>
-                <a className="book-sale-pill book-sale-read" href={readHref}>
+                <a className="book-sale-pill book-sale-read" href={readHref + '#lectura'}>
                   {pick(
                     language,
                     'Citește gratuit pe Poetio',

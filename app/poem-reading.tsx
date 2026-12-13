@@ -5,7 +5,8 @@ import { poemRecording, poemVersion } from '@/lib/poem-languages';
 import PoemAudioPlayer from './poem-audio-player';
 import usePoemReadingPreferences from './use-poem-reading-preferences';
 import './poem-reading.css';
-import { pick } from '@/lib/site-language';
+import { useState } from 'react';
+import { SITE_LANGUAGES, pick } from '@/lib/site-language';
 
 export type ReadablePoem = Pick<
   Poem,
@@ -48,6 +49,9 @@ export default function PoemReading({
     text = version ?? poem;
   const actualLanguage = version ? language : poem.source_language;
   const recording = poemRecording(poem, actualLanguage);
+  const [parallel, setParallel] = useState<SiteLanguage>();
+  const translations = SITE_LANGUAGES.filter(value => value !== actualLanguage && poemVersion(poem, value));
+  const other = parallel && parallel !== actualLanguage ? poemVersion(poem, parallel) : null;
   const preferences = usePoemReadingPreferences();
   return (
     <article className="poem-reading" lang={language}>
@@ -82,13 +86,50 @@ export default function PoemReading({
           )}
         </p>
       )}
-      <div
-        className="reader-body saved-poem-text poem-reading-text"
-        data-width={preferences.width}
-        style={{ fontSize: `${preferences.textSize}rem` }}
-        lang={actualLanguage}
-      >
-        {text.content}
+      {!mediaStatus && translations.length > 0 && (
+        <label className="parallel-button" id="parallel">
+          {pick(
+            language,
+            'Lectură bilingvă',
+            'Bilingual reading',
+            'Lecture bilingue',
+            'Zweisprachig lesen',
+            'Lectura bilingüe',
+            'Lettura bilingue',
+          )}
+          <select
+            value={parallel || ''}
+            onChange={event => setParallel((event.target.value as SiteLanguage) || undefined)}
+          >
+            <option value="">—</option>
+            {translations.map(code => (
+              <option key={code} value={code}>
+                {new Intl.DisplayNames([language], { type: 'language' }).of(code)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className={other ? 'parallel-text' : ''}>
+        <div
+          className="reader-body saved-poem-text poem-reading-text"
+          data-width={preferences.width}
+          style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
+          lang={actualLanguage}
+        >
+          {text.content}
+        </div>
+        {other && (
+          <div
+            className="reader-body poem-reading-text"
+            lang={parallel}
+            style={{ fontSize: preferences.textSize + 'rem', lineHeight: preferences.spacing }}
+          >
+            <strong>{other.title}</strong>
+            {'\n'}
+            {other.content}
+          </div>
+        )}
       </div>
     </article>
   );

@@ -112,3 +112,22 @@
     padding-block: 0.75rem;
   }
 }
+.content-detail .parallel-button {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  gap: 0.7rem;
+  scroll-margin-top: 1rem;
+}
+.content-detail .parallel-button select {
+  width: auto;
+  max-width: 100%;
+}
+.content-detail .poem-reading .reader-body {
+  padding-inline: 0;
+}
+@media (max-width: 760px) {
+  .content-detail .poem-reading .reader-body.poem-reading-text {
+    padding-inline-start: 1em;
+  }
+}

@@ -327,3 +327,8 @@
 .book-sale-terms a {
   color: var(--blue);
 }
+.book-sale-format .book-sale-amount {
+  display: block;
+  font: 600 1.25rem/1.5 var(--sans);
+  margin-top: 0.25rem;
+}

@@ -1,0 +1,151 @@
+'use client';
+import { useRef, useState } from 'react';
+import { type Discovery } from '@/lib/discovery';
+import { collectionHref, type PoemCollection } from '@/lib/poem-collection';
+import { poemRef } from '@/lib/poem-path';
+import { pick, withSiteLanguage } from '@/lib/site-language';
+import { useFavorites } from './reading-tools';
+
+export default function CollectionMenu({
+  explore,
+  collection,
+  selectedId,
+}: {
+  explore: Discovery;
+  collection: PoemCollection;
+  selectedId?: string;
+}) {
+  const { filters } = collection,
+    l = filters.language;
+  const all = { ...filters, theme: '', topic: '', translation: 'all' as const, q: '' };
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [saved, setSaved] = useState(false);
+  const favorites = useFavorites();
+  const titles = explore.titles.filter(item => !saved || favorites.includes(item.id));
+  const titleLabel = pick(
+    l,
+    'Toate poemele',
+    'All poems',
+    'Tous les poèmes',
+    'Alle Gedichte',
+    'Todos los poemas',
+    'Tutte le poesie',
+  );
+  const favoriteLabel = pick(l, 'Favorite', 'Favorites', 'Favoris', 'Favoriten', 'Favoritos', 'Preferiti');
+  const daily = pick(
+    l,
+    'Poemul zilei',
+    'Poem of the day',
+    'Poème du jour',
+    'Gedicht des Tages',
+    'Poema del día',
+    'Poesia del giorno',
+  );
+  function open(onlySaved: boolean) {
+    setSaved(onlySaved);
+    dialog.current?.showModal();
+    requestAnimationFrame(() => {
+      const active = dialog.current?.querySelector('a[aria-current]');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      else if (dialog.current) dialog.current.scrollTop = 0;
+    });
+  }
+  const { related, suggestion } = explore;
+  const moods = [
+    pick(l, 'iubire', 'love', 'amour', 'Liebe', 'amor', 'amore'),
+    pick(l, 'dor', 'longing', 'nostalgie', 'Sehnsucht', 'añoranza', 'nostalgia'),
+    pick(l, 'vis', 'dream', 'rêve', 'Traum', 'sueño', 'sogno'),
+    pick(l, 'speranță', 'hope', 'espoir', 'Hoffnung', 'esperanza', 'speranza'),
+    pick(l, 'melancolie', 'melancholy', 'mélancolie', 'Melancholie', 'melancolía', 'malinconia'),
+  ];
+  return (
+    <>
+      <div className="reader-shortcuts">
+        <button type="button" onClick={() => open(false)}>
+          {titleLabel} ({explore.titles.length})
+        </button>
+        <button type="button" onClick={() => open(true)}>
+          {favoriteLabel}
+          {favorites.length ? ' (' + favorites.length + ')' : ''}
+        </button>
+        {explore.daily && (
+          <a href={collectionHref(all, 1, poemRef(explore.daily))} title={explore.daily.title}>
+            {daily}
+          </a>
+        )}
+      </div>
+      <dialog ref={dialog} className="reader-dialog" aria-label={saved ? favoriteLabel : titleLabel}>
+        <div className="dialog-top">
+          {saved ? favoriteLabel : titleLabel}
+          <button
+            type="button"
+            aria-label={pick(l, 'Închide', 'Close', 'Fermer', 'Schließen', 'Cerrar', 'Chiudi')}
+            onClick={() => dialog.current?.close()}
+          >
+            ×
+          </button>
+        </div>
+        {!saved && (
+          <div className="reader-topics">
+            {moods
+              .filter(mood => !collection.themes.some(t => t.label.toLowerCase() === mood.toLowerCase()))
+              .map(mood => (
+                <a key={mood} href={collectionHref({ ...all, q: mood })}>
+                  {mood}
+                </a>
+              ))}
+            {collection.themes.map(t => (
+              <a key={t.key} href={collectionHref({ ...all, topic: t.key })}>
+                {t.label} ({t.count})
+              </a>
+            ))}
+          </div>
+        )}
+        {saved && !titles.length && (
+          <p>
+            {pick(
+              l,
+              'Folosește „Salvează” pentru a păstra poeme în acest browser.',
+              'Use Save to keep poems in this browser.',
+              'Enregistre des poèmes dans ce navigateur.',
+              'Speichere Gedichte in diesem Browser.',
+              'Guarda poemas en este navegador.',
+              'Salva poesie in questo browser.',
+            )}
+          </p>
+        )}
+        {titles.map(item => (
+          <a
+            key={item.id}
+            lang={item.language}
+            aria-current={item.id === selectedId ? 'true' : undefined}
+            href={collectionHref(all, 1, poemRef(item))}
+            onClick={() => dialog.current?.close()}
+          >
+            {item.title}
+          </a>
+        ))}
+      </dialog>
+      {suggestion && (
+        <a className="collection-reset" href={collectionHref({ ...all, q: suggestion })}>
+          {pick(l, 'Ai vrut să scrii', 'Did you mean', 'Voulais-tu dire', 'Meintest du', 'Quisiste decir', 'Intendevi')}{' '}
+          „{suggestion}”?
+        </a>
+      )}
+      {related.length > 0 && (
+        <div className="related-results">
+          {related.map(item => (
+            <a href={withSiteLanguage(item.path, l)} key={item.path}>
+              {item.kind === 'book'
+                ? pick(l, 'Carte', 'Book', 'Livre', 'Buch', 'Libro', 'Libro')
+                : item.kind === 'author'
+                  ? pick(l, 'Autor', 'Author', 'Auteur', 'Autor', 'Autor', 'Autore')
+                  : 'Video'}{' '}
+              · {item.title}
+            </a>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}

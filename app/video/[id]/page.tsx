@@ -1,3 +1,4 @@
+import { bookForVideo } from '@/db/related-reading';
 import { notFound } from 'next/navigation';
 import { getPoemDb } from '@/db/binding';
 import { getVideo, validateVideoId } from '@/db/videos';
@@ -62,7 +63,11 @@ export default async function VideoPage(props: Props) {
           }),
         }}
       />
-      <ContentDetail video={video} language={language} />
+      <ContentDetail
+        relatedBook={await bookForVideo(getPoemDb(), video.id, video.title)}
+        video={video}
+        language={language}
+      />
     </>
   );
 }

@@ -20,6 +20,7 @@ export type MediaCheck = {
 export type MediaValidator = {
   checkUpload(bytes: Uint8Array, kind: MediaKind, contentType: string): Promise<MediaCheck>;
   validation(file: MediaFile, kind: MediaKind): Promise<MediaCheck>;
+  cachedDuration?(file: MediaFile): Promise<number | undefined>;
 };
 const messages = {
   invalid:

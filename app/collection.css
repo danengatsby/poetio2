@@ -7,7 +7,7 @@
 .collection-results {
   font-size: 0.875rem;
   color: var(--text-muted);
-  margin: 0 0 1.5rem;
+  margin: 0 0 0.65rem;
 }
 .collection-pagination {
   display: flex;
@@ -18,7 +18,7 @@
   margin-top: 2rem;
 }
 .collection-results + .collection-pagination {
-  margin: 0 0 1.5rem;
+  margin: 0 0 0.65rem;
 }
 .collection-pagination > span {
   font-size: 0.875rem;
@@ -38,10 +38,8 @@
   padding-block: 1rem;
   overflow-wrap: anywhere;
 }
-.collection-titles,
-.collection-detail {
-  max-height: 75vh;
-  max-height: 75svh;
+.collection-titles {
+  max-height: 58svh;
   overflow: auto;
 }
 .collection-titles {
@@ -153,14 +151,6 @@
     justify-content: center;
   }
 }
-.collection-logo {
-  padding-block: clamp(1rem, 3vw, 2.5rem);
-  border-bottom: 1px solid var(--line);
-}
-.collection-logo > .homepage-logo {
-  margin: 0 auto;
-}
-
 /* The public search: one field and its button, above the results line. */
 .collection-search {
   display: flex;
@@ -187,78 +177,236 @@
   flex-shrink: 0;
 }
 
-/* Phones: the poem takes the full width and the page scrolls as one. The titles become a row
-   that scrolls sideways above the poem, and the upper pagination shrinks to a single line.
-   Wider screens keep the two columns. */
+.collection.shell {
+  padding-top: 1.75rem;
+}
+.collection-reader {
+  border-top: 0;
+  gap: clamp(1.75rem, 4vw, 4rem);
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2.4fr);
+}
+.collection-sidebar {
+  min-width: 0;
+}
+.collection-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.collection-search {
+  margin: 0 0 0.35rem;
+}
+.collection-sidebar .collection-pagination {
+  gap: 0.15rem 0.6rem;
+  margin-top: 1rem;
+  justify-content: flex-start;
+}
+.collection-sidebar .collection-pagination .secondary-button {
+  padding: 0.35rem 0.5rem;
+  min-height: 44px;
+  font-size: 0.85rem;
+}
+.collection-sidebar .collection-pagination strong {
+  font-size: 0.92rem;
+}
+.collection-titles {
+  position: relative;
+  scrollbar-width: thin;
+}
+.collection-titles a.poem-card {
+  font-size: 1.1rem;
+}
+.collection-detail {
+  padding-top: 0;
+}
+.collection-detail h1 {
+  font-size: clamp(2rem, 3.3vw, 3.2rem);
+  line-height: 1.13;
+}
+.collection-detail h1 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.14em;
+}
+.collection-byline {
+  margin: 0;
+  color: var(--text-muted);
+}
+.collection-byline a,
+.reader-shortcuts a,
+.reader-topics a,
+.related-results a {
+  color: var(--blue);
+}
+.collection-byline a:hover,
+.reader-shortcuts a:hover,
+.related-results a:hover {
+  text-decoration: underline;
+}
+.reader-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.9rem;
+  min-height: 44px;
+}
+.reader-topics,
+.related-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-block: 0.6rem;
+}
+.reader-topics a {
+  padding: 0.55rem 0.8rem;
+  background: var(--tint);
+  border-radius: 1.5rem;
+  font: 0.9rem/1.6 var(--sans);
+}
+.related-results a {
+  display: block;
+  width: 100%;
+  padding: 0.55rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.collection-verses {
+  margin: 1rem 0 0;
+  line-height: 1.75;
+}
+.collection-detail .reading-tools {
+  margin-bottom: 0;
+}
+.continuous {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font: 0.875rem var(--sans);
+  min-height: 36px;
+  margin-right: 1rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.continuous input {
+  accent-color: var(--blue);
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.recording-length {
+  display: none;
+}
+@container (max-width:28rem) {
+  .recording-length {
+    display: block;
+    font: 0.75rem/1.5 var(--sans);
+    color: var(--text-muted);
+    text-align: center;
+  }
+  .collection-poem-heading .poem-audio-player[data-playing='true'] audio {
+    display: block;
+    position: fixed;
+    bottom: 0.5rem;
+    left: 5vw;
+    width: 90vw;
+    z-index: 20;
+  }
+}
+@media (min-width: 761px) {
+  .collection-sidebar {
+    position: sticky;
+    top: 1rem;
+  }
+  .collection-detail .reader-language-menu {
+    margin-bottom: 1.15rem;
+  }
+}
 @media (max-width: 760px) {
   .collection.shell {
-    padding-top: 1rem;
-  }
-  .collection-logo.shell {
-    padding-block: 0.75rem;
-  }
-  .collection-results {
-    margin-bottom: 0.5rem;
-  }
-  .collection-search {
-    max-width: none;
-    margin-bottom: 0.5rem;
-  }
-  .collection .collection-pagination:has(+ .collection-reader) {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin: 0 0 0.75rem;
-    text-align: start;
-  }
-  .collection-pagination:has(+ .collection-reader) [aria-current='page'] strong {
-    font-size: 1rem;
-  }
-  .collection-pagination:has(+ .collection-reader) .secondary-button {
-    min-height: 44px;
-    padding: 0.5rem 0.75rem;
+    padding-top: 0.65rem;
   }
   .collection-reader {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-    padding-block: 0.75rem 1rem;
+    padding-block: 0.25rem;
+    gap: 0.7rem;
   }
-  .collection-titles,
-  .collection-detail {
-    max-height: none;
-    overflow: visible;
+  .collection-sidebar[data-filtered='false'] :is(.collection-results, .collection-titles, .collection-pagination) {
+    display: none;
   }
-  .collection-titles {
-    display: flex;
-    gap: 0.5rem;
-    padding: 0.25rem 0.25rem 0.75rem;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .collection-titles > a.poem-card {
-    flex: 0 0 auto;
-    max-width: min(15rem, 70vw);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    padding: 0.55rem 0.8rem;
+  .collection-sidebar .collection-titles {
+    max-height: 28svh;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    scroll-snap-align: start;
-    font-size: 1rem;
   }
-  .collection-titles > a.poem-card[aria-current] {
-    border-color: currentColor;
+  .collection-sidebar .collection-pagination {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0;
   }
   .collection-detail {
     padding: 0;
   }
+  .collection-detail h1 {
+    font-size: clamp(1.7rem, 7.8vw, 2.2rem);
+  }
   .collection-detail > .site-language-menu.reader-language-menu {
     display: none;
+  }
+  .collection-verses {
+    margin-top: 0.65rem;
+  }
+  .collection-controls .reader-shortcuts {
+    justify-content: space-between;
+  }
+}
+.parallel-entry {
+  display: inline-flex;
+  align-items: center;
+  color: var(--blue);
+  min-height: 40px;
+  margin-inline-end: 1rem;
+  font: 0.875rem/1.35 var(--sans);
+}
+.reader-dialog .reader-topics a {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+}
+.collection-detail .collection-verses {
+  margin-inline: 0;
+}
+.collection-controls .reader-shortcuts {
+  margin-bottom: 0.5rem;
+}
+.collection-sidebar:has(.related-results) {
+  position: static;
+}
+.related-results {
+  max-height: 30svh;
+  overflow: auto;
+}
+.collection-sidebar:has(.related-results) + .collection-empty {
+  align-self: start;
+}
+@media (min-width: 761px) {
+  .collection-sidebar .collection-titles {
+    max-height: calc(100svh - 325px);
+    min-height: 12rem;
+  }
+  .collection-sidebar[data-filtered='true'] {
+    position: static;
+  }
+}
+@media (max-width: 760px) {
+  .collection-controls .reader-shortcuts {
+    margin-bottom: 0;
+  }
+  .collection-controls .reader-shortcuts a {
+    font-size: 0.84rem;
+  }
+  .collection-detail .reading-tools {
+    gap: 0 1rem;
+  }
+  .collection-detail .collection-byline {
+    margin-bottom: 0;
   }
 }

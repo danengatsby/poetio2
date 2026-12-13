@@ -604,6 +604,17 @@ export default function CheckoutView({
               {error}
             </p>
           )}
+          <p className="shop-hint">
+            {pick(
+              language,
+              `După trimitere, confirmă comanda prin email în ${CONFIRM_HOURS} de ore.`,
+              `Confirm your order by email within ${CONFIRM_HOURS} hours.`,
+              `Confirmez votre commande par e-mail sous ${CONFIRM_HOURS} heures.`,
+              `Bestätige die Bestellung per E-Mail innerhalb von ${CONFIRM_HOURS} Stunden.`,
+              `Confirma el pedido por correo en ${CONFIRM_HOURS} horas.`,
+              `Conferma l’ordine via email entro ${CONFIRM_HOURS} ore.`,
+            )}
+          </p>
           <button type="submit" className="shop-button shop-button-orange" disabled={sending || !quote.ok}>
             {sending
               ? pick(language, 'Se trimite…', 'Sending…', 'Envoi…', 'Wird gesendet…', 'Enviando…', 'Invio in corso…')
