@@ -43,15 +43,6 @@ export async function liveCheckout(db: Database) {
   const { row, url, active } = await config(db, 'live');
   return { url, key: active && row?.api_key ? openSecret(row, true) : null };
 }
-export async function automaticPayments(db: Database) {
-  const { active, row } = await config(db, 'live');
-  if (!active || !row) return false;
-  try {
-    return !!openSecret(row);
-  } catch {
-    return false;
-  }
-}
 export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new AppError(400, 'Pagină invalidă.');
   const { row, url, active } = await config(db, mode);

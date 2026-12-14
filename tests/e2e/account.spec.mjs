@@ -42,7 +42,6 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await expect(page).toHaveURL(/\/cont\?lang=ro$/);
   await expect(page.locator('.reader-role')).toContainText('Free');
   await expect(page.locator('[name=otp]')).toHaveCount(0);
-  await expect(page.locator('.registration-options')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code code')).toHaveText(/^[0-9a-f-]{39}$/);
@@ -128,23 +127,20 @@ test('registration links only to the configured Stripe page, keeping the recover
     await expect(page).toHaveURL(/\/cont\?lang=ro$/);
     await expect(page.locator('[name=otp]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Plată taxă' }).click();
-    const pay = page.getByRole('button', { name: 'Plătește 50 RON' });
     await expect(page.locator('[name=otp]')).toBeVisible();
-    await expect(pay).toHaveCount(0);
+    await expect(page).toHaveURL(/\/cont\?lang=ro$/);
     const mailbox = new URL(baseURL);
     mailbox.port = String(Number(mailbox.port) + 1);
     const otp = await (await request.get(mailbox.origin + '/reader-code')).text();
     await page.locator('[name=otp]').fill(otp);
     await page.getByRole('button', { name: 'Confirmă emailul' }).click();
-    await expect(pay).toBeVisible();
+    const profilePay = page.getByRole('button', { name: 'Plată taxă' });
+    await expect(profilePay).toBeVisible();
     const { reader } = await (await page.request.get('/api/account')).json();
     expect(reader.role).toBe('free');
     expect(reader.reference).toMatch(/^[a-f0-9-]{36}$/);
     await expect(page.locator('.reader-account')).not.toContainText(reader.reference);
-    await expect(page.locator('.payment-note')).toContainText('Administratorul activează Paid');
     const checkout = link + '?client_reference_id=' + reader.reference;
-    await page.getByRole('button', { name: 'Continuă gratuit' }).click();
-    const profilePay = page.getByRole('button', { name: 'Plată taxă' });
 
     await page.context().route('https://buy.stripe.com/**', r => r.fulfill({ body: 'Stripe fixture' }));
     const [popup] = await Promise.all([page.waitForEvent('popup'), profilePay.click()]);
@@ -156,10 +152,9 @@ test('registration links only to the configured Stripe page, keeping the recover
       data: { action: 'buy', reference: reader.reference },
     });
     expect(repeat.status()).toBe(409);
-    await profilePay.click();
     page.once('dialog', dialog => dialog.accept());
     await page.getByText('Nu am plătit. Anulează încercarea').click();
-    await expect(pay).toBeVisible();
+    await expect(profilePay).toBeVisible();
     await expect(page.locator('.reader-code')).toBeVisible();
   } finally {
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBe(true);
@@ -216,7 +211,6 @@ test('only the configured owner can confirm a payment and return a reader to Fre
     await page.reload();
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');
     await expect(page.getByText('Plata a fost confirmată.')).toBeVisible();
-    await expect(page.locator('.registration-options')).toHaveCount(0);
     expect((await page.request.get(api)).status()).toBe(401);
     await page.getByRole('button', { name: 'Deconectare' }).click();
     await credentials(page, email, password);

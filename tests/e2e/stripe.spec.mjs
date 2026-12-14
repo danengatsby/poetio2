@@ -82,7 +82,8 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect(registration.status()).toBe(200);
     const reader = (await registration.json()).reader;
     await page.goto('/cont/plata?lang=ro');
-    await expect(page.locator('.payment-note')).toContainText('după confirmarea Stripe');
+    await expect(page).toHaveURL(/\/cont\?lang=ro$/);
+    await expect(page.getByRole('button', { name: 'Plată taxă' })).toBeVisible();
     const account = async () => (await page.request.get('/api/account?payments=1')).json();
     const session = {
       object: 'checkout.session',
@@ -135,7 +136,6 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect((await state('live')).rows.filter(row => row.email === email)).toHaveLength(1);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');
-    await page.getByRole('button', { name: 'Contul meu' }).click();
     await page.getByText('Istoricul plăților').click();
     await expect(page.locator('.reader-account details')).toContainText('50 RON');
     const refund = event({

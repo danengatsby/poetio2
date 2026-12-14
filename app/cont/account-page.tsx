@@ -9,26 +9,23 @@ import LegalLinks from '../legal-links';
 import { readerCopy } from './copy';
 import { EmailCheck, MemberTools, accountRequest } from './member-tools';
 import type { membership } from '@/db/membership';
-import PaymentOptions from './payment-options';
 import './account.css';
 
 type GuestMode = 'login' | 'register' | 'recover';
-type Mode = GuestMode | 'payment' | 'change' | 'delete' | 'profile';
+type Mode = GuestMode | 'change' | 'delete' | 'profile';
 
 export default function AccountPage({
   initialLanguage,
   initialMode,
   paymentUrl,
-  automatic,
 }: {
   initialLanguage: SiteLanguage;
-  initialMode: GuestMode | 'payment';
+  initialMode: GuestMode;
   paymentUrl: string;
-  automatic: boolean;
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const { reader, update } = useReader();
-  const [mode, setMode] = useState<Mode>(reader && initialMode !== 'payment' ? 'profile' : initialMode);
+  const [mode, setMode] = useState<Mode>(reader ? 'profile' : initialMode);
   const [revision, reload] = useState(0);
   const refreshMember = () => reload(n => n + 1);
   const [sent, setSent] = useState('');
@@ -48,7 +45,7 @@ export default function AccountPage({
   const role = reader?.role;
   const member = history && history.reference === reference ? history.member : undefined;
   useEffect(() => {
-    if (!reference || (mode !== 'payment' && mode !== 'profile')) return;
+    if (!reference || mode !== 'profile') return;
     const controller = new AbortController();
     async function refresh() {
       try {
@@ -65,7 +62,7 @@ export default function AccountPage({
     }
     void refresh();
     const timer =
-      mode === 'payment' && role === 'free' && (automatic || member?.state === 'pending')
+      role === 'free' && ['pending', 'processing', 'creating'].includes(member?.state || '')
         ? window.setInterval(() => {
             if (!document.hidden) void refresh();
           }, 8000)
@@ -76,15 +73,16 @@ export default function AccountPage({
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [automatic, mode, reference, role, update, revision, member?.state]);
+  }, [mode, reference, role, update, revision, member?.state]);
   const [busy, setBusy] = useState(false);
   const [visible, show] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<'signedOut' | 'removed'>();
   const [code, setCode] = useState('');
+  const [paymentPrompt, setPaymentPrompt] = useState(false);
   const t = readerCopy(language);
   const creating = mode === 'recover' || mode === 'register' || mode === 'change';
-  const title = mode === 'payment' ? t.payment : t.title;
+  const title = t.title;
   useEffect(() => {
     document.title = title + ' · Poetio';
   }, [title]);
@@ -95,10 +93,9 @@ export default function AccountPage({
     show(false);
     setMode(next);
     const url = new URL(location.href);
-    // Keep the one-time recovery code in memory across the two pages, never in the URL or browser storage.
-    url.pathname = next === 'payment' ? '/cont/plata' : '/cont';
+    url.pathname = '/cont';
     url.searchParams.set('lang', language);
-    if (next === 'payment' || mode === 'payment') {
+    if (next === 'profile' || mode === 'profile') {
       window.scrollTo(0, 0);
       requestAnimationFrame(() => document.getElementById('account-title')?.focus({ preventScroll: true }));
     }
@@ -108,10 +105,12 @@ export default function AccountPage({
   }
   async function payFromProfile() {
     if (!reader || busy) return;
-    if (!member?.verified || ['pending', 'processing', 'creating'].includes(member.state)) {
-      move('payment');
+    if (!member?.verified) {
+      setPaymentPrompt(true);
+      setError('');
       return;
     }
+    if (['pending', 'processing'].includes(member.state)) return;
     const tab = window.open('about:blank', '_blank');
     if (tab) tab.opener = null;
     setBusy(true);
@@ -129,9 +128,22 @@ export default function AccountPage({
       setBusy(false);
     }
   }
+  async function cancelCheckout() {
+    if (!reader || busy || !window.confirm(t.warn)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await accountRequest('cancel', reader.reference);
+      refreshMember();
+    } catch (e) {
+      setError(e instanceof Error && e.message === 'pending' ? t.pending : t.errors.offline);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || mode === 'payment') return;
+    if (busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const email = reader?.email ?? readerEmail(fields.get('email'));
@@ -205,11 +217,10 @@ export default function AccountPage({
       />
       <main className="account-main shell" id="main" lang={language}>
         <section className="reader-account" aria-labelledby="account-title">
-          {mode === 'payment' && reader && <p className="registration-step">{t.finalStep}</p>}
           <h1 id="account-title" tabIndex={-1}>
             {title}
           </h1>
-          {!reader && mode !== 'payment' && (
+          {!reader && (
             <>
               <p>{t.intro}</p>
               <div className="account-modes">
@@ -237,21 +248,29 @@ export default function AccountPage({
               {t.role} · <strong>{roleLabel[reader.role]}</strong>
             </p>
           )}
-          {reader && member && !member.verified && mode === 'payment' && (
+          {reader && member && paymentPrompt && mode === 'profile' && !member.verified && (
             <EmailCheck id={reader.reference} t={t} refresh={refreshMember} />
           )}
-          {mode === 'payment' && (
-            <PaymentOptions
-              member={member}
-              refresh={refreshMember}
-              automatic={automatic}
-              t={t}
-              url={paymentUrl}
-              reader={reader}
-              onFree={() => move('profile')}
-              onRegister={() => move('register')}
-            />
+          {reader?.role === 'free' && member?.state === 'pending' && (
+            <section className="member-check">
+              <p role="status">{t.pending}</p>
+              <button className="secondary-button" type="button" disabled={busy} onClick={refreshMember}>
+                {t.check}
+              </button>
+              <button className="secondary-button" type="button" disabled={busy} onClick={() => void cancelCheckout()}>
+                {t.stop}
+              </button>
+            </section>
           )}
+          {reader?.role === 'free' && member?.state === 'processing' && <p role="status">{t.pending}</p>}
+          {reader?.role === 'free' && member?.state === 'creating' && (
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => void payFromProfile()}>
+              {t.pay}
+            </button>
+          )}
+          {reader?.role === 'free' && member?.state === 'cancelled' && <p role="status">{t.cancelled}</p>}
+          {reader?.role === 'free' && member?.state === 'failed' && <p role="status">{t.failed}</p>}
+          {reader?.role === 'free' && member?.state === 'refunded' && <p role="status">{t.refund} · 50 RON</p>}
           {notice && <p role="status">{t[notice]}</p>}
           {code && (
             <section className="reader-code" aria-live="polite">
@@ -263,141 +282,136 @@ export default function AccountPage({
               </button>
             </section>
           )}
-          {mode !== 'payment' && (
-            <form key={mode} method="post" onSubmit={submit} aria-busy={busy}>
-              {mode === 'profile' && reader ? (
-                <>
-                  <p>
-                    {t.saved} · {reader.favorites.length}
-                  </p>
-                  <a className="primary-button" href={withSiteLanguage('/#collection', language)}>
-                    {t.read} →
-                  </a>
-                  {reader.role === 'free' && paymentUrl && (
+          <form key={mode} method="post" onSubmit={submit} aria-busy={busy}>
+            {mode === 'profile' && reader ? (
+              <>
+                <p>
+                  {t.saved} · {reader.favorites.length}
+                </p>
+                <a className="primary-button" href={withSiteLanguage('/#collection', language)}>
+                  {t.read} →
+                </a>
+                {reader.role === 'free' && <p>{t.active}</p>}
+                {reader.role === 'free' && paymentUrl && (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => void payFromProfile()}
+                    disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
+                  >
+                    {t.payment}
+                  </button>
+                )}
+                {reader.role === 'paid' && <p>{member?.gift ? t.gift : t.paid}</p>}
+                {history?.reference === reader.reference && history.payments.length > 0 && (
+                  <details>
+                    <summary>{t.history}</summary>
+                    {history.payments.map((item, index) => (
+                      <p key={index}>
+                        {new Date(item.confirmedAt).toLocaleDateString(language)} ·{' '}
+                        {item.amount === 0 ? t.gift : item.source === 'manual' ? t.manual : 'Stripe'} ·{' '}
+                        {item.amount / 100} {item.currency.toUpperCase()}{' '}
+                        {item.refunded > 0 && (
+                          <span>
+                            {' '}
+                            · {t.refund} {item.refunded / 100} RON
+                          </span>
+                        )}
+                      </p>
+                    ))}
+                  </details>
+                )}
+                <button type="submit" className="secondary-button" disabled={busy}>
+                  {t.logout}
+                </button>
+                {!code && (
+                  <div className="account-links">
+                    <button type="button" disabled={busy} onClick={() => move('change')}>
+                      {t.change}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => move('delete')}>
+                      {t.delete}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {mode !== 'register' && mode !== 'login' && <h2>{t[mode === 'profile' ? 'login' : mode]}</h2>}
+                {mode === 'delete' && <p>{t.caution}</p>}
+                {mode === 'register' && (
+                  <>
+                    <div className="registration-names">
+                      {field('familyName', t.familyName, 'family-name')}
+                      {field('givenName', t.givenName, 'given-name')}
+                    </div>
+                  </>
+                )}
+                {!reader && field('email', t.email, 'email')}
+                {mode === 'recover' && (
+                  <>
                     <button
-                      className="secondary-button"
                       type="button"
-                      onClick={() => void payFromProfile()}
+                      className="secondary-button"
                       disabled={busy}
+                      onClick={async e => {
+                        const email = readerEmail(new FormData(e.currentTarget.form!).get('email'));
+                        if (!email) return setError(t.errors.email);
+                        setBusy(true);
+                        setError('');
+                        setSent('');
+                        try {
+                          await accountRequest('resetemail', '', { email });
+                          setSent(t.sent);
+                        } catch {
+                          setError(t.errors.offline);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
                     >
-                      {t.payment}
+                      {t.resend}
+                    </button>
+                    {sent && <p role="status">{sent}</p>}
+                    {field('code', t.code + ' / ' + t.recovery, 'one-time-code')}
+                  </>
+                )}
+                {mode === 'change' && field('current', t.current, 'current-password')}
+                {field(
+                  'password',
+                  mode === 'recover' || mode === 'change' ? t.next : t.password,
+                  creating ? 'new-password' : 'current-password',
+                  creating ? t.errors.weak : undefined,
+                )}
+                {creating && field('repeat', t.again, 'new-password')}
+                <label className="account-show">
+                  <input type="checkbox" checked={visible} onChange={event => show(event.target.checked)} />
+                  {t.show}
+                </label>
+                {mode === 'register' && <small>{t.hint}</small>}
+                <button type="submit" className="primary-button" disabled={busy}>
+                  {busy ? '…' : t[mode === 'profile' ? 'login' : mode]}
+                </button>
+                <div className="account-links">
+                  {mode === 'login' && (
+                    <button type="button" disabled={busy} onClick={() => move('recover')}>
+                      {t.forgot}
                     </button>
                   )}
-                  {reader.role === 'paid' && <p>{member?.gift ? t.gift : t.paid}</p>}
-                  {reader.role === 'free' && member && ['pending', 'processing', 'creating'].includes(member.state) && (
-                    <p role="status">{t.pending}</p>
+                  {mode !== 'login' && mode !== 'register' && (
+                    <button type="button" disabled={busy} onClick={() => move(reader ? 'profile' : 'login')}>
+                      {t.cancel}
+                    </button>
                   )}
-                  {history?.reference === reader.reference && history.payments.length > 0 && (
-                    <details>
-                      <summary>{t.history}</summary>
-                      {history.payments.map((item, index) => (
-                        <p key={index}>
-                          {new Date(item.confirmedAt).toLocaleDateString(language)} ·{' '}
-                          {item.amount === 0 ? t.gift : item.source === 'manual' ? t.manual : 'Stripe'} ·{' '}
-                          {item.amount / 100} {item.currency.toUpperCase()}{' '}
-                          {item.refunded > 0 && (
-                            <span>
-                              {' '}
-                              · {t.refund} {item.refunded / 100} RON
-                            </span>
-                          )}
-                        </p>
-                      ))}
-                    </details>
-                  )}
-                  <button type="submit" className="secondary-button" disabled={busy}>
-                    {t.logout}
-                  </button>
-                  {!code && (
-                    <div className="account-links">
-                      <button type="button" disabled={busy} onClick={() => move('change')}>
-                        {t.change}
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => move('delete')}>
-                        {t.delete}
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  {mode !== 'register' && mode !== 'login' && <h2>{t[mode === 'profile' ? 'login' : mode]}</h2>}
-                  {mode === 'delete' && <p>{t.caution}</p>}
-                  {mode === 'register' && (
-                    <>
-                      <p className="registration-step">{t.step}</p>
-                      <div className="registration-names">
-                        {field('familyName', t.familyName, 'family-name')}
-                        {field('givenName', t.givenName, 'given-name')}
-                      </div>
-                    </>
-                  )}
-                  {!reader && field('email', t.email, 'email')}
-                  {mode === 'recover' && (
-                    <>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy}
-                        onClick={async e => {
-                          const email = readerEmail(new FormData(e.currentTarget.form!).get('email'));
-                          if (!email) return setError(t.errors.email);
-                          setBusy(true);
-                          setError('');
-                          setSent('');
-                          try {
-                            await accountRequest('resetemail', '', { email });
-                            setSent(t.sent);
-                          } catch {
-                            setError(t.errors.offline);
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        {t.resend}
-                      </button>
-                      {sent && <p role="status">{sent}</p>}
-                      {field('code', t.code + ' / ' + t.recovery, 'one-time-code')}
-                    </>
-                  )}
-                  {mode === 'change' && field('current', t.current, 'current-password')}
-                  {field(
-                    'password',
-                    mode === 'recover' || mode === 'change' ? t.next : t.password,
-                    creating ? 'new-password' : 'current-password',
-                    creating ? t.errors.weak : undefined,
-                  )}
-                  {creating && field('repeat', t.again, 'new-password')}
-                  <label className="account-show">
-                    <input type="checkbox" checked={visible} onChange={event => show(event.target.checked)} />
-                    {t.show}
-                  </label>
-                  {mode === 'register' && <small>{t.hint}</small>}
-                  <button type="submit" className="primary-button" disabled={busy}>
-                    {busy ? '…' : t[mode === 'profile' ? 'login' : mode]}
-                  </button>
-                  <div className="account-links">
-                    {mode === 'login' && (
-                      <button type="button" disabled={busy} onClick={() => move('recover')}>
-                        {t.forgot}
-                      </button>
-                    )}
-                    {mode !== 'login' && mode !== 'register' && (
-                      <button type="button" disabled={busy} onClick={() => move(reader ? 'profile' : 'login')}>
-                        {t.cancel}
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-              {error && <p role="alert">{error}</p>}
-            </form>
-          )}
+                </div>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </form>
           {mode === 'profile' && reader?.role === 'paid' && (
             <MemberTools key={reader.reference} id={reader.reference} t={t} />
           )}
-          {mode !== 'payment' && <small>{t.note}</small>}
+          <small>{t.note}</small>
           {(mode === 'login' || mode === 'profile') && (
             <p className="admin-login">
               <a href="/admin/conturi">{roleLabel.admin}</a>

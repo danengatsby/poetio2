@@ -7,7 +7,7 @@ import './poem-comments.css';
 import useCommentDraft from './use-comment-draft';
 import { useReader } from './reader-account';
 import { useAdminVisibility } from './admin-visibility';
-import { pick } from '@/lib/site-language';
+import { pick, withSiteLanguage } from '@/lib/site-language';
 
 const copy = {
   ro: {
@@ -336,7 +336,7 @@ function CommentForm({
         <>
           {!member ? (
             <p className="comment-note">
-              <a href={reader ? '/cont/plata' : '/cont'}>
+              <a href={withSiteLanguage('/cont', language)}>
                 {pick(
                   language,
                   'Pentru a publica un comentariu ai nevoie de un cont Paid.',

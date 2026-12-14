@@ -80,8 +80,8 @@ export async function checkout(db: Database, reader: string, action: string) {
     'line_items[0][price_data][product_data][name]': 'Poetio · Paid',
     'line_items[0][quantity]': '1',
     'metadata[poetio_checkout]': id,
-    success_url: 'https://poetio.cloud/cont/plata?result=success',
-    cancel_url: 'https://poetio.cloud/cont/plata?result=cancel',
+    success_url: 'https://poetio.cloud/cont?result=success',
+    cancel_url: 'https://poetio.cloud/cont?result=cancel',
   });
   const session = await stripeApi(key, '', params, id);
   if (!/^cs_live_[A-Za-z0-9]+$/.test(session.id) || new URL(session.url).origin !== 'https://checkout.stripe.com')
