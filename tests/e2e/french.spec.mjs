@@ -33,7 +33,7 @@ test('a French poem page shows the French version, its metadata and French comme
   await expect(page.locator('.poem-reading-text')).toHaveAttribute('lang', 'fr');
   await expect(page.getByRole('link', { name: '← Retour à la collection' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /commentaire/i })).toBeVisible();
-  await expect(page.getByLabel('Votre nom')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Un compte Paid est nécessaire pour commenter.' })).toBeVisible();
   await expect(page.locator('link[rel="alternate"][hreflang="fr"]')).toHaveCount(1);
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'fr_FR');
   // The same poem in English and Romanian is unchanged.
