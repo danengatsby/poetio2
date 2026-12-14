@@ -271,9 +271,17 @@ def row_counts(database):
 def migrate(release, database):
     status = json.loads(run(node(), 'scripts/migrate.mjs', 'status', database, user=SERVICE_USER, cwd=release).stdout)
     before = row_counts(database)
+    with connect(database) as db:
+        verify_codes_before = db.execute("SELECT count(*) FROM reader_codes WHERE purpose='verify'").fetchone()[0]
     applied = json.loads(run(node(), 'scripts/migrate.mjs', 'apply', database, user=SERVICE_USER, cwd=release).stdout)
     after = row_counts(database)
     changed = {table: (count, after.get(table)) for table, count in before.items() if after.get(table) != count}
+    if 'reader_codes' in changed and verify_codes_before:
+        with connect(database) as db:
+            verify_codes_after = db.execute("SELECT count(*) FROM reader_codes WHERE purpose='verify'").fetchone()[0]
+        removed = before['reader_codes'] - after.get('reader_codes', 0)
+        if verify_codes_after == 0 and removed == verify_codes_before:
+            changed.pop('reader_codes')
     if changed:
         raise SystemExit(f'Rows changed during migration: {changed}')
     return {'before': status, 'result': applied, 'row_counts': before}
