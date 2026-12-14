@@ -127,6 +127,23 @@ export function readerCopy(language: SiteLanguage) {
       'Código promocional',
       'Codice promozionale',
     ),
+    sent: t(
+      'Dacă adresa este înregistrată, verifică emailul pentru codul de recuperare.',
+      'If the address is registered, check your email for the recovery code.',
+      'Si l’adresse est enregistrée, vérifiez votre email pour le code de récupération.',
+      'Falls die Adresse registriert ist, prüfen Sie Ihre E-Mail auf den Wiederherstellungscode.',
+      'Si la dirección está registrada, revisa el correo para obtener el código de recuperación.',
+      'Se l’indirizzo è registrato, controlla l’email per il codice di recupero.',
+    ),
+    resend: t(
+      'Trimite cod de recuperare',
+      'Send recovery code',
+      'Envoyer le code de récupération',
+      'Wiederherstellungscode senden',
+      'Enviar código de recuperación',
+      'Invia codice di recupero',
+    ),
+    code: t('Cod din email', 'Email code', 'Code par email', 'E-Mail-Code', 'Código por correo', 'Codice via email'),
     title: t(
       'Cont de cititor',
       'Reader account',

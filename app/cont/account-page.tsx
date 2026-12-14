@@ -104,7 +104,7 @@ export default function AccountPage({
   }
   async function payFromProfile() {
     if (!reader || busy) return;
-    if (['pending', 'processing'].includes(member.state)) return;
+    if (['pending', 'processing'].includes(member?.state || '')) return;
     const tab = window.open('about:blank', '_blank');
     if (tab) tab.opener = null;
     setBusy(true);
