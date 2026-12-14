@@ -253,6 +253,13 @@
       "when": 1797263578609,
       "tag": "0035_stripe_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797265468449,
+      "tag": "0036_reader_membership",
+      "breakpoints": true
     }
   ]
 }

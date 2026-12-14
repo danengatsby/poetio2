@@ -1,9 +1,10 @@
+import { refund } from './checkout';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError, readBytes } from '../lib/access';
 import type { Database } from './poems';
 
 type Mode = 'test' | 'live';
-type Settings = { mode: Mode; url: string; link_id: string; secret: string; enabled: number };
+type Settings = { api_key: string | null; mode: Mode; url: string; link_id: string; secret: string; enabled: number };
 export function stripeMode(mode: unknown): Mode {
   if (mode !== 'test' && mode !== 'live') throw new AppError(400, 'Mod Stripe invalid.');
   return mode;
@@ -14,17 +15,17 @@ function key() {
   if (!/^[a-f0-9]{64}$/i.test(hex)) throw new AppError(503, 'Cheia de criptare lipsește pe server.');
   return Buffer.from(hex, 'hex');
 }
-function seal(mode: Mode, value: string) {
+function seal(mode: string, value: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key(), iv);
   cipher.setAAD(Buffer.from(mode));
   const bytes = Buffer.concat([cipher.update(value), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString('base64');
 }
-function openSecret(row: Settings) {
-  const data = Buffer.from(row.secret, 'base64');
+function openSecret(row: Settings, api = false) {
+  const data = Buffer.from(api ? row.api_key! : row.secret, 'base64');
   const cipher = createDecipheriv('aes-256-gcm', key(), data.subarray(0, 12));
-  cipher.setAAD(Buffer.from(row.mode));
+  cipher.setAAD(Buffer.from(row.mode + (api ? '-api' : '')));
   cipher.setAuthTag(data.subarray(12, 28));
   return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8');
 }
@@ -37,6 +38,10 @@ async function config(db: Database, mode: Mode) {
       : row?.url || '';
   const active = !!(row?.enabled && url && url === row.url);
   return { row, url, active };
+}
+export async function liveCheckout(db: Database) {
+  const { row, url, active } = await config(db, 'live');
+  return { url, key: active && row?.api_key ? openSecret(row, true) : null };
 }
 export async function automaticPayments(db: Database) {
   const { active, row } = await config(db, 'live');
@@ -67,15 +72,19 @@ export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
   const rows = (
     await db
       .prepare(
-        `SELECT p.seq,p.mode,p.amount,p.currency,p.confirmed_at AS confirmedAt,r.username AS email,t.seq AS trial,p.session_id AS session
+        `SELECT p.seq,p.source,p.refunded,p.duplicate,p.mode,p.amount,p.intent,p.currency,p.confirmed_at AS confirmedAt,r.username AS email,t.seq AS trial,p.session_id AS session
  FROM stripe_payments p LEFT JOIN readers r ON r.id=p.reader_id LEFT JOIN stripe_trials t ON t.reference=p.trial
  WHERE p.mode IN (?,?) ORDER BY p.seq DESC LIMIT 21 OFFSET ?`,
       )
       .bind(mode, mode === 'test' ? 'simulation' : mode, offset)
       .all<{
         seq: number;
+        source: string;
+        refunded: number;
+        duplicate: number;
         mode: string;
         amount: number;
+        intent: string | null;
         currency: string;
         confirmedAt: number;
         email: string | null;
@@ -88,6 +97,7 @@ export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
     url,
     active: active && configured,
     configured,
+    direct: !!row?.api_key,
     changed: !!row && url !== row.url,
     linkId: row?.link_id || '',
     trial,
@@ -100,10 +110,18 @@ export async function readerPayments(db: Database, id: string) {
   return (
     await db
       .prepare(
-        "SELECT amount,currency,confirmed_at AS confirmedAt FROM stripe_payments WHERE reader_id=? AND mode='live' ORDER BY seq DESC",
+        "SELECT source,refunded,duplicate,amount,currency,confirmed_at AS confirmedAt FROM stripe_payments WHERE reader_id=? AND mode='live' ORDER BY seq DESC",
       )
       .bind(id)
-      .all<{ amount: number; currency: string; confirmedAt: number }>()
+      .all<{
+        source: string;
+        refunded: number;
+        duplicate: number;
+        amount: number;
+        intent: string | null;
+        currency: string;
+        confirmedAt: number;
+      }>()
   ).results;
 }
 
@@ -143,14 +161,21 @@ export async function changeStripe(db: Database, data: Record<string, unknown>) 
     throw new AppError(400, 'Copiază ID-ul Payment Link din Stripe (plink_…).');
   if (typeof secret !== 'string' || (!secret && !row) || (secret && !/^whsec_[a-zA-Z0-9_-]{16,200}$/.test(secret)))
     throw new AppError(400, 'Folosește secretul de semnare al acestui webhook (whsec_…).');
+  let apiKey = row?.api_key || null;
+  if (mode === 'live' && data.removeKey === true) apiKey = null;
+  if (mode === 'live' && data.apiKey) {
+    if (typeof data.apiKey !== 'string' || !/^rk_live_[a-zA-Z0-9_]{16,220}$/.test(data.apiKey))
+      throw new AppError(400, 'Folosește o cheie restricționată LIVE pentru Checkout Sessions.');
+    apiKey = seal('live-api', data.apiKey);
+  }
   const encrypted = secret ? seal(mode, secret) : row!.secret;
   if (!secret && row) openSecret(row);
   await db
     .prepare(
-      `INSERT INTO stripe_settings(mode,url,link_id,secret,enabled) VALUES (?,?,?,?,1)
- ON CONFLICT(mode) DO UPDATE SET url=excluded.url,link_id=excluded.link_id,secret=excluded.secret,enabled=1`,
+      `INSERT INTO stripe_settings(mode,url,link_id,secret,enabled,api_key) VALUES (?,?,?,?,1,?)
+ ON CONFLICT(mode) DO UPDATE SET url=excluded.url,link_id=excluded.link_id,secret=excluded.secret,enabled=1,api_key=excluded.api_key`,
     )
-    .bind(mode, data.url, linkId, encrypted)
+    .bind(mode, data.url, linkId, encrypted, apiKey)
     .run();
 }
 
@@ -188,12 +213,45 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
   )
     throw new AppError(400, 'Eveniment Stripe invalid.');
   if (
-    !['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type) ||
-    session?.object !== 'checkout.session' ||
-    session.payment_link !== link ||
-    session.payment_status !== 'paid'
+    live &&
+    event.type === 'charge.refunded' &&
+    session?.object === 'charge' &&
+    session.livemode === true &&
+    session.currency === 'ron' &&
+    session.amount === 5000 &&
+    Number.isInteger(session.amount_refunded) &&
+    session.amount_refunded > 0 &&
+    session.amount_refunded <= 5000 &&
+    typeof session.payment_intent === 'string' &&
+    /^pi_[a-zA-Z0-9]{1,200}$/.test(session.payment_intent)
+  ) {
+    await refund(db, session.payment_intent, session.amount_refunded);
+    return;
+  }
+  if (
+    ![
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+      'checkout.session.async_payment_failed',
+      'checkout.session.expired',
+    ].includes(event.type) ||
+    session?.object !== 'checkout.session'
   )
     return;
+  const direct =
+    live &&
+    !session.payment_link &&
+    typeof session.id === 'string' &&
+    typeof session.metadata?.poetio_checkout === 'string' &&
+    (await db
+      .prepare('SELECT 1 FROM checkouts WHERE session=? AND id=? AND reader_id=?')
+      .bind(
+        session.id,
+        session.metadata.poetio_checkout,
+        typeof session.client_reference_id === 'string' ? session.client_reference_id : '',
+      )
+      .first());
+  if (!direct && session.payment_link !== link) return;
   if (
     session.livemode !== live ||
     session.mode !== 'payment' ||
@@ -206,14 +264,77 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
   const ref = session.client_reference_id;
   if (typeof ref !== 'string' || !(live ? /^[0-9a-f-]{36}$/ : /^trial_[0-9a-f-]{36}$/).test(ref))
     throw new AppError(400, 'Referință invalidă.');
+  if (
+    session.payment_status !== 'paid' ||
+    event.type === 'checkout.session.expired' ||
+    event.type === 'checkout.session.async_payment_failed'
+  ) {
+    if (live) {
+      const state =
+        event.type === 'checkout.session.expired'
+          ? 'cancelled'
+          : event.type === 'checkout.session.async_payment_failed'
+            ? 'failed'
+            : 'processing';
+      await db
+        .prepare(
+          "UPDATE checkouts SET state=?,session=?,url=NULL WHERE reader_id=? AND state IN ('pending','processing') AND (session=? OR session IS NULL)",
+        )
+        .bind(state, session.id, ref, session.id)
+        .run();
+    }
+    return;
+  }
   const now = Date.now();
+  if (live) {
+    const intent =
+      typeof session.payment_intent === 'string' && /^pi_[a-zA-Z0-9]{1,200}$/.test(session.payment_intent)
+        ? session.payment_intent
+        : null;
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE stripe_payments SET session_id=?,intent=?,event_id=?,source='stripe'
+     WHERE reader_id=? AND mode='live' AND source='manual' AND refunded=0 AND (session_id=? OR session_id LIKE 'manual_%')
+     AND confirmed_at=(SELECT paid_at FROM readers WHERE id=?) AND NOT EXISTS (SELECT 1 FROM stripe_payments WHERE event_id=? OR (session_id=? AND source='stripe'))`,
+        )
+        .bind(session.id, intent, event.id, ref, session.id, ref, event.id, session.id),
+      db
+        .prepare(
+          `INSERT INTO stripe_payments(mode,event_id,session_id,amount,currency,confirmed_at,reader_id,intent,duplicate,refunded)
+     SELECT 'live',?,?,5000,'ron',?,id,?,(paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM stripe_payments WHERE reader_id=? AND mode='live' AND amount>refunded)),
+     COALESCE((SELECT amount FROM reader_refunds WHERE intent=?),0)
+     FROM readers WHERE id=? ON CONFLICT DO NOTHING`,
+        )
+        .bind(event.id, session.id, now, intent, ref, intent, ref),
+      db
+        .prepare(
+          `UPDATE readers SET paid_at=? WHERE changes()=1 AND id=? AND paid_at IS NULL AND EXISTS (SELECT 1 FROM stripe_payments WHERE session_id=? AND duplicate=0 AND refunded<amount)`,
+        )
+        .bind(now, ref, session.id),
+      db.prepare("UPDATE checkouts SET state='confirmed',url=NULL WHERE changes()=1 AND reader_id=?").bind(ref),
+    ]);
+    const paid = await db
+      .prepare("SELECT reader_id,refunded FROM stripe_payments WHERE session_id=? AND mode='live'")
+      .bind(session.id)
+      .first<{ reader_id: string | null; refunded: number }>();
+    if (!paid || (paid.reader_id && paid.reader_id !== ref)) throw new AppError(400, 'Verifică plata și contul.');
+    if (intent && paid.refunded === 0) {
+      const reversed = await db
+        .prepare('SELECT amount FROM reader_refunds WHERE intent=?')
+        .bind(intent)
+        .first<{ amount: number }>();
+      if (reversed) await refund(db, intent, reversed.amount);
+    }
+    return;
+  }
   // Unique constraints and changes() prevent a retry re-granting a manually revoked role.
-  const target = live ? 'readers' : 'stripe_trials';
-  const field = live ? 'id' : 'reference';
+  const target = 'stripe_trials';
+  const field = 'reference';
   await db.batch([
     db
       .prepare(
-        `INSERT INTO stripe_payments(mode,event_id,session_id,amount,currency,confirmed_at,${live ? 'reader_id' : 'trial'})
+        `INSERT INTO stripe_payments(mode,event_id,session_id,amount,currency,confirmed_at,trial)
  SELECT ?,?,?,?,?,?,${field} FROM ${target} WHERE ${field}=? ON CONFLICT DO NOTHING`,
       )
       .bind(mode, event.id, session.id, session.amount_total, session.currency, now, ref),

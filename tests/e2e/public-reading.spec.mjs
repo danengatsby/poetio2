@@ -112,7 +112,8 @@ test('reading preferences, browser history and optional continuous audio', async
   await expect(first).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('audio')).toHaveJSProperty('paused', true);
   await page.getByRole('button', { name: 'Lasă un comentariu' }).click();
-  await expect(page.getByLabel('Numele tău')).toBeVisible();
+  await expect(page.getByText(/Pentru a publica un comentariu/)).toBeVisible();
+  await expect(page.getByLabel('Numele tău')).toHaveCount(0);
 });
 
 test('cart remains accessible in the catalog and reader', async ({ page }) => {

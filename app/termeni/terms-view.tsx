@@ -196,6 +196,41 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
             'Termini e condizioni di vendita',
           )}
         </h1>
+        <section id="paid" aria-labelledby="membership-title">
+          <h2 id="membership-title">
+            {pick(
+              language,
+              'Contul Paid',
+              'Paid membership',
+              'Compte Paid',
+              'Paid-Mitgliedschaft',
+              'Cuenta Paid',
+              'Account Paid',
+            )}
+          </h2>
+          <p>
+            {pick(
+              language,
+              'Contul Paid costă 50 RON, o singură dată. Nu este abonament cu reînnoire automată. Contul Free rămâne gratuit. Taxa Paid oferă comentarii după confirmarea emailului, biblioteca exclusivă și liste audio personale. Accesul Paid începe după confirmarea plății de către Stripe.',
+              'Paid membership costs 50 RON once. It does not renew automatically. Free remains free. Paid includes commenting after email verification, the exclusive library and personal audio playlists. Paid access starts after Stripe confirms payment.',
+              'Le compte Paid coûte 50 RON en un seul paiement, sans renouvellement automatique. Le compte Free reste gratuit. Paid comprend les commentaires après confirmation de l’email, la bibliothèque exclusive et des playlists audio personnelles. L’accès commence après confirmation du paiement par Stripe.',
+              'Paid kostet einmalig 50 RON und verlängert sich nicht automatisch. Free bleibt kostenlos. Paid umfasst Kommentare nach E-Mail-Bestätigung, die exklusive Bibliothek und persönliche Audio-Playlists. Der Zugang beginnt nach der Zahlungsbestätigung durch Stripe.',
+              'La cuenta Paid cuesta 50 RON una sola vez, sin renovación automática. Free sigue siendo gratis. Paid incluye comentarios tras confirmar el correo, la biblioteca exclusiva y listas de audio personales. El acceso comienza cuando Stripe confirma el pago.',
+              'Paid costa 50 RON una sola volta, senza rinnovo automatico. Free resta gratuito. Paid include commenti dopo la conferma dell’email, biblioteca esclusiva e playlist audio personali. L’accesso inizia dopo la conferma del pagamento da parte di Stripe.',
+            )}
+          </p>
+          <p>
+            {pick(
+              language,
+              'Dacă nu dorești să continui plata, închide Stripe sau anulează încercarea din pagina de cont. Pentru o rambursare ori o problemă cu plata, contactează vânzătorul. Drepturile de retragere și excepțiile aplicabile se stabilesc conform legislației în vigoare.',
+              'To stop before paying, close Stripe or cancel the attempt from your account page. Contact the seller about a refund or payment issue. Withdrawal rights and applicable exceptions follow current law.',
+              'Pour interrompre avant le paiement, fermez Stripe ou annulez la tentative depuis votre compte. Contactez le vendeur pour un remboursement ou un problème de paiement. Le droit de rétractation et ses exceptions suivent la loi en vigueur.',
+              'Vor der Zahlung kannst du Stripe schließen oder den Versuch in deinem Konto abbrechen. Bei Rückerstattungen oder Zahlungsproblemen wende dich an den Verkäufer. Widerrufsrechte und Ausnahmen richten sich nach geltendem Recht.',
+              'Para detenerte antes de pagar, cierra Stripe o cancela el intento desde tu cuenta. Contacta con el vendedor por reembolsos o problemas de pago. Los derechos de desistimiento y sus excepciones se rigen por la legislación vigente.',
+              'Prima di pagare, chiudi Stripe o annulla il tentativo dal tuo account. Per rimborsi o problemi di pagamento, contatta il venditore. Il diritto di recesso e le relative eccezioni seguono la normativa vigente.',
+            )}
+          </p>
+        </section>
         {language === 'ro' ? (
           <>
             <h2 id="vanzator">Vânzătorul</h2>

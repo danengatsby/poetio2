@@ -164,12 +164,18 @@ export default function StripePanel() {
               <a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener noreferrer">
                 Stripe Workbench ↗
               </a>{' '}
-              alege mediul {mode.toUpperCase()} și creează o destinație webhook pentru ambele evenimente de mai jos.
+              alege mediul {mode.toUpperCase()} și creează o destinație webhook pentru evenimentele de mai jos.
               Folosește o plată unică de 50 RON, fără modificarea cantității.
             </p>
             <code>checkout.session.completed</code>
             <br />
             <code>checkout.session.async_payment_succeeded</code>
+            <br />
+            <code>checkout.session.expired</code>
+            <br />
+            <code>checkout.session.async_payment_failed</code>
+            <br />
+            <code>charge.refunded</code>
             <form
               method="post"
               className="editor-fields shop-admin-settings"
@@ -179,7 +185,9 @@ export default function StripePanel() {
                 const form = event.currentTarget;
                 const fields = Object.fromEntries(new FormData(form));
                 (form.elements.namedItem('secret') as HTMLInputElement).value = '';
-                void submit('enable', fields);
+                const key = form.elements.namedItem('apiKey') as HTMLInputElement | null;
+                if (key) key.value = '';
+                void submit('enable', { ...fields, removeKey: fields.removeKey === 'on' });
               }}
             >
               <label>
@@ -221,6 +229,24 @@ export default function StripePanel() {
                   placeholder="whsec_…"
                 />
               </label>
+              {!test && (
+                <>
+                  <label>
+                    Cheie restricționată LIVE pentru crearea Checkout Sessions și rambursări (opțional)
+                    <input type="password" autoComplete="new-password" name="apiKey" placeholder="rk_live_…" />
+                  </label>
+                  <small>
+                    Cu această cheie Poetio creează sesiuni individuale pentru 50 RON. Fără cheie, linkul public poate
+                    fi reutilizat în afara site-ului.
+                  </small>
+                  {view.direct && (
+                    <label className="shop-admin-check">
+                      <input type="checkbox" name="removeKey" />
+                      Renunță la sesiunile individuale
+                    </label>
+                  )}
+                </>
+              )}
               <div className="shop-admin-filters">
                 <button type="submit" className="primary-button" disabled={busy || (!test && !view.url)}>
                   Salvează și activează {mode.toUpperCase()}
@@ -245,14 +271,67 @@ export default function StripePanel() {
               <article key={row.seq}>
                 <strong>{row.email || (row.trial ? 'Cont de probă #' + row.trial : 'Cont șters')}</strong> ·{' '}
                 {row.amount / 100} {row.currency.toUpperCase()} ·{' '}
-                {row.mode === 'simulation' ? 'Simulare locală' : 'Stripe ' + row.mode.toUpperCase()}
+                {row.source === 'manual'
+                  ? 'Confirmare manuală'
+                  : row.source === 'grant'
+                    ? 'Acces gratuit'
+                    : row.source === 'promo'
+                      ? 'Cod promoțional'
+                      : row.mode === 'simulation'
+                        ? 'Simulare locală'
+                        : 'Stripe ' + row.mode.toUpperCase()}
                 <br />
                 <small>
-                  {new Date(row.confirmedAt).toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })} · Paid
+                  {new Date(row.confirmedAt).toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })} ·{' '}
+                  {row.refunded === row.amount && row.amount
+                    ? 'Rambursată'
+                    : row.duplicate
+                      ? 'Posibilă plată dublă'
+                      : 'Confirmată'}
                 </small>
-                {row.mode !== 'simulation' && (
+                {row.refunded > 0 && <p>Rambursat · {row.refunded / 100} RON</p>}
+                {!test && view.direct && row.amount > row.refunded && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={async () => {
+                      const intent = row.intent || window.prompt('Introdu PaymentIntent (pi_…) din Stripe.');
+                      if (
+                        !intent ||
+                        !/^pi_[a-zA-Z0-9]{1,200}$/.test(intent) ||
+                        !window.confirm(
+                          'Stripe va rambursa suma rămasă și va actualiza accesul după confirmare. Continui?',
+                        )
+                      )
+                        return;
+                      setBusy(true);
+                      try {
+                        const r = await fetch('/api/admin/membership', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ action: 'refund', seq: row.seq, intent }),
+                        });
+                        if (!r.ok) throw new Error();
+                        location.reload();
+                      } catch {
+                        setError('Nu s-a salvat rambursarea.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Procesează rambursarea prin Stripe
+                  </button>
+                )}
+                {row.mode !== 'simulation' && row.amount > 0 && (
                   <div>
                     <code>{row.session}</code>
+                    {row.intent && (
+                      <p>
+                        <code>{row.intent}</code>
+                      </p>
+                    )}
                   </div>
                 )}
               </article>

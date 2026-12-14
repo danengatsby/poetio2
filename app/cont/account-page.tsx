@@ -7,6 +7,8 @@ import { useReader, sendAccount } from '../reader-account';
 import SiteHeader from '../site-header';
 import LegalLinks from '../legal-links';
 import { readerCopy } from './copy';
+import { EmailCheck, MemberTools, accountRequest } from './member-tools';
+import type { membership } from '@/db/membership';
 import PaymentOptions from './payment-options';
 import './account.css';
 
@@ -27,12 +29,24 @@ export default function AccountPage({
   const [language, setLanguage] = useState(initialLanguage);
   const { reader, update } = useReader();
   const [mode, setMode] = useState<Mode>(reader && initialMode !== 'payment' ? 'profile' : initialMode);
+  const [revision, reload] = useState(0);
+  const refreshMember = () => reload(n => n + 1);
+  const [sent, setSent] = useState('');
   const [history, setHistory] = useState<{
     reference: string;
-    payments: { amount: number; currency: string; confirmedAt: number }[];
+    member: Awaited<ReturnType<typeof membership>>;
+    payments: {
+      source: string;
+      refunded: number;
+      duplicate: number;
+      amount: number;
+      currency: string;
+      confirmedAt: number;
+    }[];
   }>();
   const reference = reader?.reference;
   const role = reader?.role;
+  const member = history && history.reference === reference ? history.member : undefined;
   useEffect(() => {
     if (!reference || (mode !== 'payment' && mode !== 'profile')) return;
     const controller = new AbortController();
@@ -43,7 +57,7 @@ export default function AccountPage({
         const next = await res.json();
         if (!controller.signal.aborted && next.reader?.reference === reference) {
           if (role !== next.reader.role) update(next.reader);
-          setHistory({ reference: next.reader.reference, payments: next.payments });
+          setHistory({ reference: next.reader.reference, payments: next.payments, member: next.member });
         }
       } catch {
         /* Keep the recovery code visible while offline. */
@@ -51,7 +65,7 @@ export default function AccountPage({
     }
     void refresh();
     const timer =
-      mode === 'payment' && automatic && role === 'free'
+      mode === 'payment' && role === 'free' && (automatic || member?.state === 'pending')
         ? window.setInterval(() => {
             if (!document.hidden) void refresh();
           }, 8000)
@@ -62,7 +76,7 @@ export default function AccountPage({
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [automatic, mode, reference, role, update]);
+  }, [automatic, mode, reference, role, update, revision, member?.state]);
   const [busy, setBusy] = useState(false);
   const [visible, show] = useState(false);
   const [error, setError] = useState('');
@@ -77,6 +91,7 @@ export default function AccountPage({
   function move(next: Mode) {
     setError('');
     setNotice(undefined);
+    setSent('');
     show(false);
     setMode(next);
     const url = new URL(location.href);
@@ -199,8 +214,13 @@ export default function AccountPage({
               {t.role} · <strong>{roleLabel[reader.role]}</strong>
             </p>
           )}
+          {reader && member && !member.verified && (mode === 'payment' || mode === 'profile') && (
+            <EmailCheck id={reader.reference} t={t} refresh={refreshMember} />
+          )}
           {mode === 'payment' && (
             <PaymentOptions
+              member={member}
+              refresh={refreshMember}
               automatic={automatic}
               t={t}
               url={paymentUrl}
@@ -235,14 +255,24 @@ export default function AccountPage({
                       {t.payment}
                     </button>
                   )}
-                  {reader.role === 'paid' && <p>{t.paid}</p>}
+                  {reader.role === 'paid' && <p>{member?.gift ? t.gift : t.paid}</p>}
+                  {reader.role === 'free' && member && ['pending', 'processing', 'creating'].includes(member.state) && (
+                    <p role="status">{t.pending}</p>
+                  )}
                   {history?.reference === reader.reference && history.payments.length > 0 && (
                     <details>
                       <summary>{t.history}</summary>
                       {history.payments.map((item, index) => (
                         <p key={index}>
-                          {new Date(item.confirmedAt).toLocaleDateString(language)} · Stripe · {item.amount / 100}{' '}
-                          {item.currency.toUpperCase()}
+                          {new Date(item.confirmedAt).toLocaleDateString(language)} ·{' '}
+                          {item.amount === 0 ? t.gift : item.source === 'manual' ? t.manual : 'Stripe'} ·{' '}
+                          {item.amount / 100} {item.currency.toUpperCase()}{' '}
+                          {item.refunded > 0 && (
+                            <span>
+                              {' '}
+                              · {t.refund} {item.refunded / 100} RON
+                            </span>
+                          )}
                         </p>
                       ))}
                     </details>
@@ -275,7 +305,34 @@ export default function AccountPage({
                     </>
                   )}
                   {!reader && field('email', t.email, 'email')}
-                  {mode === 'recover' && field('code', t.recovery, 'off')}
+                  {mode === 'recover' && (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy}
+                        onClick={async e => {
+                          const email = readerEmail(new FormData(e.currentTarget.form!).get('email'));
+                          if (!email) return setError(t.errors.email);
+                          setBusy(true);
+                          setError('');
+                          setSent('');
+                          try {
+                            await accountRequest('resetemail', '', { email });
+                            setSent(t.sent);
+                          } catch {
+                            setError(t.errors.offline);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        {t.resend}
+                      </button>
+                      {sent && <p role="status">{sent}</p>}
+                      {field('code', t.code + ' / ' + t.recovery, 'one-time-code')}
+                    </>
+                  )}
                   {mode === 'change' && field('current', t.current, 'current-password')}
                   {field(
                     'password',
@@ -308,6 +365,9 @@ export default function AccountPage({
               )}
               {error && <p role="alert">{error}</p>}
             </form>
+          )}
+          {mode === 'profile' && reader?.role === 'paid' && (
+            <MemberTools key={reader.reference} id={reader.reference} t={t} />
           )}
           {mode !== 'payment' && <small>{t.note}</small>}
           {(mode === 'login' || mode === 'profile') && (

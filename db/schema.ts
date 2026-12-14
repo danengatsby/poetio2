@@ -501,6 +501,7 @@ export const readers = sqliteTable('readers', {
   username: text('username').notNull(),
   nameKey: text('name_key').notNull().unique(),
   paidAt: integer('paid_at'),
+  verifiedAt: integer('verified_at'),
   familyName: text('family_name'),
   givenName: text('given_name'),
   passwordHash: text('password_hash').notNull(),
@@ -537,6 +538,7 @@ export const stripeSettings = sqliteTable('stripe_settings', {
   mode: text('mode').primaryKey(),
   url: text('url').notNull(),
   linkId: text('link_id').notNull(),
+  apiKey: text('api_key'),
   secret: text('secret').notNull(),
   enabled: integer('enabled').notNull(),
 });
@@ -552,6 +554,10 @@ export const stripePayments = sqliteTable(
   {
     seq: integer('seq').primaryKey({ autoIncrement: true }),
     mode: text('mode').notNull(),
+    source: text('source').notNull().default('stripe'),
+    intent: text('intent'),
+    refunded: integer('refunded').notNull().default(0),
+    duplicate: integer('duplicate').notNull().default(0),
     eventId: text('event_id').notNull().unique(),
     sessionId: text('session_id').notNull().unique(),
     readerId: text('reader_id').references(() => readers.id, { onDelete: 'set null' }),
@@ -568,4 +574,60 @@ export const stripePayments = sqliteTable(
       sql`(${table.mode}='live' and ${table.trial} is null) or (${table.mode} in ('test','simulation') and ${table.readerId} is null and ${table.trial} is not null)`,
     ),
   ],
+);
+
+export const readerCodes = sqliteTable(
+  'reader_codes',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull().unique(),
+    readerId: text('reader_id')
+      .notNull()
+      .references(() => readers.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull(),
+    created: integer('created').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+  },
+  t => [index('reader_codes_lookup').on(t.readerId, t.purpose)],
+);
+export const checkouts = sqliteTable('checkouts', {
+  readerId: text('reader_id')
+    .primaryKey()
+    .references(() => readers.id, { onDelete: 'cascade' }),
+  id: text('id').notNull().unique(),
+  state: text('state').notNull(),
+  created: integer('created').notNull(),
+  session: text('session'),
+  url: text('url'),
+});
+export const readerRefunds = sqliteTable('reader_refunds', {
+  intent: text('intent').primaryKey(),
+  amount: integer('amount').notNull(),
+});
+export const readerGifts = sqliteTable('reader_gifts', {
+  digest: text('digest').primaryKey(),
+  expires: integer('expires').notNull(),
+  used: integer('used'),
+});
+export const readerLibrary = sqliteTable('reader_library', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  author: text('author').notNull(),
+  body: text('body').notNull(),
+  created: integer('created').notNull(),
+});
+export const readerTracks = sqliteTable(
+  'reader_tracks',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    readerId: text('reader_id')
+      .notNull()
+      .references(() => readers.id, { onDelete: 'cascade' }),
+    list: text('list').notNull(),
+    audioId: text('audio_id')
+      .notNull()
+      .references(() => poemAudio.id, { onDelete: 'cascade' }),
+  },
+  t => [index('reader_tracks_user').on(t.readerId, t.list)],
 );

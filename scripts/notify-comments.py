@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Send comment moderation notices, shop order confirmations and order confirmation requests via SMTP."""
 import argparse
+import hmac
 from contextlib import closing
 import datetime as dt
 from email.headerregistry import Address
@@ -352,6 +353,43 @@ def queue_requests(source, queue):
                     queue.execute("INSERT OR IGNORE INTO deliveries(order_id, role) VALUES (?, 'confirm')", (row["id"],))
 
 
+def queue_codes(source, queue):
+    if not source.execute("SELECT 1 FROM sqlite_master WHERE name='reader_codes'").fetchone():
+        return
+    with queue:
+        queue.execute("CREATE TABLE IF NOT EXISTS code_cursor (last_seq INTEGER NOT NULL)")
+        if not queue.execute("SELECT 1 FROM code_cursor").fetchone():
+            queue.execute("INSERT INTO code_cursor VALUES (0)")
+        last = queue.execute("SELECT last_seq FROM code_cursor").fetchone()
+        for row in source.execute("SELECT seq,id FROM reader_codes WHERE seq>? ORDER BY seq LIMIT 200", last):
+            queue.execute("INSERT OR IGNORE INTO deliveries(order_id,role) VALUES (?,'code')", (row["id"],))
+            queue.execute("UPDATE code_cursor SET last_seq=?", (row["seq"],))
+
+
+def code_job(source, uid):
+    return source.execute("""SELECT r.username,c.purpose,c.id FROM reader_codes c JOIN readers r ON r.id=c.reader_id
+       WHERE c.id=? AND c.created>? AND c.attempts<5 AND c.seq=(SELECT max(seq) FROM reader_codes
+       WHERE reader_id=c.reader_id AND purpose=c.purpose)""", (uid, int((time.time()-900)*1000))).fetchone()
+
+
+def compose_code(row, config):
+    key = config.get("code_key", "")
+    if len(key) != 64:
+        raise ValueError("Missing email key")
+    code = hmac.new(key.encode(), row["id"].encode(), "sha256").hexdigest()[:10].upper()
+    message = EmailMessage()
+    message["From"] = config["sender"]
+    message["To"] = mailbox(row["username"], "reader")
+    reset = row["purpose"] == "reset"
+    message["Subject"] = "Poetio · " + ("Recuperarea parolei" if reset else "Confirmă adresa de email")
+    action = "resetarea parolei" if reset else "confirmarea adresei de email"
+    link = "/cont?mode=recover" if reset else "/cont"
+    message.set_content(f"Codul tău pentru {action} este {code}. Este valabil 15 minute de la solicitare.\n"
+                        f"Introdu codul pe {config['site']}{link}. Nu îl comunica nimănui. "
+                        "Dacă nu ai solicitat acest cod, ignoră mesajul.")
+    return message
+
+
 def queue_payments(source, queue):
     # The source ledger is written in the same transaction as the Paid role.
     if not source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stripe_payments'").fetchone():
@@ -362,13 +400,16 @@ def queue_payments(source, queue):
             queue.execute("INSERT INTO payment_cursor VALUES (0)")
         last = queue.execute("SELECT last_seq FROM payment_cursor").fetchone()
         for row in source.execute("SELECT seq,session_id FROM stripe_payments WHERE mode='live' AND seq>? ORDER BY seq LIMIT 200", last):
-            queue.execute("INSERT OR IGNORE INTO deliveries(order_id,role) VALUES (?,'payment')", (row["session_id"],))
+            queue.execute("INSERT OR IGNORE INTO deliveries(order_id,role) VALUES (?,'payment')", ("seq_"+str(row["seq"]),))
             queue.execute("UPDATE payment_cursor SET last_seq=?", (row["seq"],))
 
 
 def payment_job(source, session):
+    current = any(col[1] == "duplicate" for col in source.execute("PRAGMA table_info(stripe_payments)"))
+    condition = " AND p.duplicate=0 AND p.refunded=0" if current else ""
     return source.execute("""SELECT r.username FROM stripe_payments p JOIN readers r ON r.id=p.reader_id
-                             WHERE p.mode='live' AND p.amount=5000 AND p.currency='ron' AND p.session_id=?""", (session,)).fetchone()
+                             WHERE p.mode='live' AND p.amount=5000 AND p.currency='ron'
+                             AND (p.session_id=? OR 'seq_'||p.seq=?)""" + condition, (session, session)).fetchone()
 
 
 def compose_payment(row, config):
@@ -394,12 +435,12 @@ def deliver_orders(source, queue, config, send, orders=True):
     """Sends what is due; without the seller's address only buyer and reader confirmations are sent."""
     delivered = failed = 0
     jobs = queue.execute(
-        "SELECT order_id, role FROM deliveries WHERE retry_at <= ? AND (role IN ('confirm','payment') OR ?) ORDER BY retry_at, rowid LIMIT 50",
+        "SELECT order_id, role FROM deliveries WHERE retry_at <= ? AND (role IN ('confirm','payment','code') OR ?) ORDER BY retry_at, rowid LIMIT 50",
         (time.time(), orders),
     ).fetchall()
     for order_id, role in jobs:
-        if role in ("confirm", "payment"):
-            job, compose_notice = (confirmation_job, compose_confirm) if role == "confirm" else (payment_job, compose_payment)
+        if role in ("confirm", "payment", "code"):
+            job, compose_notice = {"confirm": (confirmation_job, compose_confirm), "payment": (payment_job, compose_payment), "code": (code_job, compose_code)}[role]
             request = job(source, order_id)
             if request is None:
                 with queue:
@@ -466,9 +507,12 @@ def order_notices(database, state, env, send):
             config["seller"] = seller_details(source, has_shop)
         queue_orders(source, queue, has_shop)
         queue_requests(source, queue)
+        queue_codes(source, queue)
         queue_payments(source, queue)
         # Confirmation requests go to the buyer: they need the mail server, not the seller's address.
         mail = config or settings({**env, "POETIO_NOTIFY_TO": "-"})
+        if mail:
+            mail["code_key"] = env.get("POETIO_EMAIL_CODE_KEY", "")
         delivered, failed = deliver_orders(source, queue, mail, send, orders=bool(config)) if mail and has_shop else (0, 0)
         status = confirmation_status(source, queue, bool(mail and mail["sender"] != "-"))
         save_json(directory / "confirmations.json", status)

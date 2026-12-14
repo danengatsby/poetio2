@@ -78,11 +78,13 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Contul de cititor este opțional. Pentru înscriere și sincronizare păstrăm numele, prenumele, adresa de
                 email, data înscrierii, amprentele criptografice ale parolei și codului de recuperare, poemele favorite
-                și data salvării lor până la ștergerea contului. Folosim un cookie de sesiune necesar, valabil cel mult
-                7 zile. Poți șterge contul din pagina Cont de cititor. Dacă alegi plata opțională, introduci datele de
-                plată direct pe pagina Stripe. Trimitem către Stripe referința contului pentru a identifica plata.
-                Pentru istoric și confirmarea prin email păstrăm suma, moneda, data și identificatorii Stripe. La
-                ștergerea contului eliminăm legătura dintre acesta și plăți.
+                și data salvării lor până la ștergerea contului. Pentru confirmarea emailului și recuperarea parolei
+                trimitem coduri de unică folosință, valabile 15 minute, și păstrăm numai o referință criptografică
+                temporară. Pentru listele audio păstrăm numele și identificatorii audio. Folosim un cookie de sesiune
+                necesar, valabil cel mult 7 zile. Poți șterge contul din pagina Cont de cititor. Dacă alegi plata
+                opțională, introduci datele de plată direct pe pagina Stripe. Trimitem către Stripe referința contului
+                pentru a identifica plata. Pentru istoric și confirmarea prin email păstrăm suma, moneda, data și
+                identificatorii Stripe. La ștergerea contului eliminăm legătura dintre acesta și plăți.
               </li>
               <li id="vizite">
                 <strong>Statistica vizitelor.</strong> La fiecare pagină deschisă păstrăm adresa IP, pagina, ora,
@@ -173,12 +175,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Le compte lecteur est facultatif. Pour l’inscription et la synchronisation, nous conservons vos nom et
                 prénom, votre adresse e-mail, la date d’inscription, les empreintes du mot de passe et du code de
-                récupération, les favoris et leur date d’ajout jusqu’à la suppression du compte. Le cookie de session
-                nécessaire dure au maximum 7 jours. Vous pouvez supprimer le compte depuis votre espace lecteur. Si vous
-                choisissez le paiement facultatif, vous saisissez vos informations de paiement directement sur Stripe.
-                Nous envoyons la référence du compte à Stripe pour identifier le paiement. Pour l’historique et la
-                confirmation par email, nous conservons le montant, la devise, la date et les identifiants Stripe. La
-                suppression du compte le dissocie des paiements.
+                récupération, les favoris et leur date d’ajout jusqu’à la suppression du compte. Pour confirmer l’e-mail
+                et récupérer le mot de passe, nous envoyons des codes à usage unique valables 15 minutes et conservons
+                uniquement une référence cryptographique temporaire. Pour les playlists audio, nous conservons leurs
+                noms et identifiants audio. Le cookie de session nécessaire dure au maximum 7 jours. Vous pouvez
+                supprimer le compte depuis votre espace lecteur. Si vous choisissez le paiement facultatif, vous
+                saisissez vos informations de paiement directement sur Stripe. Nous envoyons la référence du compte à
+                Stripe pour identifier le paiement. Pour l’historique et la confirmation par email, nous conservons le
+                montant, la devise, la date et les identifiants Stripe. La suppression du compte le dissocie des
+                paiements.
               </li>
               <li id="vizite">
                 <strong>Statistiques de visite.</strong> Pour chaque page ouverte, nous conservons l’adresse IP, la
@@ -274,11 +279,13 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Das Leserkonto ist freiwillig. Für Anmeldung und Synchronisierung speichern wir Vorname, Nachname,
                 E-Mail-Adresse, Registrierungsdatum, Prüfsummen von Passwort und Wiederherstellungscode sowie Favoriten
-                mit Speicherdatum bis zur Kontolöschung. Der notwendige Sitzungscookie gilt höchstens 7 Tage. Das Konto
-                kann im Leserkonto gelöscht werden. Bei der optionalen Zahlung gibst du deine Zahlungsdaten direkt bei
-                Stripe ein. Wir übermitteln Stripe die Kontoreferenz zur Zuordnung der Zahlung. Für den Verlauf und die
-                Bestätigung per E-Mail speichern wir Betrag, Währung, Datum und Stripe-IDs. Beim Löschen des Kontos
-                entfernen wir die Verknüpfung zu den Zahlungen.
+                mit Speicherdatum bis zur Kontolöschung. Zur Bestätigung der E-Mail und zur Wiederherstellung des
+                Passworts senden wir einmalige, 15 Minuten gültige Codes und speichern nur eine temporäre
+                kryptografische Referenz. Für Audio-Playlists speichern wir deren Namen und Audio-IDs. Der notwendige
+                Sitzungscookie gilt höchstens 7 Tage. Das Konto kann im Leserkonto gelöscht werden. Bei der optionalen
+                Zahlung gibst du deine Zahlungsdaten direkt bei Stripe ein. Wir übermitteln Stripe die Kontoreferenz zur
+                Zuordnung der Zahlung. Für den Verlauf und die Bestätigung per E-Mail speichern wir Betrag, Währung,
+                Datum und Stripe-IDs. Beim Löschen des Kontos entfernen wir die Verknüpfung zu den Zahlungen.
               </li>
               <li id="vizite">
                 <strong>Besuchsstatistik.</strong> Für jede geöffnete Seite speichern wir die IP-Adresse, die Seite, die
@@ -373,11 +380,14 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 La cuenta es opcional. Para el registro y la sincronización, guardamos nombre, apellidos, correo
                 electrónico, la fecha de registro, las huellas criptográficas de la contraseña y del código de
-                recuperación, y los favoritos con sus fechas hasta que elimines la cuenta. La cookie de sesión necesaria
-                dura hasta 7 días. Puedes eliminar la cuenta desde tu perfil. Si eliges el pago opcional, introduces los
-                datos de pago directamente en Stripe. Enviamos la referencia de la cuenta a Stripe para identificar el
-                pago. Para el historial y la confirmación por correo guardamos el importe, la moneda, la fecha y los
-                identificadores de Stripe. Al borrar la cuenta eliminamos su vínculo con los pagos.
+                recuperación, y los favoritos con sus fechas hasta que elimines la cuenta. Para confirmar el correo y
+                recuperar la contraseña enviamos códigos de un solo uso, válidos durante 15 minutos, y guardamos
+                únicamente una referencia criptográfica temporal. Para las listas de audio guardamos sus nombres e
+                identificadores de audio. La cookie de sesión necesaria dura hasta 7 días. Puedes eliminar la cuenta
+                desde tu perfil. Si eliges el pago opcional, introduces los datos de pago directamente en Stripe.
+                Enviamos la referencia de la cuenta a Stripe para identificar el pago. Para el historial y la
+                confirmación por correo guardamos el importe, la moneda, la fecha y los identificadores de Stripe. Al
+                borrar la cuenta eliminamos su vínculo con los pagos.
               </li>
               <li id="vizite">
                 <strong>Estadísticas de visitas.</strong> Por cada página abierta guardamos la dirección IP, la página,
@@ -469,11 +479,13 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 L’account è facoltativo. Per la registrazione e la sincronizzazione conserviamo nome, cognome, indirizzo
                 email, data di iscrizione, impronte crittografiche della password e del codice di recupero, preferiti e
-                date di salvataggio fino alla cancellazione. Il cookie di sessione necessario dura fino a 7 giorni. Puoi
-                eliminare l’account dalla tua pagina. Se scegli il pagamento facoltativo, inserisci i dati di pagamento
-                direttamente su Stripe. Inviamo a Stripe il riferimento dell’account per identificare il pagamento. Per
-                la cronologia e la conferma via email conserviamo importo, valuta, data e identificativi Stripe. Quando
-                elimini l’account, rimuoviamo il collegamento ai pagamenti.
+                date di salvataggio fino alla cancellazione. Per confermare l’email e recuperare la password inviamo
+                codici monouso validi 15 minuti e conserviamo solo un riferimento crittografico temporaneo. Per le
+                playlist audio conserviamo nomi e identificativi audio. Il cookie di sessione necessario dura fino a 7
+                giorni. Puoi eliminare l’account dalla tua pagina. Se scegli il pagamento facoltativo, inserisci i dati
+                di pagamento direttamente su Stripe. Inviamo a Stripe il riferimento dell’account per identificare il
+                pagamento. Per la cronologia e la conferma via email conserviamo importo, valuta, data e identificativi
+                Stripe. Quando elimini l’account, rimuoviamo il collegamento ai pagamenti.
               </li>
               <li id="vizite">
                 <strong>Statistiche delle visite.</strong> Per ogni pagina aperta conserviamo l’indirizzo IP, la pagina,
@@ -564,11 +576,13 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Reader accounts are optional. To register you and sync your library, we keep your first and last names,
                 email address, registration date, password and recovery code hashes, saved poems and save dates until
-                you delete your account. The necessary session cookie lasts up to 7 days. You can delete your account on
-                the reader account page. If you choose to pay, you enter payment details directly on Stripe. We send
-                Stripe your account reference to match the payment. For payment history and email confirmation, we store
-                the amount, currency, date and Stripe identifiers. Deleting your account removes the link between your
-                account and the payments.
+                you delete your account. To verify your email or reset your password, we send one-time codes valid for
+                15 minutes and keep only a temporary cryptographic reference. For personal audio playlists, we keep
+                playlist names and audio IDs. The necessary session cookie lasts up to 7 days. You can delete your
+                account on the reader account page. If you choose to pay, you enter payment details directly on Stripe.
+                We send Stripe your account reference to match the payment. For payment history and email confirmation,
+                we store the amount, currency, date and Stripe identifiers. Deleting your account removes the link
+                between your account and the payments.
               </li>
               <li id="vizite">
                 <strong>Visit statistics.</strong> For each page you open we keep your IP address, the page, the time,

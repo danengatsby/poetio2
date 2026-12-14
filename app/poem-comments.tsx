@@ -5,6 +5,8 @@ import type { SiteLanguage } from '@/lib/poem-types';
 import { commentCountLabel, COMMENT_NAME_LIMIT, COMMENT_BODY_LIMIT, type ReaderComment } from '@/lib/poem-comments';
 import './poem-comments.css';
 import useCommentDraft from './use-comment-draft';
+import { useReader } from './reader-account';
+import { useAdminVisibility } from './admin-visibility';
 import { pick } from '@/lib/site-language';
 
 const copy = {
@@ -172,6 +174,9 @@ function CommentForm({
   discussionFirst?: boolean;
   onCountChange?: (total: number) => void;
 }) {
+  const { reader } = useReader();
+  const admin = useAdminVisibility();
+  const member = reader?.role === 'paid' || admin;
   const labels = copy[language];
   const id = useId();
   const [total, setTotal] = useState<number | null>(null);
@@ -235,7 +240,7 @@ function CommentForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || !name.trim() || !content.trim()) return;
+    if (!member || pending.current || !name.trim() || !content.trim()) return;
     pending.current = true;
     setSending(true);
     setSendError(null);
@@ -243,10 +248,10 @@ function CommentForm({
     try {
       // Reuse the request ID after a lost response to avoid posting twice.
       const attempt = recovery.attempt();
-      const response = await fetch(endpoint, {
+      const response = await fetch(admin ? '/api/admin/membership' : endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(attempt),
+        body: JSON.stringify(admin ? { action: 'comment', endpoint, comment: attempt } : attempt),
         signal: AbortSignal.timeout(30000),
       });
       if (!response.ok) {
@@ -329,114 +334,132 @@ function CommentForm({
         </button>
       ) : (
         <>
-          <p className="comments-intro">{intro ?? labels.intro}</p>
-          <form onSubmit={submit} className="comment-form" aria-describedby={`${id}-note`}>
-            <label htmlFor={`${id}-name`}>{labels.name}</label>
-            <input
-              id={`${id}-name`}
-              name="name"
-              autoComplete="name"
-              required
-              maxLength={COMMENT_NAME_LIMIT}
-              value={name}
-              disabled={sending || !recovery.ready}
-              onChange={event => {
-                recovery.change({ name: event.target.value });
-                setSaved(false);
-              }}
-            />
-            <label htmlFor={`${id}-content`}>{labels.body}</label>
-            <textarea
-              id={`${id}-content`}
-              name="comment"
-              rows={4}
-              required
-              maxLength={COMMENT_BODY_LIMIT}
-              value={content}
-              disabled={sending || !recovery.ready}
-              onChange={event => {
-                recovery.change({ content: event.target.value });
-                setSaved(false);
-              }}
-              aria-describedby={`${id}-length`}
-            />
-            <span id={`${id}-length`} className="comment-length">
-              {content.length} / {COMMENT_BODY_LIMIT}
-            </span>
-            <p id={`${id}-note`} className="comment-note">
-              {labels.note}
+          {!member ? (
+            <p className="comment-note">
+              <a href={reader ? '/cont/plata' : '/cont'}>
+                {pick(
+                  language,
+                  'Pentru a publica un comentariu ai nevoie de un cont Paid.',
+                  'Sign in with a Paid account to comment.',
+                  'Un compte Paid est nécessaire pour commenter.',
+                  'Zum Kommentieren brauchst du ein Paid-Konto.',
+                  'Necesitas una cuenta Paid para comentar.',
+                  'Serve un account Paid per commentare.',
+                )}
+              </a>
             </p>
-            <button type="submit" className="primary-button" disabled={sending || !name.trim() || !content.trim()}>
-              {sending ? labels.sending : labels.send}
-            </button>
-            {(name || content) && (
-              <>
-                <p className="comment-note" role="status">
-                  {recovery.available
-                    ? pick(
-                        language,
-                        'Schița se păstrează în această filă la schimbarea limbii și reîncărcare, cel mult 24 de ore.',
-                        'The draft survives language changes and reloads in this tab for up to 24 hours.',
-                        'Le brouillon reste dans cet onglet malgré les changements de langue et les rechargements, pendant 24 heures au plus.',
-                        'Der Entwurf bleibt bei Sprachwechsel und Neuladen in diesem Tab bis zu 24 Stunden erhalten.',
-                        'El borrador se conserva en esta pestaña, aunque cambies de idioma o recargues, durante 24 horas como máximo.',
-                        'La bozza resta in questa scheda, anche se cambi lingua o ricarichi, per al massimo 24 ore.',
-                      )
-                    : pick(
-                        language,
-                        'Browserul nu permite păstrarea schiței. Copiază textul înainte de a părăsi pagina.',
-                        'This browser cannot save the draft. Copy your text before leaving this page.',
-                        'Ce navigateur ne peut pas enregistrer le brouillon. Copiez votre texte avant de quitter cette page.',
-                        'Dieser Browser kann den Entwurf nicht speichern. Kopieren Sie Ihren Text, bevor Sie die Seite verlassen.',
-                        'Este navegador no puede guardar el borrador. Copia tu texto antes de salir de esta página.',
-                        'Questo browser non può salvare la bozza. Copia il tuo testo prima di lasciare questa pagina.',
-                      )}
-                </p>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={sending}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        pick(
-                          language,
-                          'Ștergi numele și comentariul netrimis?',
-                          'Discard the name and unsent comment?',
-                          'Effacer le nom et le commentaire non envoyé\u00a0?',
-                          'Namen und nicht gesendeten Kommentar verwerfen?',
-                          '¿Descartar el nombre y el comentario sin enviar?',
-                          'Eliminare il nome e il commento non inviato?',
-                        ),
-                      )
-                    ) {
-                      recovery.clear();
-                      setSendError(null);
-                      setSaved(false);
-                    }
+          ) : (
+            <>
+              <p className="comments-intro">{intro ?? labels.intro}</p>
+              <form onSubmit={submit} className="comment-form" aria-describedby={`${id}-note`}>
+                <label htmlFor={`${id}-name`}>{labels.name}</label>
+                <input
+                  id={`${id}-name`}
+                  name="name"
+                  autoComplete="name"
+                  required
+                  maxLength={COMMENT_NAME_LIMIT}
+                  value={name}
+                  disabled={sending || !recovery.ready}
+                  onChange={event => {
+                    recovery.change({ name: event.target.value });
+                    setSaved(false);
                   }}
-                >
-                  {pick(
-                    language,
-                    'Abandonează schița',
-                    'Discard draft',
-                    'Effacer le brouillon',
-                    'Entwurf verwerfen',
-                    'Descartar el borrador',
-                    'Elimina la bozza',
-                  )}
+                />
+                <label htmlFor={`${id}-content`}>{labels.body}</label>
+                <textarea
+                  id={`${id}-content`}
+                  name="comment"
+                  rows={4}
+                  required
+                  maxLength={COMMENT_BODY_LIMIT}
+                  value={content}
+                  disabled={sending || !recovery.ready}
+                  onChange={event => {
+                    recovery.change({ content: event.target.value });
+                    setSaved(false);
+                  }}
+                  aria-describedby={`${id}-length`}
+                />
+                <span id={`${id}-length`} className="comment-length">
+                  {content.length} / {COMMENT_BODY_LIMIT}
+                </span>
+                <p id={`${id}-note`} className="comment-note">
+                  {labels.note}
+                </p>
+                <button type="submit" className="primary-button" disabled={sending || !name.trim() || !content.trim()}>
+                  {sending ? labels.sending : labels.send}
                 </button>
-              </>
-            )}
-            {sendError && (
-              <p role="alert" className="comment-error">
-                {labels[sendError]}
-              </p>
-            )}
-            <p role="status" className="comment-status">
-              {saved ? labels.success : ''}
-            </p>
-          </form>
+                {(name || content) && (
+                  <>
+                    <p className="comment-note" role="status">
+                      {recovery.available
+                        ? pick(
+                            language,
+                            'Schița se păstrează în această filă la schimbarea limbii și reîncărcare, cel mult 24 de ore.',
+                            'The draft survives language changes and reloads in this tab for up to 24 hours.',
+                            'Le brouillon reste dans cet onglet malgré les changements de langue et les rechargements, pendant 24 heures au plus.',
+                            'Der Entwurf bleibt bei Sprachwechsel und Neuladen in diesem Tab bis zu 24 Stunden erhalten.',
+                            'El borrador se conserva en esta pestaña, aunque cambies de idioma o recargues, durante 24 horas como máximo.',
+                            'La bozza resta in questa scheda, anche se cambi lingua o ricarichi, per al massimo 24 ore.',
+                          )
+                        : pick(
+                            language,
+                            'Browserul nu permite păstrarea schiței. Copiază textul înainte de a părăsi pagina.',
+                            'This browser cannot save the draft. Copy your text before leaving this page.',
+                            'Ce navigateur ne peut pas enregistrer le brouillon. Copiez votre texte avant de quitter cette page.',
+                            'Dieser Browser kann den Entwurf nicht speichern. Kopieren Sie Ihren Text, bevor Sie die Seite verlassen.',
+                            'Este navegador no puede guardar el borrador. Copia tu texto antes de salir de esta página.',
+                            'Questo browser non può salvare la bozza. Copia il tuo testo prima di lasciare questa pagina.',
+                          )}
+                    </p>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={sending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            pick(
+                              language,
+                              'Ștergi numele și comentariul netrimis?',
+                              'Discard the name and unsent comment?',
+                              'Effacer le nom et le commentaire non envoyé\u00a0?',
+                              'Namen und nicht gesendeten Kommentar verwerfen?',
+                              '¿Descartar el nombre y el comentario sin enviar?',
+                              'Eliminare il nome e il commento non inviato?',
+                            ),
+                          )
+                        ) {
+                          recovery.clear();
+                          setSendError(null);
+                          setSaved(false);
+                        }
+                      }}
+                    >
+                      {pick(
+                        language,
+                        'Abandonează schița',
+                        'Discard draft',
+                        'Effacer le brouillon',
+                        'Entwurf verwerfen',
+                        'Descartar el borrador',
+                        'Elimina la bozza',
+                      )}
+                    </button>
+                  </>
+                )}
+                {sendError && (
+                  <p role="alert" className="comment-error">
+                    {labels[sendError]}
+                  </p>
+                )}
+                <p role="status" className="comment-status">
+                  {saved ? labels.success : ''}
+                </p>
+              </form>
+            </>
+          )}
         </>
       )}
       {!discussionFirst && discussion}

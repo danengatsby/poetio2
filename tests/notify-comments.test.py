@@ -132,8 +132,8 @@ class NoticeTests(unittest.TestCase):
     def test_only_confirmed_live_reader_payments_retry_once_without_disclosing_session(self):
         self.create_shop()
         with closing(sqlite3.connect(self.database)) as db, db:
-            db.execute("CREATE TABLE readers(id TEXT PRIMARY KEY, username TEXT)")
-            db.execute("INSERT INTO readers VALUES ('r', 'reader@example.org')")
+            db.execute("CREATE TABLE readers(id TEXT PRIMARY KEY, username TEXT, name_key TEXT, password_hash TEXT, recovery_hash TEXT, created_at INTEGER)")
+            db.execute("INSERT INTO readers(id,username) VALUES ('r', 'reader@example.org')")
             db.executescript((Path(__file__).parent.parent / 'drizzle' / '0035_stripe_payments.sql').read_text())
             db.execute("INSERT INTO stripe_trials(reference) VALUES ('trial')")
             for mode in ('simulation', 'test', 'live', 'deleted'):
@@ -153,6 +153,26 @@ class NoticeTests(unittest.TestCase):
         self.assertIn('50 RON', self.sent[0]['Subject'])
         self.assertIn('https://poetio.cloud/cont', self.sent[0].get_content())
         self.assertNotIn('cs_live', self.sent[0].as_string())
+
+    def test_email_codes_are_short_lived_deduplicated_and_never_stored_in_clear(self):
+        self.create_shop()
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("CREATE TABLE readers(id TEXT PRIMARY KEY, username TEXT, name_key TEXT, password_hash TEXT, recovery_hash TEXT, created_at INTEGER)")
+            db.execute("CREATE TABLE reader_codes(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT,reader_id TEXT,purpose TEXT,created INTEGER,attempts INTEGER)")
+            db.execute("CREATE TABLE stripe_payments(seq INTEGER PRIMARY KEY AUTOINCREMENT,mode TEXT,session_id TEXT)")
+            db.execute("INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at) VALUES ('reader','reader@example.org','reader@example.org','hash','hash',?)", (int(time.time()*1000),))
+            db.execute("INSERT INTO reader_codes(id,reader_id,purpose,created,attempts) VALUES ('verification-id','reader','verify',?,0)", (int(time.time()*1000),))
+        env = {**ENV, 'POETIO_EMAIL_CODE_KEY': 'ab' * 32}
+        self.mail(env=env)
+        self.mail(env=env)
+        self.assertEqual(len(self.sent), 1)
+        message = self.sent[0]
+        self.assertEqual(message['To'], 'reader@example.org')
+        self.assertIn('Confirmă', message['Subject'])
+        self.assertRegex(message.get_content(), r'Codul tău pentru confirmarea adresei de email este [A-F0-9]{10}')
+        self.assertNotIn('verification-id', message.as_string())
+        with closing(sqlite3.connect(self.state.with_name('order-mail.sqlite3'))) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM deliveries WHERE role='code'").fetchone()[0],0)
 
     def test_order_confirmations_are_separate_and_only_for_new_orders(self):
         self.create_shop()

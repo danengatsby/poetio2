@@ -127,7 +127,14 @@ test('registration links only to the configured Stripe page, keeping the recover
     await page.goto('/cont?mode=register&lang=ro');
     await expect(page.locator('.reader-account form')).toContainText('50 RON');
     await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
-    const pay = page.getByRole('link', { name: 'Plătește 50 RON' });
+    const pay = page.getByRole('button', { name: 'Plătește 50 RON' });
+    await expect(page.locator('[name=otp]')).toBeVisible();
+    await expect(pay).toHaveCount(0);
+    const mailbox = new URL(baseURL);
+    mailbox.port = String(Number(mailbox.port) + 1);
+    const otp = await (await request.get(mailbox.origin + '/reader-code')).text();
+    await page.locator('[name=otp]').fill(otp);
+    await page.getByRole('button', { name: 'Confirmă emailul' }).click();
     await expect(pay).toBeVisible();
     const { reader } = await (await page.request.get('/api/account')).json();
     expect(reader.role).toBe('free');
@@ -135,12 +142,21 @@ test('registration links only to the configured Stripe page, keeping the recover
     await expect(page.locator('.reader-account')).not.toContainText(reader.reference);
     await expect(page.locator('.payment-note')).toContainText('Administratorul activează Paid');
     const checkout = link + '?client_reference_id=' + reader.reference;
-    await expect(pay).toHaveAttribute('href', checkout);
-    await expect(pay).toHaveAttribute('rel', 'noopener noreferrer');
+
     await page.context().route('https://buy.stripe.com/**', r => r.fulfill({ body: 'Stripe fixture' }));
     const [popup] = await Promise.all([page.waitForEvent('popup'), pay.click()]);
     await expect(popup).toHaveURL(checkout);
     await popup.close();
+    await expect(pay).toHaveCount(0);
+    await expect(page.locator('.reader-account')).toContainText('Plată în verificare');
+    const repeat = await page.request.post('/api/account', {
+      headers: { Origin: baseURL },
+      data: { action: 'buy', reference: reader.reference },
+    });
+    expect(repeat.status()).toBe(409);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByText('Nu am plătit. Anulează încercarea').click();
+    await expect(pay).toBeVisible();
     await expect(page.locator('.reader-code')).toBeVisible();
   } finally {
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBe(true);
@@ -192,6 +208,8 @@ test('only the configured owner can confirm a payment and return a reader to Fre
     await row.getByText('Confirmă plata').click();
     await expect(row.locator('.shop-admin-badge')).toHaveText('Paid');
     expect((await page.request.put(api, { headers, data })).status()).toBe(409);
+    const ledger = await (await page.request.get('/api/account?payments=1')).json();
+    expect(ledger.payments).toMatchObject([{ source: 'manual', amount: 5000 }]);
     await page.reload();
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');
     await expect(page.getByText('Plata a fost confirmată.')).toBeVisible();

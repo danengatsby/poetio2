@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { roleLabel, registrationFee, emailLimit } from '@/lib/reader';
 import type { AccountSummary } from '@/db/reader-admin';
+import MembershipAdmin from './membership-admin';
 import StripePanel from './stripe-panel';
 import ShopAdminFrame from '../shop-admin-frame';
 
@@ -42,7 +43,7 @@ export default function ReaderAdmin({ email }: { email: string }) {
     setConfirm(undefined);
     setQuery({ q, offset });
   }
-  async function change(row: AccountSummary) {
+  async function change(row: AccountSummary, gift = false, session = '', intent = '') {
     if (busy) return;
     const role = row.role === 'paid' ? 'free' : 'paid';
     setBusy(true);
@@ -52,10 +53,14 @@ export default function ReaderAdmin({ email }: { email: string }) {
       const res = await fetch('/api/admin/readers', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: row.id, role, paidAt: row.paidAt }),
+        body: JSON.stringify({ id: row.id, role, paidAt: row.paidAt, gift, session, intent }),
       });
       if (!res.ok)
-        throw new Error(res.status === 409 ? 'Contul s-a schimbat. Reîncarcă lista.' : 'Modificarea nu s-a salvat.');
+        throw new Error(
+          res.status === 409
+            ? 'Verifică dacă există o plată sau o încercare în curs. Reîncarcă lista.'
+            : 'Modificarea nu s-a salvat.',
+        );
       load(query.q, query.offset);
       setStatus(`Contul ${row.email} este acum ${roleLabel[role]}.`);
     } catch (e) {
@@ -74,7 +79,8 @@ export default function ReaderAdmin({ email }: { email: string }) {
           </p>
         </div>
       </div>
-      <StripePanel />
+      <StripePanel key={status} />
+      <MembershipAdmin key={status} refresh={() => load(query.q, query.offset)} />
       <p>
         Pentru activare manuală, în{' '}
         <a href="https://dashboard.stripe.com/payments" target="_blank" rel="noopener noreferrer">
@@ -132,8 +138,43 @@ export default function ReaderAdmin({ email }: { email: string }) {
                         ? `Ai verificat încasarea de ${registrationFee} pentru ${row.email}?`
                         : `Treci contul ${row.email} la Free? Această schimbare nu rambursează plata.`}
                     </p>
+                    {row.role === 'free' && (
+                      <>
+                        <label className="account-field">
+                          Sesiune Stripe pentru reconciliere
+                          <input id={'payment-' + row.id} autoComplete="off" placeholder="cs_live_…" maxLength={208} />
+                        </label>
+                        <label className="account-field">
+                          PaymentIntent din Stripe
+                          <input id={'intent-' + row.id} autoComplete="off" placeholder="pi_…" maxLength={208} />
+                        </label>
+                      </>
+                    )}
                     <div className="shop-admin-filters">
-                      <button className="primary-button" disabled={busy} onClick={() => void change(row)}>
+                      {row.role === 'free' && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={busy}
+                          onClick={() => {
+                            if (window.confirm('Acorzi acces Paid gratuit, fără încasare?')) void change(row, true);
+                          }}
+                        >
+                          Acordă acces gratuit
+                        </button>
+                      )}
+                      <button
+                        className="primary-button"
+                        disabled={busy}
+                        onClick={() =>
+                          void change(
+                            row,
+                            false,
+                            (document.getElementById('payment-' + row.id) as HTMLInputElement | null)?.value,
+                            (document.getElementById('intent-' + row.id) as HTMLInputElement | null)?.value,
+                          )
+                        }
+                      >
                         {row.role === 'free' ? 'Confirmă plata' : 'Confirmă schimbarea'}
                       </button>
                       <button className="secondary-button" disabled={busy} onClick={() => setConfirm(undefined)}>

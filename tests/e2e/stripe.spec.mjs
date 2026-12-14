@@ -68,13 +68,14 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect(JSON.stringify(info)).not.toContain(sandbox);
     expect((await change(enable)).ok()).toBeTruthy();
     expect(JSON.stringify(await state('live'))).not.toContain(live);
+    const email = id() + '@example.test';
     const registration = await page.request.post('/api/account', {
       headers: { Origin: baseURL },
       data: {
         action: 'register',
         familyName: 'Poet',
         givenName: 'Ana',
-        email: id() + '@example.test',
+        email,
         password: 'Versuri9',
       },
     });
@@ -92,6 +93,7 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
       amount_total: 5000,
       payment_link: enable.linkId,
       payment_status: 'paid',
+      payment_intent: 'pi_' + id(),
       client_reference_id: reader.reference,
     };
     const event = (fields = {}, props = {}) => ({
@@ -121,7 +123,7 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect(await post('live', event({ client_reference_id: crypto.randomUUID() }))).toBe(400);
     expect(await post('live', event({ payment_link: 'plink_other' }))).toBe(200);
     expect(await post('live', event({ payment_status: 'unpaid' }))).toBe(200);
-    expect((await state('live')).rows.length).toBe(0);
+    expect((await state('live')).rows.some(row => row.email === email)).toBe(false);
     expect((await account()).reader.role).toBe('free');
     const settled = event({}, { type: 'checkout.session.async_payment_succeeded' });
     expect(await post('live', settled)).toBe(200);
@@ -130,17 +132,39 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     const result = await account();
     expect(result.reader.role).toBe('paid');
     expect(result.payments).toHaveLength(1);
-    expect((await state('live')).rows).toHaveLength(1);
+    expect((await state('live')).rows.filter(row => row.email === email)).toHaveLength(1);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');
     await page.getByRole('button', { name: 'Contul meu' }).click();
     await page.getByText('Istoricul plăților').click();
     await expect(page.locator('.reader-account details')).toContainText('50 RON');
+    const refund = event({
+      object: 'charge',
+      id: 'ch_' + id(),
+      payment_intent: session.payment_intent,
+      amount: 5000,
+      amount_refunded: 1200,
+      currency: 'ron',
+      livemode: true,
+    });
+    refund.type = 'charge.refunded';
+    expect(await post('live', refund)).toBe(200);
+    expect((await account()).reader.role).toBe('paid');
+    const whole = event({
+      object: 'charge',
+      id: 'ch_' + id(),
+      payment_intent: session.payment_intent,
+      amount: 5000,
+      amount_refunded: 5000,
+      currency: 'ron',
+      livemode: true,
+    });
+    whole.type = 'charge.refunded';
+    expect(await post('live', whole)).toBe(200);
+    expect((await account()).reader.role).toBe('free');
     const readers = (await (await request.get('/api/admin/readers', { headers })).json()).readers;
     const paidAt = readers.find(r => r.id === reader.reference).paidAt;
-    expect(
-      (await request.put('/api/admin/readers', { headers, data: { id: reader.reference, role: 'free', paidAt } })).ok(),
-    ).toBeTruthy();
+    expect(paidAt).toBeNull();
     expect(await post('live', settled)).toBe(200);
     expect((await account()).reader.role).toBe('free');
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBeTruthy();

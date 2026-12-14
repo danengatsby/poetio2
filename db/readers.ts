@@ -1,3 +1,4 @@
+import { issueCode, checkCode } from './reader-codes';
 import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError, isOwnerEmail } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
@@ -160,6 +161,7 @@ export async function accountAction(
           'INSERT INTO reader_sessions(token_hash,reader_id,expires_at) SELECT ?,id,? FROM readers WHERE id=? AND changes()=1',
         )
         .bind(tokenHash, deadline, id),
+      issueCode(db, id, 'verify', now),
     ])) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
     return { reader: { email, favorites: [], role: 'free', reference: id }, token, recovery };
@@ -170,9 +172,14 @@ export async function accountAction(
     .first<Row>();
   const oldPassword = action === 'change' ? data.current : password;
   const suppliedCode = typeof data.code === 'string' ? data.code.trim().toLowerCase() : '';
+  const reset =
+    action === 'recover' && row && suppliedCode.length === 10
+      ? await checkCode(db, row.id, 'reset', suppliedCode)
+      : null;
   const ok =
     action === 'recover'
-      ? timingSafeEqual(Buffer.from(hash(suppliedCode), 'hex'), Buffer.from(row?.recovery_hash ?? hash(''), 'hex'))
+      ? !!reset ||
+        timingSafeEqual(Buffer.from(hash(suppliedCode), 'hex'), Buffer.from(row?.recovery_hash ?? hash(''), 'hex'))
       : typeof oldPassword === 'string' && oldPassword.length <= 256 && (await check(oldPassword, row?.password_hash));
   if (!row || !ok || (personal && session?.id !== row.id)) {
     limitedByEmail.record(key);
@@ -204,15 +211,21 @@ export async function accountAction(
   const stored = await encode(password);
   const update = db
     .prepare(
-      'UPDATE readers SET password_hash=?,recovery_hash=? WHERE id=? AND password_hash=? AND recovery_hash=?' +
+      'UPDATE readers SET password_hash=?,recovery_hash=?, verified_at=CASE WHEN ? IS NULL THEN verified_at ELSE ? END WHERE id=? AND password_hash=? AND recovery_hash=?' +
+        (reset
+          ? " AND ?=(SELECT id FROM reader_codes WHERE reader_id=readers.id AND purpose='reset' ORDER BY seq DESC LIMIT 1)"
+          : '') +
         (action === 'change' ? authenticated : ''),
     )
     .bind(
       stored,
       hash(recovery),
+      reset,
+      now,
       row.id,
       row.password_hash,
       row.recovery_hash,
+      ...(reset ? [reset] : []),
       ...(action === 'change' ? [digest, Date.now()] : []),
     );
   // Bind both session mutations to this specific successful credential rotation.
@@ -225,6 +238,7 @@ export async function accountAction(
           'INSERT INTO reader_sessions(token_hash,reader_id,expires_at) SELECT ?,id,? FROM readers WHERE id=? AND password_hash=?',
         )
         .bind(tokenHash, deadline, row.id, stored),
+      db.prepare('DELETE FROM reader_codes WHERE reader_id=? AND changes()=1').bind(row.id),
     ]),
   );
   return { reader: await profile(db, row), token, recovery };

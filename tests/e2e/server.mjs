@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 // Starts the built VPS server on a throwaway data directory for the browser tests.
 //
 // The database is created by the migration runner. Poems are added through the
@@ -33,6 +34,7 @@ mkdirSync(join(data, 'geoip'));
 copyFileSync(join(root, 'tests/fixtures/geoip/GeoIP2-City-Test.mmdb'), join(data, 'geoip', 'city.mmdb'));
 await migrate(join(data, 'poetio.sqlite3'), { create: true });
 
+const codeKey = randomBytes(32).toString('hex');
 const server = spawn(process.execPath, [join(root, 'scripts/start-vps.mjs')], {
   cwd: root,
   stdio: 'inherit',
@@ -43,6 +45,7 @@ const server = spawn(process.execPath, [join(root, 'scripts/start-vps.mjs')], {
     POETIO_BUILD_DIR: build,
     POETIO_PORT: String(port),
     POETIO_OWNER_EMAIL: OWNER_EMAIL,
+    POETIO_EMAIL_CODE_KEY: codeKey,
     POETIO_STRIPE_CONFIG_KEY: crypto.randomUUID().replaceAll('-', '').repeat(2),
     ANTHROPIC_API_KEY: '',
   },
@@ -161,6 +164,18 @@ try {
 // /confirmation-link stands in for the buyer's mailbox: the link of the newest order request that
 // scripts/notify-comments.py would email.
 ready = createServer((request, response) => {
+  if (request.url === '/reader-code') {
+    const db = new DatabaseSync(join(data, 'poetio.sqlite3'));
+    try {
+      const row = db.prepare('SELECT id FROM reader_codes ORDER BY seq DESC LIMIT 1').get();
+      if (!row) return response.writeHead(404).end();
+      return response
+        .writeHead(200)
+        .end(createHmac('sha256', codeKey).update(row.id).digest('hex').slice(0, 10).toUpperCase());
+    } finally {
+      db.close();
+    }
+  }
   if (request.url === '/confirmation-link') {
     const db = new DatabaseSync(join(data, 'poetio.sqlite3'));
     try {

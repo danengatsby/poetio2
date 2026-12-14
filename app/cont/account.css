@@ -189,3 +189,42 @@
   font-size: 0.9rem;
   text-decoration: underline;
 }
+.reader-account .member-check,
+.member-space {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  margin-block: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+}
+.reader-account .member-check {
+  background: var(--tint);
+}
+.reader-account :is(input, select, audio, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.reader-account :is(select, .secondary-button, .primary-button) {
+  white-space: normal;
+  height: auto;
+  padding: 0.65rem;
+}
+.reader-account summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 0.6rem;
+}
+.reader-account .member-space article {
+  max-height: 70vh;
+  overflow: auto;
+  line-height: 1.75;
+  font: 1.15rem/1.7 var(--serif);
+}
+.member-space audio {
+  width: 100%;
+}
+.member-space [aria-pressed='true'] {
+  background: var(--tint);
+}

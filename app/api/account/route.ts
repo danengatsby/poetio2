@@ -1,3 +1,6 @@
+import { requestCode, verifyEmail } from '@/db/reader-codes';
+import { checkout } from '@/db/checkout';
+import { membership, grant, library, editLibrary } from '@/db/membership';
 import { getPoemDb } from '@/db/binding';
 import { readerPayments } from '@/db/stripe';
 import { clientIp } from '@/db/client-ip';
@@ -18,7 +21,10 @@ export async function GET(request: Request) {
       reader && new URL(request.url).searchParams.has('payments')
         ? await readerPayments(getPoemDb(), reader.reference)
         : undefined;
-    return Response.json({ reader, payments }, { headers });
+    return Response.json(
+      { reader, payments, member: payments && reader ? await membership(getPoemDb(), reader.reference) : undefined },
+      { headers },
+    );
   } catch (error) {
     return failure(error);
   }
@@ -30,6 +36,29 @@ export async function POST(request: Request) {
       throw new AppError(415, 'invalid');
     const body = await readJson(request, 4096);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'invalid');
+    const db = getPoemDb();
+    if (body.action === 'resetemail') {
+      await requestCode(db, body.email, clientIp(request));
+      return Response.json({ ok: true }, { headers });
+    }
+    if (['resend', 'verify', 'buy', 'cancel', 'promo', 'library', 'add', 'remove', 'read'].includes(body.action)) {
+      const reader = await currentReader(db, request.headers.get('cookie'));
+      if (!reader || reader.reference !== body.reference) throw new AppError(401, 'expired');
+      const id = reader.reference;
+      if (body.action === 'resend') await requestCode(db, null, clientIp(request), id);
+      else if (body.action === 'verify') await verifyEmail(db, id, body.code);
+      else if (body.action === 'buy' || body.action === 'cancel')
+        return Response.json(await checkout(db, id, body.action), { headers });
+      else if (body.action === 'promo' && typeof body.code === 'string' && body.code.trim())
+        await grant(db, id, body.code);
+      else {
+        if (reader.role !== 'paid') throw new AppError(403, 'invalid');
+        return Response.json(body.action === 'library' ? await library(db, id) : await editLibrary(db, body, id), {
+          headers,
+        });
+      }
+      return Response.json({ ok: true }, { headers });
+    }
     const { reader, token, recovery } = await accountAction(
       getPoemDb(),
       body,
