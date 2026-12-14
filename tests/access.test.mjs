@@ -74,6 +74,29 @@ test('nginx sends the owner header from one variable, set only behind the admini
   assert.equal(protectedLocations, 6);
 });
 
+test('new reader passwords use 6 to 12 letters and decimal digits with both present', async () => {
+  const { validPassword } = await tsImport('../lib/reader.ts', import.meta.url);
+  for (const value of ['Poezi1', 'Primăvară123', 'Șoapt1'.normalize('NFD'), '12345a', 'Cântec42'])
+    assert.equal(validPassword(value), true);
+  for (const value of [
+    null,
+    123456,
+    '',
+    'abcd1',
+    'Primăvară1234',
+    'litere',
+    '123456',
+    'test 1',
+    'test!1',
+    'test_1',
+    'test1🙂',
+    'POEM12\n',
+    '\tPOEM12',
+    'POEM12\0',
+  ])
+    assert.equal(validPassword(value), false);
+});
+
 test('reader names are unique, sessions expire and password changes revoke every older session and code', async t => {
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -90,8 +113,8 @@ test('reader names are unique, sessions expire and password changes revoke every
     rmSync(directory, { recursive: true, force: true });
   });
   const username = 'Șoapta',
-    password = 'O colecție de versuri',
-    next = 'Noapte de primăvară';
+    password = 'Șoapt1',
+    next = 'Primăvară123';
   const act = (action, fields = {}, cookie = null) =>
     accountAction(
       db,
@@ -112,6 +135,7 @@ test('reader names are unique, sessions expire and password changes revoke every
     { familyName: 'A'.repeat(81) },
   ])
     await assert.rejects(act('register', fields), { status: 400, message: 'personal' });
+  await assert.rejects(act('register', { password: 'parola' }), { status: 400, message: 'weak' });
   const signup = await act('register', { role: 'admin', paid_at: Date.now(), email: 'owner@example.test' });
   assert.equal(signup.reader.role, 'free');
   const person = await db.prepare('select family_name,given_name from readers').first();
@@ -130,6 +154,10 @@ test('reader names are unique, sessions expire and password changes revoke every
     status: 401,
   });
   await assert.rejects(act('change', { current: 'wrong', password: next }, first), { status: 401 });
+  await assert.rejects(act('change', { current: password, password: '123456' }, first), {
+    status: 400,
+    message: 'weak',
+  });
   const changed = await act('change', { current: password, password: next }, first);
   for (const old of [first, second]) assert.equal(await currentReader(db, old), null);
   await assert.rejects(act('login'), { status: 401 });
@@ -139,6 +167,10 @@ test('reader names are unique, sessions expire and password changes revoke every
   await db.prepare('UPDATE reader_sessions SET expires_at=0').run();
   assert.equal(await currentReader(db, third), null);
   await assert.rejects(act('delete', { password: next }, third), { status: 401 });
+  await assert.rejects(act('recover', { code: changed.recovery, password: 'Primăvară1234' }), {
+    status: 400,
+    message: 'weak',
+  });
   const resets = await Promise.allSettled([
     act('recover', { code: changed.recovery }),
     act('recover', { code: changed.recovery }),

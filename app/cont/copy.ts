@@ -276,12 +276,12 @@ export function readerCopy(language: SiteLanguage) {
         '3–32 caratteri. Inizia con lettera o numero. Sono ammessi punto, trattino e _.',
       ),
       weak: t(
-        'Folosește 15–128 de caractere. Alege o frază, evită repetarea unui singur caracter.',
-        'Use 15–128 characters with some variety. You can use a phrase.',
-        'Utilisez 15 à 128 caractères variés, par exemple une phrase.',
-        'Wähle 15–128 Zeichen, zum Beispiel einen Satz.',
-        'Usa de 15 a 128 caracteres variados. Puedes usar una frase.',
-        'Usa da 15 a 128 caratteri vari. Puoi usare una frase.',
+        'Folosește 6–12 caractere, doar litere și cifre, cu cel puțin o literă și o cifră.',
+        'Use 6–12 characters, letters and digits only, with at least one of each.',
+        'Utilisez 6 à 12 caractères, uniquement des lettres et des chiffres, avec au moins une lettre et un chiffre.',
+        'Verwende 6–12 Zeichen, nur Buchstaben und Ziffern, davon mindestens einen Buchstaben und eine Ziffer.',
+        'Usa de 6 a 12 caracteres, solo letras y números, con al menos una letra y un número.',
+        'Usa da 6 a 12 caratteri, solo lettere e cifre, con almeno una lettera e una cifra.',
       ),
       mismatch: t(
         'Parolele nu coincid.',

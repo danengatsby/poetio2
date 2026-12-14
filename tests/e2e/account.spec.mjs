@@ -1,8 +1,8 @@
 import { test, expect } from './test.mjs';
 import { fixturePoems, fixtureShop, OWNER_EMAIL } from './fixture.mjs';
 
-const password = 'Poezie în lumina lunii 37';
-const newer = 'Pagini dintr-o carte albastră';
+const password = 'Poezi7';
+const newer = 'Primăvară123';
 const credentials = async (page, username, secret, repeat = false) => {
   const form = page.locator('.reader-account form');
   if (await form.locator('[name=familyName]').count()) {
@@ -29,8 +29,11 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await page.locator('.account-modes button').last().click();
   await expect(page).toHaveURL(/mode=register/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await credentials(page, username, 'abc', true);
-  await expect(page.locator('.reader-account').getByRole('alert')).toContainText('15');
+  for (const invalid of ['abc12', 'abcdef', '123456', 'abc12!', 'abc 12', 'Primăvară1234']) {
+    await credentials(page, username, invalid, true);
+    await expect(page.locator('.reader-account').getByRole('alert')).toContainText('6–12');
+    await expect(page.locator('input[name=password]')).toHaveValue(invalid);
+  }
   await credentials(page, username, password, true);
   await expect(page).toHaveURL(/\/cont\/plata\?lang=ro$/);
   await expect(page.locator('.registration-options strong')).toHaveText(['0 RON', '50 RON']);

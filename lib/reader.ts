@@ -4,11 +4,11 @@ export type ReaderRole = Exclude<AccountRole, 'admin'>;
 export const roleLabel = { free: 'Free', paid: 'Paid', admin: 'Admin' } as const;
 export type Reader = { username: string; favorites: string[]; role: ReaderRole; reference: string };
 export type AccountAction = 'register' | 'login' | 'recover' | 'change' | 'delete' | 'logout' | 'favorite';
-export const minimumLength = 15;
+// Apply only when setting a password. Existing passwords must still work at sign-in.
 export function validPassword(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length > 256 || /[\r\n\0]/.test(value)) return false;
-  const length = Array.from(value.normalize('NFC')).length;
-  return length >= minimumLength && length <= 128 && !!value.trim() && !/^(.)\1+$/u.test(value);
+  if (typeof value !== 'string' || value.length > 256) return false;
+  const password = value.normalize('NFC');
+  return /^[\p{L}\p{Nd}]{6,12}$/u.test(password) && /\p{L}/u.test(password) && /\p{Nd}/u.test(password);
 }
 export function readerName(name: unknown) {
   const value = typeof name === 'string' ? name.trim().normalize('NFKC') : '';
