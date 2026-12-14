@@ -127,7 +127,7 @@ test('registration links only to the configured Stripe page, keeping the recover
     await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
     await expect(page).toHaveURL(/\/cont\?lang=ro$/);
     await expect(page.locator('[name=otp]')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Opțiuni de înscriere' }).click();
+    await page.getByRole('button', { name: 'Plată taxă' }).click();
     const pay = page.getByRole('button', { name: 'Plătește 50 RON' });
     await expect(page.locator('[name=otp]')).toBeVisible();
     await expect(pay).toHaveCount(0);

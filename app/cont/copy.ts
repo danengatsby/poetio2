@@ -275,14 +275,7 @@ export function readerCopy(language: SiteLanguage) {
       `Después, elige el registro gratuito o un pago único de ${registrationFee}.`,
       `Poi scegli l’iscrizione gratuita o un pagamento unico di ${registrationFee}.`,
     ),
-    payment: t(
-      'Opțiuni de înscriere',
-      'Registration options',
-      'Options d’inscription',
-      'Anmeldeoptionen',
-      'Opciones de registro',
-      'Opzioni di iscrizione',
-    ),
+    payment: t('Plată taxă', 'Pay fee', 'Payer les frais', 'Gebühr bezahlen', 'Pagar la tasa', 'Paga la quota'),
     preview: t(
       'Creează un cont pentru a alege cum te înscrii.',
       'Create an account to choose how to register.',
