@@ -90,6 +90,24 @@ test('records an older schema and applies the remaining migrations', async t => 
   assert.deepEqual(calls, [file]);
 });
 
+test('removes pending email verification codes while applying the conversion tracking migration', async t => {
+  const file = legacyDatabase(t, latest);
+  const db = new DatabaseSync(file);
+  db.prepare(
+    "INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at) VALUES('reader','reader@example.test','reader@example.test','hash','hash',1)",
+  ).run();
+  db.prepare("INSERT INTO reader_codes(id,reader_id,purpose,created) VALUES('verify','reader','verify',1)").run();
+  db.prepare("INSERT INTO reader_codes(id,reader_id,purpose,created) VALUES('reset','reader','reset',1)").run();
+  db.close();
+  const result = await migrate(file);
+  assert.deepEqual(result.applied, [latest]);
+  assert.deepEqual(
+    read(file, 'SELECT purpose FROM reader_codes ORDER BY purpose').map(row => row.purpose),
+    ['reset'],
+  );
+  assert.equal(read(file, "SELECT name FROM sqlite_master WHERE name='reader_conversion_events'").length, 1);
+});
+
 test('refuses a schema that matches no migration state, before writing', async t => {
   const file = legacyDatabase(t);
   const db = new DatabaseSync(file);

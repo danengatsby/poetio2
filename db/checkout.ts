@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from '../lib/access';
 import type { Database } from './poems';
 import { liveCheckout } from './stripe';
+import { conversionEvent } from './conversion';
 
 type Attempt = { id: string; state: string; session: string | null; url: string | null; created: number };
 const conflict = () => new AppError(409, 'pending');
@@ -17,7 +18,7 @@ async function stripeApi(key: string, path: string, params?: URLSearchParams, no
   return res.json();
 }
 export async function checkout(db: Database, reader: string, action: string) {
-  const { key, url } = await liveCheckout(db);
+  const { key, url, ready } = await liveCheckout(db);
   const previous = await db.prepare('SELECT * FROM checkouts WHERE reader_id=?').bind(reader).first<Attempt>();
   if (action === 'cancel') {
     if (!previous || previous.state !== 'pending') throw conflict();
@@ -29,18 +30,16 @@ export async function checkout(db: Database, reader: string, action: string) {
         status = (await stripeApi(key, path + '/expire', new URLSearchParams(), 'cancel_' + previous.id)).status;
       if (status !== 'expired') throw conflict();
     }
-    if (
-      !(
-        await db
-          .prepare("UPDATE checkouts SET state='cancelled',url=NULL WHERE reader_id=? AND id=? AND state='pending'")
-          .bind(reader, previous.id)
-          .run()
-      ).meta.changes
-    )
-      throw conflict();
+    const cancelled = (await db.batch([
+      db
+        .prepare("UPDATE checkouts SET state='cancelled',url=NULL WHERE reader_id=? AND id=? AND state='pending'")
+        .bind(reader, previous.id),
+      conversionEvent(db, 'checkout_abandoned', Date.now(), true),
+    ])) as { meta: { changes: number } }[];
+    if (!cancelled[0].meta.changes) throw conflict();
     return {};
   }
-  if (!url) throw new AppError(503, 'offline');
+  if (!ready || !url) throw new AppError(503, 'payment_unavailable');
   const now = Date.now();
   const row = await db
     .prepare('SELECT paid_at FROM readers WHERE id=?')
@@ -51,10 +50,10 @@ export async function checkout(db: Database, reader: string, action: string) {
     const current = await stripeApi(key, '/' + encodeURIComponent(previous.session));
     if (current.status === 'open') return { url: previous.url };
     if (current.status !== 'expired') throw conflict();
-    await db
-      .prepare("UPDATE checkouts SET state='cancelled',url=NULL WHERE id=? AND state='pending'")
-      .bind(previous.id)
-      .run();
+    await db.batch([
+      db.prepare("UPDATE checkouts SET state='cancelled',url=NULL WHERE id=? AND state='pending'").bind(previous.id),
+      conversionEvent(db, 'checkout_abandoned', Date.now(), true),
+    ]);
   }
   const retry = previous?.state === 'creating' && key && previous.created > now - 86400000;
   const id = retry ? previous.id : randomUUID();
@@ -71,7 +70,10 @@ export async function checkout(db: Database, reader: string, action: string) {
       .run();
     if (!created.meta.changes) throw conflict();
   }
-  if (!key) return { url: url + '?client_reference_id=' + reader };
+  if (!key) {
+    await conversionEvent(db, 'checkout_started').run();
+    return { url: url + '?client_reference_id=' + reader };
+  }
   const params = new URLSearchParams({
     mode: 'payment',
     client_reference_id: reader,
@@ -86,18 +88,25 @@ export async function checkout(db: Database, reader: string, action: string) {
   const session = await stripeApi(key, '', params, id);
   if (!/^cs_live_[A-Za-z0-9]+$/.test(session.id) || new URL(session.url).origin !== 'https://checkout.stripe.com')
     throw new AppError(503, 'offline');
-  const saved = await db
-    .prepare(
-      "UPDATE checkouts SET session=?,url=?,state='pending' WHERE id=? AND state='creating' AND EXISTS(SELECT 1 FROM readers WHERE id=? AND paid_at IS NULL)",
-    )
-    .bind(session.id, session.url, id, reader)
-    .run();
-  if (!saved.meta.changes) throw conflict();
+  const saved = (await db.batch([
+    db
+      .prepare(
+        "UPDATE checkouts SET session=?,url=?,state='pending' WHERE id=? AND state='creating' AND EXISTS(SELECT 1 FROM readers WHERE id=? AND paid_at IS NULL)",
+      )
+      .bind(session.id, session.url, id, reader),
+    conversionEvent(db, 'checkout_started', Date.now(), true),
+  ])) as { meta: { changes: number } }[];
+  if (!saved[0].meta.changes) throw conflict();
   return { url: session.url };
 }
 
 export async function refund(db: Database, intent: string, amount: number) {
   await db.batch([
+    db
+      .prepare(
+        "INSERT INTO reader_conversion_events(id,type,created) SELECT ?,'payment_refunded',? WHERE EXISTS(SELECT 1 FROM stripe_payments WHERE intent=? AND refunded=0 AND duplicate=0 AND mode='live')",
+      )
+      .bind(randomUUID(), Date.now(), intent),
     db
       .prepare(
         'INSERT INTO reader_refunds(intent,amount) VALUES(?,?) ON CONFLICT(intent) DO UPDATE SET amount=max(amount,excluded.amount)',

@@ -3,7 +3,8 @@ export type AccountRole = 'free' | 'paid' | 'admin';
 export type ReaderRole = Exclude<AccountRole, 'admin'>;
 export const roleLabel = { free: 'Free', paid: 'Paid', admin: 'Admin' } as const;
 export type Reader = { email: string; favorites: string[]; role: ReaderRole; reference: string };
-export type AccountAction = 'register' | 'login' | 'recover' | 'change' | 'delete' | 'logout' | 'favorite';
+export type AccountAction =
+  'register' | 'login' | 'recover' | 'change' | 'changeemail' | 'delete' | 'logout' | 'favorite';
 // Apply only when setting a password. Existing passwords must still work at sign-in.
 export function validPassword(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 256) return false;

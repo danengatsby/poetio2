@@ -12,16 +12,18 @@ import type { membership } from '@/db/membership';
 import './account.css';
 
 type GuestMode = 'login' | 'register' | 'recover';
-type Mode = GuestMode | 'change' | 'delete' | 'profile';
+type Mode = GuestMode | 'change' | 'changeemail' | 'delete' | 'profile';
 
 export default function AccountPage({
   initialLanguage,
   initialMode,
-  paymentUrl,
+  paymentAvailable,
+  paymentResult,
 }: {
   initialLanguage: SiteLanguage;
   initialMode: GuestMode;
-  paymentUrl: string;
+  paymentAvailable: boolean;
+  paymentResult?: 'success' | 'cancel';
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const { reader, update } = useReader();
@@ -116,7 +118,13 @@ export default function AccountPage({
       else location.assign(result.url);
     } catch (e) {
       tab?.close();
-      setError(e instanceof Error && e.message === 'pending' ? t.pending : t.errors.offline);
+      setError(
+        e instanceof Error && e.message === 'pending'
+          ? t.pending
+          : e instanceof Error && e.message === 'payment_unavailable'
+            ? t.paymentUnavailable
+            : t.errors.offline,
+      );
     } finally {
       refreshMember();
       setBusy(false);
@@ -141,11 +149,15 @@ export default function AccountPage({
     const form = event.currentTarget;
     const fields = new FormData(form);
     const email = reader?.email ?? readerEmail(fields.get('email'));
+    const newEmail = readerEmail(fields.get('newEmail'));
     const password = String(fields.get('password') ?? '');
     const familyName = personalName(fields.get('familyName'));
     const givenName = personalName(fields.get('givenName'));
     if (mode === 'register' && (!familyName || !givenName)) return setError(t.errors.personal);
     if (!email) return setError(t.errors.email);
+    if (mode === 'changeemail' && !newEmail) return setError(t.errors.email);
+    if (mode === 'changeemail' && newEmail.toLowerCase() !== readerEmail(fields.get('repeatEmail')).toLowerCase())
+      return setError(t.errors.emailMismatch);
     if (creating && !validPassword(password)) return setError(t.errors.weak);
     if (creating && password !== fields.get('repeat')) return setError(t.errors.mismatch);
     setBusy(true);
@@ -155,6 +167,7 @@ export default function AccountPage({
       const result = await sendAccount(mode === 'profile' ? 'logout' : mode, {
         email,
         ...(mode === 'register' && { familyName, givenName }),
+        ...(mode === 'changeemail' && { newEmail }),
         password,
         current: fields.get('current'),
         code: fields.get('code'),
@@ -171,22 +184,25 @@ export default function AccountPage({
       setBusy(false);
     }
   }
-  const field = (name: string, label: string, complete: string, hint?: string) => (
-    <label className="account-field">
-      {label}
-      <input
-        name={name}
-        type={name === 'email' ? 'email' : !visible && complete.endsWith('-password') ? 'password' : 'text'}
-        required
-        maxLength={name === 'email' ? emailLimit : name === 'familyName' || name === 'givenName' ? 80 : 256}
-        autoComplete={complete}
-        autoCapitalize={name === 'familyName' || name === 'givenName' ? 'words' : 'none'}
-        spellCheck={false}
-        readOnly={busy}
-      />
-      {hint && <small>{hint}</small>}
-    </label>
-  );
+  const field = (name: string, label: string, complete: string, hint?: string) => {
+    const isEmail = ['email', 'newEmail', 'repeatEmail'].includes(name);
+    return (
+      <label className="account-field">
+        {label}
+        <input
+          name={name}
+          type={isEmail ? 'email' : !visible && complete.endsWith('-password') ? 'password' : 'text'}
+          required
+          maxLength={isEmail ? emailLimit : name === 'familyName' || name === 'givenName' ? 80 : 256}
+          autoComplete={complete}
+          autoCapitalize={name === 'familyName' || name === 'givenName' ? 'words' : 'none'}
+          spellCheck={false}
+          readOnly={busy}
+        />
+        {hint && <small>{hint}</small>}
+      </label>
+    );
+  };
   return (
     <>
       <a className="skip-link" href="#main">
@@ -242,6 +258,8 @@ export default function AccountPage({
               {t.role} · <strong>{roleLabel[reader.role]}</strong>
             </p>
           )}
+          {paymentResult === 'success' && reader?.role === 'free' && <p role="status">{t.paymentReturn}</p>}
+          {paymentResult === 'cancel' && reader?.role === 'free' && <p role="status">{t.paymentReturnCancel}</p>}
           {reader?.role === 'free' && member?.state === 'pending' && (
             <section className="member-check">
               <p role="status">{t.pending}</p>
@@ -254,7 +272,7 @@ export default function AccountPage({
             </section>
           )}
           {reader?.role === 'free' && member?.state === 'processing' && <p role="status">{t.pending}</p>}
-          {reader?.role === 'free' && member?.state === 'creating' && (
+          {reader?.role === 'free' && member?.state === 'creating' && paymentAvailable && (
             <button type="button" className="secondary-button" disabled={busy} onClick={() => void payFromProfile()}>
               {t.pay}
             </button>
@@ -283,15 +301,23 @@ export default function AccountPage({
                   {t.read} →
                 </a>
                 {reader.role === 'free' && <p>{t.active}</p>}
-                {reader.role === 'free' && paymentUrl && (
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => void payFromProfile()}
-                    disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
-                  >
-                    {t.payment}
-                  </button>
+                {reader.role === 'free' && (
+                  <>
+                    <p>{t.paidOffer}</p>
+                    <p>{t.benefits}</p>
+                    {paymentAvailable ? (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => void payFromProfile()}
+                        disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
+                      >
+                        {t.payment}
+                      </button>
+                    ) : (
+                      <p role="status">{t.paymentUnavailable}</p>
+                    )}
+                  </>
                 )}
                 {reader.role === 'paid' && <p>{member?.gift ? t.gift : t.paid}</p>}
                 {history?.reference === reader.reference && history.payments.length > 0 && (
@@ -317,6 +343,9 @@ export default function AccountPage({
                 </button>
                 {!code && (
                   <div className="account-links">
+                    <button type="button" disabled={busy} onClick={() => move('changeemail')}>
+                      {t.changeemail}
+                    </button>
                     <button type="button" disabled={busy} onClick={() => move('change')}>
                       {t.change}
                     </button>
@@ -339,6 +368,12 @@ export default function AccountPage({
                   </>
                 )}
                 {!reader && field('email', t.email, 'email')}
+                {mode === 'changeemail' && (
+                  <>
+                    {field('newEmail', t.newEmail, 'email')}
+                    {field('repeatEmail', t.repeatEmail, 'email')}
+                  </>
+                )}
                 {mode === 'recover' && (
                   <>
                     <button
@@ -370,7 +405,7 @@ export default function AccountPage({
                 {mode === 'change' && field('current', t.current, 'current-password')}
                 {field(
                   'password',
-                  mode === 'recover' || mode === 'change' ? t.next : t.password,
+                  mode === 'recover' || mode === 'change' ? t.next : mode === 'changeemail' ? t.current : t.password,
                   creating ? 'new-password' : 'current-password',
                   creating ? t.errors.weak : undefined,
                 )}

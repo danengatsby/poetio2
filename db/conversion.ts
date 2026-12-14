@@ -1,0 +1,34 @@
+import { randomUUID } from 'node:crypto';
+import type { Database } from './poems';
+
+export type ConversionEvent =
+  'signup' | 'checkout_started' | 'checkout_abandoned' | 'payment_confirmed' | 'payment_refunded';
+
+export function conversionEvent(db: Database, type: ConversionEvent, created = Date.now(), afterChange = false) {
+  return db
+    .prepare(
+      afterChange
+        ? 'INSERT INTO reader_conversion_events(id,type,created) SELECT ?,?,? WHERE changes()=1'
+        : 'INSERT INTO reader_conversion_events(id,type,created) VALUES(?,?,?)',
+    )
+    .bind(randomUUID(), type, created);
+}
+
+export async function conversionStats(db: Database) {
+  const since = Date.now() - 30 * 86400000;
+  const rows = (
+    await db
+      .prepare('SELECT type,count(*) AS total,sum(created>=?) AS last30 FROM reader_conversion_events GROUP BY type')
+      .bind(since)
+      .all<{ type: ConversionEvent; total: number; last30: number }>()
+  ).results;
+  const result = Object.fromEntries(
+    (['signup', 'checkout_started', 'checkout_abandoned', 'payment_confirmed', 'payment_refunded'] as const).map(
+      type => {
+        const row = rows.find(item => item.type === type);
+        return [type, { total: row?.total || 0, last30: row?.last30 || 0 }];
+      },
+    ),
+  );
+  return result;
+}

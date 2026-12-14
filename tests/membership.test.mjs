@@ -14,12 +14,14 @@ const [
   { newGift, grant, requireMember, library, editLibrary },
   { checkout, manualRefund },
   { changeStripe, stripeWebhook },
+  { conversionStats },
 ] = await Promise.all([
   tsImport('../db/reader-codes.ts', import.meta.url),
   tsImport('../db/readers.ts', import.meta.url),
   tsImport('../db/membership.ts', import.meta.url),
   tsImport('../db/checkout.ts', import.meta.url),
   tsImport('../db/stripe.ts', import.meta.url),
+  tsImport('../db/conversion.ts', import.meta.url),
 ]);
 test('email recovery codes, Paid entitlements, exclusive library and personal playlists without email verification', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'poetio-membership-'));
@@ -38,6 +40,7 @@ test('email recovery codes, Paid entitlements, exclusive library and personal pl
     '192.0.2.1',
   );
   const id = signup.reader.reference;
+  assert.equal((await conversionStats(db)).signup.total, 1);
   let codes = (
     await db.prepare('SELECT id,purpose,created,attempts FROM reader_codes WHERE reader_id=?').bind(id).all()
   ).results;
@@ -107,6 +110,7 @@ test('one checkout per account, fixed price, retry idempotency, cancellation and
   await db
     .prepare("INSERT INTO shop_settings(key,value) VALUES ('registration_url','https://buy.stripe.com/fixture')")
     .run();
+  await assert.rejects(checkout(db, id, 'buy'), { status: 503 });
   const secret = 'whsec_' + randomBytes(20).toString('hex');
   await changeStripe(db, {
     action: 'enable',
@@ -157,6 +161,7 @@ test('one checkout per account, fixed price, retry idempotency, cancellation and
   assert.deepEqual(await checkout(db, id, 'buy'), first);
   assert.equal(creates, 1);
   await checkout(db, id, 'cancel');
+  assert.equal((await conversionStats(db)).checkout_abandoned.total, 1);
   assert.equal(expires, 1);
   const second = await checkout(db, id, 'buy');
   assert.notEqual(second.url, first.url);
@@ -196,9 +201,12 @@ test('one checkout per account, fixed price, retry idempotency, cancellation and
     }),
     'live',
   );
+  assert.equal((await conversionStats(db)).checkout_started.total, 2);
+  assert.equal((await conversionStats(db)).payment_confirmed.total, 1);
   assert.ok((await db.prepare('SELECT paid_at FROM readers WHERE id=?').bind(id).first()).paid_at);
   const row = await db.prepare("SELECT seq FROM stripe_payments WHERE event_id='evt_direct'").first();
   await manualRefund(db, row.seq);
+  assert.equal((await conversionStats(db)).payment_refunded.total, 1);
   assert.equal(refunds, 1);
   assert.equal((await db.prepare('SELECT paid_at FROM readers WHERE id=?').bind(id).first()).paid_at, null);
   assert.equal(

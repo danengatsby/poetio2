@@ -1,4 +1,5 @@
 import { refund } from './checkout';
+import { conversionEvent } from './conversion';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError, readBytes } from '../lib/access';
 import type { Database } from './poems';
@@ -41,7 +42,23 @@ async function config(db: Database, mode: Mode) {
 }
 export async function liveCheckout(db: Database) {
   const { row, url, active } = await config(db, 'live');
-  return { url, key: active && row?.api_key ? openSecret(row, true) : null };
+  let ready = active && !!row;
+  if (ready && row) {
+    try {
+      openSecret(row);
+    } catch {
+      ready = false;
+    }
+  }
+  let apiKey: string | null = null;
+  if (ready && row?.api_key) {
+    try {
+      apiKey = openSecret(row, true);
+    } catch {
+      apiKey = null;
+    }
+  }
+  return { url, key: apiKey, ready: ready && !!url };
 }
 export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new AppError(400, 'Pagină invalidă.');
@@ -267,12 +284,16 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
           : event.type === 'checkout.session.async_payment_failed'
             ? 'failed'
             : 'processing';
-      await db
-        .prepare(
-          "UPDATE checkouts SET state=?,session=?,url=NULL WHERE reader_id=? AND state IN ('pending','processing') AND (session=? OR session IS NULL)",
-        )
-        .bind(state, session.id, ref, session.id)
-        .run();
+      await db.batch([
+        db
+          .prepare(
+            "UPDATE checkouts SET state=?,session=?,url=NULL WHERE reader_id=? AND state IN ('pending','processing') AND (session=? OR session IS NULL)",
+          )
+          .bind(state, session.id, ref, session.id),
+        ...(state === 'cancelled' || state === 'failed'
+          ? [conversionEvent(db, 'checkout_abandoned', Date.now(), true)]
+          : []),
+      ]);
     }
     return;
   }
@@ -298,6 +319,7 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
      FROM readers WHERE id=? ON CONFLICT DO NOTHING`,
         )
         .bind(event.id, session.id, now, intent, ref, intent, ref),
+      conversionEvent(db, 'payment_confirmed', now, true),
       db
         .prepare(
           `UPDATE readers SET paid_at=? WHERE changes()=1 AND id=? AND paid_at IS NULL AND EXISTS (SELECT 1 FROM stripe_payments WHERE session_id=? AND duplicate=0 AND refunded<amount)`,

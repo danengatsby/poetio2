@@ -83,7 +83,7 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     const reader = (await registration.json()).reader;
     await page.goto('/cont/plata?lang=ro');
     await expect(page).toHaveURL(/\/cont\?lang=ro$/);
-    await expect(page.getByRole('button', { name: 'Plată taxă' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Activează Paid · 50 RON' })).toBeVisible();
     const account = async () => (await page.request.get('/api/account?payments=1')).json();
     const session = {
       object: 'checkout.session',
@@ -126,6 +126,8 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect(await post('live', event({ payment_status: 'unpaid' }))).toBe(200);
     expect((await state('live')).rows.some(row => row.email === email)).toBe(false);
     expect((await account()).reader.role).toBe('free');
+    await page.goto('/cont?result=success&lang=ro');
+    await expect(page.getByText(/Stripe a trimis plata spre confirmare/)).toBeVisible();
     const settled = event({}, { type: 'checkout.session.async_payment_succeeded' });
     expect(await post('live', settled)).toBe(200);
     expect(await post('live', settled)).toBe(200);
@@ -136,6 +138,7 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect((await state('live')).rows.filter(row => row.email === email)).toHaveLength(1);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');
+    await expect(page.locator('.reader-account')).toContainText('Plata a fost confirmată.');
     await page.getByText('Istoricul plăților').click();
     await expect(page.locator('.reader-account details')).toContainText('50 RON');
     const refund = event({

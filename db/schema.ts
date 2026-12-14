@@ -508,6 +508,23 @@ export const readers = sqliteTable('readers', {
   recoveryHash: text('recovery_hash').notNull(),
   createdAt: integer('created_at').notNull(),
 });
+export const readerConversionEvents = sqliteTable(
+  'reader_conversion_events',
+  {
+    id: text('id').primaryKey(),
+    type: text('type', {
+      enum: ['signup', 'checkout_started', 'checkout_abandoned', 'payment_confirmed', 'payment_refunded'],
+    }).notNull(),
+    created: integer('created').notNull(),
+  },
+  table => [
+    check(
+      'reader_conversion_event_type',
+      sql`${table.type} in ('signup','checkout_started','checkout_abandoned','payment_confirmed','payment_refunded')`,
+    ),
+    index('reader_conversion_events_created_type').on(table.created, table.type),
+  ],
+);
 export const readerSessions = sqliteTable(
   'reader_sessions',
   {

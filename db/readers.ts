@@ -1,4 +1,5 @@
 import { checkCode } from './reader-codes';
+import { conversionEvent } from './conversion';
 import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError, isOwnerEmail } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
@@ -101,7 +102,7 @@ export async function accountAction(
     if (digest) await db.prepare('DELETE FROM reader_sessions WHERE token_hash=?').bind(digest).run();
     return { reader: null, token: '' };
   }
-  const personal = action === 'favorite' || action === 'delete' || action === 'change';
+  const personal = action === 'favorite' || action === 'delete' || action === 'change' || action === 'changeemail';
   if (personal && (!session || session.email !== data.email)) throw expired();
   if (action === 'favorite' && session && digest) {
     if (!edits.allows(session.id)) throw slow();
@@ -125,7 +126,14 @@ export async function accountAction(
         .run();
     return { reader: await profile(db, session) };
   }
-  if (action !== 'register' && action !== 'login' && action !== 'recover' && action !== 'change' && action !== 'delete')
+  if (
+    action !== 'register' &&
+    action !== 'login' &&
+    action !== 'recover' &&
+    action !== 'change' &&
+    action !== 'changeemail' &&
+    action !== 'delete'
+  )
     throw new AppError(400, 'invalid');
   if (!personal && session) throw new AppError(409, 'expired');
   const email = readerEmail(data.email);
@@ -135,7 +143,8 @@ export async function accountAction(
   limitedByIp.record(addr);
   if (!email) throw new AppError(400, 'email');
   if (typeof password !== 'string' || !password || password.length > 256) throw invalid();
-  if (action !== 'login' && action !== 'delete' && !validPassword(password)) throw new AppError(400, 'weak');
+  if (action !== 'login' && action !== 'delete' && action !== 'changeemail' && !validPassword(password))
+    throw new AppError(400, 'weak');
   const now = Date.now();
   const token = randomBytes(32).toString('hex');
   const tokenHash = hash(token);
@@ -161,6 +170,7 @@ export async function accountAction(
           'INSERT INTO reader_sessions(token_hash,reader_id,expires_at) SELECT ?,id,? FROM readers WHERE id=? AND changes()=1',
         )
         .bind(tokenHash, deadline, id),
+      conversionEvent(db, 'signup', now, true),
     ])) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
     return { reader: { email, favorites: [], role: 'free', reference: id }, token, recovery };
@@ -183,6 +193,35 @@ export async function accountAction(
   if (!row || !ok || (personal && session?.id !== row.id)) {
     limitedByEmail.record(key);
     throw invalid();
+  }
+  if (action === 'changeemail') {
+    const newEmail = readerEmail(data.newEmail);
+    if (!newEmail) throw new AppError(400, 'email');
+    if (isOwnerEmail(newEmail)) throw new AppError(409, 'taken');
+    const existing = await db
+      .prepare('SELECT id FROM readers WHERE name_key=? AND id<>?')
+      .bind(newEmail.toLowerCase(), row.id)
+      .first<{ id: string }>();
+    if (existing) throw new AppError(409, 'taken');
+    const updated = await db
+      .prepare(
+        'UPDATE readers SET username=?,name_key=? WHERE id=? AND password_hash=? AND recovery_hash=? AND EXISTS(SELECT 1 FROM reader_sessions WHERE reader_id=? AND token_hash=? AND expires_at>?) AND NOT EXISTS(SELECT 1 FROM readers WHERE name_key=? AND id<>?)',
+      )
+      .bind(
+        newEmail,
+        newEmail.toLowerCase(),
+        row.id,
+        row.password_hash,
+        row.recovery_hash,
+        row.id,
+        digest,
+        Date.now(),
+        newEmail.toLowerCase(),
+        row.id,
+      )
+      .run();
+    if (!updated.meta.changes) throw new AppError(409, 'taken');
+    return { reader: await profile(db, { ...row, email: newEmail }) };
   }
   if (action === 'login') {
     // A concurrent password reset must not leave the old credentials with a fresh session.

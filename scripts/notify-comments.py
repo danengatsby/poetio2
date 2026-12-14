@@ -17,6 +17,7 @@ import ssl
 import sys
 import tempfile
 import time
+from zoneinfo import ZoneInfo
 
 # Comment table, parent table and foreign key; identifiers come only from here.
 SOURCES = (
@@ -361,14 +362,14 @@ def queue_codes(source, queue):
         if not queue.execute("SELECT 1 FROM code_cursor").fetchone():
             queue.execute("INSERT INTO code_cursor VALUES (0)")
         last = queue.execute("SELECT last_seq FROM code_cursor").fetchone()
-        for row in source.execute("SELECT seq,id FROM reader_codes WHERE seq>? ORDER BY seq LIMIT 200", last):
+        for row in source.execute("SELECT seq,id FROM reader_codes WHERE seq>? AND purpose='reset' ORDER BY seq LIMIT 200", last):
             queue.execute("INSERT OR IGNORE INTO deliveries(order_id,role) VALUES (?,'code')", (row["id"],))
             queue.execute("UPDATE code_cursor SET last_seq=?", (row["seq"],))
 
 
 def code_job(source, uid):
     return source.execute("""SELECT r.username,c.purpose,c.id FROM reader_codes c JOIN readers r ON r.id=c.reader_id
-       WHERE c.id=? AND c.created>? AND c.attempts<5 AND c.seq=(SELECT max(seq) FROM reader_codes
+       WHERE c.id=? AND c.purpose='reset' AND c.created>? AND c.attempts<5 AND c.seq=(SELECT max(seq) FROM reader_codes
        WHERE reader_id=c.reader_id AND purpose=c.purpose)""", (uid, int((time.time()-900)*1000))).fetchone()
 
 
@@ -380,10 +381,9 @@ def compose_code(row, config):
     message = EmailMessage()
     message["From"] = config["sender"]
     message["To"] = mailbox(row["username"], "reader")
-    reset = row["purpose"] == "reset"
-    message["Subject"] = "Poetio · " + ("Recuperarea parolei" if reset else "Confirmă adresa de email")
-    action = "resetarea parolei" if reset else "confirmarea adresei de email"
-    link = "/cont?mode=recover" if reset else "/cont"
+    message["Subject"] = "Poetio · Recuperarea parolei"
+    action = "resetarea parolei"
+    link = "/cont?mode=recover"
     message.set_content(f"Codul tău pentru {action} este {code}. Este valabil 15 minute de la solicitare.\n"
                         f"Introdu codul pe {config['site']}{link}. Nu îl comunica nimănui. "
                         "Dacă nu ai solicitat acest cod, ignoră mesajul.")
@@ -407,7 +407,7 @@ def queue_payments(source, queue):
 def payment_job(source, session):
     current = any(col[1] == "duplicate" for col in source.execute("PRAGMA table_info(stripe_payments)"))
     condition = " AND p.duplicate=0 AND p.refunded=0" if current else ""
-    return source.execute("""SELECT r.username FROM stripe_payments p JOIN readers r ON r.id=p.reader_id
+    return source.execute("""SELECT r.username,p.confirmed_at FROM stripe_payments p JOIN readers r ON r.id=p.reader_id
                              WHERE p.mode='live' AND p.amount=5000 AND p.currency='ron'
                              AND (p.session_id=? OR 'seq_'||p.seq=?)""" + condition, (session, session)).fetchone()
 
@@ -417,7 +417,14 @@ def compose_payment(row, config):
     message["From"] = config["sender"]
     message["To"] = mailbox(row["username"], "reader")
     message["Subject"] = "Poetio · Plata de 50 RON a fost confirmată"
-    message.set_content(f"Am primit plata de 50 RON pentru contul tău Poetio. Îți poți verifica accesul la {config['site']}/cont")
+    confirmed = dt.datetime.fromtimestamp(row["confirmed_at"] / 1000, ZoneInfo("Europe/Bucharest"))
+    message.set_content(
+        "Plata ta a fost confirmată.\n"
+        "Sumă: 50 RON (plată unică)\n"
+        f"Data confirmării: {confirmed:%d.%m.%Y %H:%M} (ora României)\n"
+        "Statut cont: Paid\n\n"
+        f"Verifică accesul la {config['site']}/cont"
+    )
     return message
 
 

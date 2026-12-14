@@ -111,22 +111,50 @@ test('account API rejects cross-site and non JSON mutations', async ({ request, 
   expect(await response.json()).toEqual({ reader: null });
 });
 
-test('registration links only to the configured Stripe page, keeping the recovery code in the original tab', async ({
+test('payment stays blocked until the Stripe webhook is active, then links to the configured Stripe page', async ({
   page,
   request,
   baseURL,
 }) => {
   const headers = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
   const link = 'https://buy.stripe.com/fixtureOnly';
+  const stripeSecret = 'whsec_' + crypto.randomUUID().replaceAll('-', '') + 'abcd';
   try {
     expect(
       (await request.put('/api/admin/shop', { headers, data: { ...fixtureShop, registration_url: link } })).ok(),
     ).toBe(true);
     await page.goto('/cont?mode=register&lang=ro');
-    await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
-    await expect(page).toHaveURL(/\/cont\?lang=ro$/);
+    await credentials(page, 'NoStripe_' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
+    await expect(page.getByText('Plata este temporar indisponibilă.')).toBeVisible();
+    await page.goto('/cont?result=cancel&lang=ro');
+    await expect(page.getByText(/Plata nu a fost finalizată/)).toBeVisible();
+    const unavailableReader = await (await page.request.get('/api/account')).json();
+    const unavailableBuy = await page.request.post('/api/account', {
+      headers: { Origin: baseURL },
+      data: { action: 'buy', reference: unavailableReader.reader.reference },
+    });
+    expect(unavailableBuy.status()).toBe(503);
+
+    expect(
+      (
+        await request.post('/api/admin/stripe', {
+          headers,
+          data: {
+            action: 'enable',
+            mode: 'live',
+            secret: stripeSecret,
+            url: link,
+            linkId: 'plink_AccountFixture',
+          },
+        })
+      ).ok(),
+    ).toBe(true);
+    await page.reload();
+    await expect(page).toHaveURL(/\/cont\?result=cancel&lang=ro$/);
     await expect(page.locator('[name=otp]')).toHaveCount(0);
-    const profilePay = page.getByRole('button', { name: 'Plată taxă' });
+    const profilePay = page.getByRole('button', { name: 'Activează Paid · 50 RON' });
+    await expect(page.getByText('Plată unică: 50 RON. Fără reînnoire automată.')).toBeVisible();
+    await expect(page.getByText(/biblioteca exclusivă și liste audio personale/)).toBeVisible();
     await expect(profilePay).toBeVisible();
     const { reader } = await (await page.request.get('/api/account')).json();
     expect(reader.role).toBe('free');
@@ -147,10 +175,28 @@ test('registration links only to the configured Stripe page, keeping the recover
     page.once('dialog', dialog => dialog.accept());
     await page.getByText('Nu am plătit. Anulează încercarea').click();
     await expect(profilePay).toBeVisible();
-    await expect(page.locator('.reader-code')).toBeVisible();
   } finally {
+    await request.post('/api/admin/stripe', { headers, data: { action: 'disable', mode: 'live' } });
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBe(true);
   }
+});
+
+test('a reader can correct their email with the current password and without an email code', async ({ page }) => {
+  const oldEmail = 'typo_' + crypto.randomUUID().slice(0, 8) + '@example.test';
+  const correctedEmail = 'correct_' + crypto.randomUUID().slice(0, 8) + '@example.test';
+  await page.goto('/cont?mode=register&lang=ro');
+  await credentials(page, oldEmail, password, true);
+  await page.getByRole('button', { name: 'Am salvat codul' }).click();
+  await page.getByRole('button', { name: 'Schimbă adresa de email' }).click();
+  await page.locator('[name=newEmail]').fill(correctedEmail);
+  await page.locator('[name=repeatEmail]').fill(correctedEmail);
+  await page.locator('[name=password]').fill(password);
+  await page.locator('.reader-account form [type=submit]').click();
+  await expect(page.locator('.reader-name')).toHaveText(correctedEmail);
+  await expect(page.locator('[name=otp]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Deconectare' }).click();
+  await credentials(page, correctedEmail, password);
+  await expect(page.locator('.reader-name')).toHaveText(correctedEmail);
 });
 test('only the configured owner can confirm a payment and return a reader to Free', async ({
   page,

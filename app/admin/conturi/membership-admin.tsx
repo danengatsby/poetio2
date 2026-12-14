@@ -2,8 +2,12 @@
 import { useEffect, useState } from 'react';
 import type { Library } from '@/db/membership';
 type Data = {
-  stats: { readers: number; verified: number; paid: number; customers: number };
+  stats: { readers: number; paid: number; customers: number };
   sums: { gross: number; refunds: number; alerts: number };
+  funnel: Record<
+    'signup' | 'checkout_started' | 'checkout_abandoned' | 'payment_confirmed' | 'payment_refunded',
+    { total: number; last30: number }
+  >;
   pending: { email: string; state: string; created: number }[];
   works: Library['works'];
 };
@@ -61,14 +65,27 @@ export default function MembershipAdmin({ refresh }: { refresh: () => void }) {
       {data && (
         <>
           <p>
-            {data.stats.readers} conturi · {data.stats.verified} emailuri confirmate · {data.stats.paid} Paid ·{' '}
-            {data.stats.readers - data.stats.paid} Free
+            {data.stats.readers} conturi · {data.stats.paid} Paid · {data.stats.readers - data.stats.paid} Free
           </p>
           <p>
             Conversie la plata taxei · {data.stats.customers} din {data.stats.readers} (
             {((100 * data.stats.customers) / Math.max(data.stats.readers, 1)).toFixed(1)}%)
           </p>
           <small>Conturi existente cu plată nerambursată, fără accesul gratuit și simulări.</small>
+          <details>
+            <summary>Conversie în ultimele 30 de zile</summary>
+            <p>
+              Înscrieri {data.funnel.signup.last30} → checkout-uri pornite {data.funnel.checkout_started.last30} → Paid{' '}
+              {data.funnel.payment_confirmed.last30}
+            </p>
+            <p>
+              Checkout-uri abandonate sau eșuate {data.funnel.checkout_abandoned.last30} · plăți rambursate, parțial sau
+              integral {data.funnel.payment_refunded.last30}
+            </p>
+            <small>
+              Evenimente fără email sau identificator de cont; istoricul începe odată cu activarea măsurării.
+            </small>
+          </details>
           <p>
             Încasări brute {(data.sums.gross / 100).toFixed(2)} RON · Rambursări {data.sums.refunds / 100} RON · Sold
             înainte de comisioane {(data.sums.gross - data.sums.refunds) / 100} RON

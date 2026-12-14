@@ -6,6 +6,7 @@ import { createComment } from '@/db/comments';
 import { createVideoComment } from '@/db/video-comments';
 import { createBookComment } from '@/db/book-comments';
 import { createAboutComment } from '@/db/about-comments';
+import { conversionStats } from '@/db/conversion';
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
 export async function GET(request: Request) {
@@ -14,11 +15,11 @@ export async function GET(request: Request) {
     const db = getPoemDb();
     const stats = await db
       .prepare(
-        `SELECT count(*) AS readers,count(verified_at) AS verified,count(paid_at) AS paid,
+        `SELECT count(*) AS readers,count(paid_at) AS paid,
  count(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM stripe_payments p WHERE p.mode='live' AND p.reader_id=r.id AND p.amount>p.refunded AND p.duplicate=0) THEN id END) AS customers
  FROM readers r`,
       )
-      .first<{ readers: number; verified: number; paid: number; customers: number }>();
+      .first<{ readers: number; paid: number; customers: number }>();
     const sums = await db
       .prepare(
         "SELECT coalesce(sum(CASE WHEN duplicate=0 THEN amount ELSE 0 END),0) AS gross,coalesce(sum(CASE WHEN duplicate=0 THEN refunded ELSE 0 END),0) AS refunds,coalesce(sum(duplicate AND amount>refunded),0) AS alerts FROM stripe_payments WHERE mode='live'",
@@ -31,7 +32,10 @@ export async function GET(request: Request) {
         )
         .all()
     ).results;
-    return Response.json({ stats, sums, pending, ...(await library(db)) }, { headers });
+    return Response.json(
+      { stats, sums, pending, funnel: await conversionStats(db), ...(await library(db)) },
+      { headers },
+    );
   } catch (e) {
     return apiError(e);
   }

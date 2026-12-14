@@ -211,12 +211,12 @@ export default function TermsView({ initialLanguage, shop }: { initialLanguage: 
           <p>
             {pick(
               language,
-              'Contul Paid costă 50 RON, o singură dată. Nu este abonament cu reînnoire automată. Contul Free rămâne gratuit. Taxa Paid oferă comentarii după confirmarea emailului, biblioteca exclusivă și liste audio personale. Accesul Paid începe după confirmarea plății de către Stripe.',
-              'Paid membership costs 50 RON once. It does not renew automatically. Free remains free. Paid includes commenting after email verification, the exclusive library and personal audio playlists. Paid access starts after Stripe confirms payment.',
-              'Le compte Paid coûte 50 RON en un seul paiement, sans renouvellement automatique. Le compte Free reste gratuit. Paid comprend les commentaires après confirmation de l’email, la bibliothèque exclusive et des playlists audio personnelles. L’accès commence après confirmation du paiement par Stripe.',
-              'Paid kostet einmalig 50 RON und verlängert sich nicht automatisch. Free bleibt kostenlos. Paid umfasst Kommentare nach E-Mail-Bestätigung, die exklusive Bibliothek und persönliche Audio-Playlists. Der Zugang beginnt nach der Zahlungsbestätigung durch Stripe.',
-              'La cuenta Paid cuesta 50 RON una sola vez, sin renovación automática. Free sigue siendo gratis. Paid incluye comentarios tras confirmar el correo, la biblioteca exclusiva y listas de audio personales. El acceso comienza cuando Stripe confirma el pago.',
-              'Paid costa 50 RON una sola volta, senza rinnovo automatico. Free resta gratuito. Paid include commenti dopo la conferma dell’email, biblioteca esclusiva e playlist audio personali. L’accesso inizia dopo la conferma del pagamento da parte di Stripe.',
+              'Contul Paid costă 50 RON, o singură dată. Nu este abonament cu reînnoire automată. Contul Free rămâne gratuit. Plata oferă comentarii, biblioteca exclusivă și liste audio personale. Accesul Paid începe după confirmarea plății de către Stripe.',
+              'Paid costs 50 RON once, with no automatic renewal. Free remains free. Paid includes commenting, the exclusive library and personal audio playlists. Paid access starts after Stripe confirms payment.',
+              'Le compte Paid coûte 50 RON en un seul paiement, sans renouvellement automatique. Le compte Free reste gratuit. Paid comprend les commentaires, la bibliothèque exclusive et des playlists audio personnelles. L’accès commence après confirmation du paiement par Stripe.',
+              'Paid kostet einmalig 50 RON und verlängert sich nicht automatisch. Free bleibt kostenlos. Paid umfasst Kommentare, die exklusive Bibliothek und persönliche Audio-Playlists. Der Zugang beginnt nach der Zahlungsbestätigung durch Stripe.',
+              'La cuenta Paid cuesta 50 RON una sola vez, sin renovación automática. Free sigue siendo gratis. Paid incluye comentarios, la biblioteca exclusiva y listas de audio personales. El acceso comienza cuando Stripe confirma el pago.',
+              'Paid costa 50 RON una sola volta, senza rinnovo automatico. Free resta gratuito. Paid include commenti, biblioteca esclusiva e playlist audio personali. L’accesso inizia dopo la conferma del pagamento da parte di Stripe.',
             )}
           </p>
           <p>

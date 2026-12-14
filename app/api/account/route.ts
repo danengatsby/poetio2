@@ -12,7 +12,17 @@ const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options'
 function failure(error: unknown) {
   const status = error instanceof AppError ? error.status : 503;
   const reason = error instanceof AppError && /^[a-z]+$/.test(error.message) ? error.message : 'invalid';
-  return Response.json({ error: status === 503 ? 'offline' : reason }, { status, headers });
+  return Response.json(
+    {
+      error:
+        error instanceof AppError && error.message === 'payment_unavailable'
+          ? reason
+          : status === 503
+            ? 'offline'
+            : reason,
+    },
+    { status, headers },
+  );
 }
 export async function GET(request: Request) {
   try {
