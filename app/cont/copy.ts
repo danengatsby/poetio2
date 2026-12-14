@@ -119,13 +119,13 @@ export function readerCopy(language: SiteLanguage) {
       'Crea un account per scegliere come iscriverti.',
     ),
     role: t('Tip de cont', 'Account type', 'Type de compte', 'Kontotyp', 'Tipo de cuenta', 'Tipo di account'),
-    verification: t(
-      'Administratorul activează Paid după verificarea plății. Dacă ai plătit deja, nu plăti din nou.',
-      'The administrator activates Paid after verifying payment. If you have already paid, do not pay again.',
-      'Le compte Paid est activé après vérification par l’administrateur. Si vous avez déjà payé, ne payez pas à nouveau.',
-      'Der Administrator aktiviert Paid nach Prüfung der Zahlung. Wenn du bereits bezahlt hast, zahle nicht erneut.',
-      'El administrador activa Paid tras verificar el pago. Si ya has pagado, no vuelvas a pagar.',
-      'L’amministratore attiva Paid dopo aver verificato il pagamento. Se hai già pagato, non pagare di nuovo.',
+    benefits: t(
+      'Taxa îți oferă acces extins și dreptul de a comenta.',
+      'The fee gives you extended access and the ability to comment.',
+      'Le paiement vous donne un accès étendu et le droit de commenter.',
+      'Mit der Gebühr erhältst du erweiterten Zugang und kannst Kommentare schreiben.',
+      'La cuota te da acceso ampliado y te permite dejar comentarios.',
+      'La quota ti dà accesso esteso e la possibilità di commentare.',
     ),
     paid: t(
       'Plata a fost confirmată.',
