@@ -411,3 +411,25 @@ test('RSS limits at 50 with stable ties, chosen language and fallback', async t 
     db.close();
   }
 });
+
+test('playlist playback and translated matches keep the same collection order across pages', async t => {
+  const { sqlite, path } = fixture(t),
+    db = openDatabase(path);
+  t.after(() => db.close());
+  const ids = Array.from({ length: 12 }, () => poem(sqlite, 'O noapte de iubire')).sort();
+  sqlite.exec(
+    "INSERT INTO poem_audio VALUES('recording','key','file.mp3','audio/mpeg',1,'hash','owner@example.test',1)",
+  );
+  sqlite.exec("UPDATE poems SET audio_ro_id='recording'");
+  poem(sqlite, 'Iubire fără sunet');
+  const first = await listPoemCards(db, { lista: 'iubire' });
+  assert.deepEqual(first.sequence, ids);
+  assert.deepEqual(
+    first.poems.map(p => p.id),
+    ids.slice(0, 9),
+  );
+  const second = await listPoemCards(db, { lista: 'iubire', poem: ids[9], q: 'translated words' });
+  assert.equal(second.page, 2);
+  assert.equal(second.poems[0].id, ids[9]);
+  assert.deepEqual(second.poems[0].match, { language: 'en-US', excerpt: 'Translated words', inTitle: false });
+});

@@ -174,17 +174,12 @@ export async function listPoemCards(
   }
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   // The navigation queue carries only IDs. Use one order for paging, bookmarks and playback.
-  const rank = filters.q
-    ? `(SELECT instr(${display('title', 'poem_search')},?)>0 OR instr(${display('content', 'poem_search')},?)>0 FROM poem_search WHERE poem_id=poems.id) DESC, `
-    : '';
-  const order = `${rank}created_at ASC,id ASC`;
-  const needle = foldSearch(filters.q);
-  const ordered = filters.q ? [...bindings, needle, needle] : bindings;
+  const order = 'created_at ASC,id ASC';
   const sequence = where
     ? (
         await db
           .prepare(`SELECT id FROM poems ${where} ORDER BY ${order}`)
-          .bind(...ordered)
+          .bind(...bindings)
           .all<{ id: string }>()
       ).results.map(r => r.id)
     : undefined;
@@ -216,7 +211,7 @@ export async function listPoemCards(
     (SELECT COUNT(*) FROM poem_comments WHERE poem_id = poems.id AND status = 'approved') AS comment_count
     FROM poems ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .bind(...ordered, POEM_PAGE_SIZE, (page - 1) * POEM_PAGE_SIZE)
+    .bind(...bindings, POEM_PAGE_SIZE, (page - 1) * POEM_PAGE_SIZE)
     .all<Omit<PoemCard, 'has_translation' | 'path'> & { has_translation: number; source_title: string }>();
   const poems: PoemCard[] = rows.results.map(({ source_title, ...row }) => ({
     ...row,
