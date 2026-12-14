@@ -143,18 +143,20 @@ test('registration links only to the configured Stripe page, keeping the recover
     await expect(page.locator('.reader-account')).not.toContainText(reader.reference);
     await expect(page.locator('.payment-note')).toContainText('Administratorul activează Paid');
     const checkout = link + '?client_reference_id=' + reader.reference;
+    await page.getByRole('button', { name: 'Continuă gratuit' }).click();
+    const profilePay = page.getByRole('button', { name: 'Plată taxă' });
 
     await page.context().route('https://buy.stripe.com/**', r => r.fulfill({ body: 'Stripe fixture' }));
-    const [popup] = await Promise.all([page.waitForEvent('popup'), pay.click()]);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), profilePay.click()]);
     await expect(popup).toHaveURL(checkout);
     await popup.close();
-    await expect(pay).toHaveCount(0);
     await expect(page.locator('.reader-account')).toContainText('Plată în verificare');
     const repeat = await page.request.post('/api/account', {
       headers: { Origin: baseURL },
       data: { action: 'buy', reference: reader.reference },
     });
     expect(repeat.status()).toBe(409);
+    await profilePay.click();
     page.once('dialog', dialog => dialog.accept());
     await page.getByText('Nu am plătit. Anulează încercarea').click();
     await expect(pay).toBeVisible();

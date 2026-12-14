@@ -106,6 +106,29 @@ export default function AccountPage({
     else url.searchParams.delete('mode');
     window.history.replaceState(window.history.state, '', url);
   }
+  async function payFromProfile() {
+    if (!reader || busy) return;
+    if (!member?.verified || ['pending', 'processing', 'creating'].includes(member.state)) {
+      move('payment');
+      return;
+    }
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await accountRequest('buy', reader.reference);
+      if (!result.url) throw new Error('offline');
+      if (tab) tab.location.replace(result.url);
+      else location.assign(result.url);
+    } catch (e) {
+      tab?.close();
+      setError(e instanceof Error && e.message === 'pending' ? t.pending : t.errors.offline);
+    } finally {
+      refreshMember();
+      setBusy(false);
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || mode === 'payment') return;
@@ -251,7 +274,12 @@ export default function AccountPage({
                     {t.read} →
                   </a>
                   {reader.role === 'free' && paymentUrl && (
-                    <button className="secondary-button" type="button" onClick={() => move('payment')} disabled={busy}>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => void payFromProfile()}
+                      disabled={busy}
+                    >
                       {t.payment}
                     </button>
                   )}
