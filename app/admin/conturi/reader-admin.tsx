@@ -123,9 +123,6 @@ export default function ReaderAdmin({ email }: { email: string }) {
                   Înscris la {when(row.createdAt)}
                   {row.paidAt !== null && ' · Paid din ' + when(row.paidAt)}
                 </p>
-                <p>
-                  Referință Stripe · <code>{row.id}</code>
-                </p>
                 {confirm === row.id ? (
                   <>
                     <p>

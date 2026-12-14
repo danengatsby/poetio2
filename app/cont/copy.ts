@@ -119,14 +119,6 @@ export function readerCopy(language: SiteLanguage) {
       'Crea un account per scegliere come iscriverti.',
     ),
     role: t('Tip de cont', 'Account type', 'Type de compte', 'Kontotyp', 'Tipo de cuenta', 'Tipo di account'),
-    reference: t(
-      'Referință Stripe',
-      'Stripe reference',
-      'Référence Stripe',
-      'Stripe-Referenz',
-      'Referencia de Stripe',
-      'Riferimento Stripe',
-    ),
     verification: t(
       'Administratorul activează Paid după verificarea plății. Dacă ai plătit deja, nu plăti din nou.',
       'The administrator activates Paid after verifying payment. If you have already paid, do not pay again.',

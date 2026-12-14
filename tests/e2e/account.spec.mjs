@@ -132,6 +132,8 @@ test('registration links only to the configured Stripe page, keeping the recover
     const { reader } = await (await page.request.get('/api/account')).json();
     expect(reader.role).toBe('free');
     expect(reader.reference).toMatch(/^[a-f0-9-]{36}$/);
+    await expect(page.locator('.reader-account')).not.toContainText(reader.reference);
+    await expect(page.locator('.payment-note')).toContainText('Administratorul activează Paid');
     const checkout = link + '?client_reference_id=' + reader.reference;
     await expect(pay).toHaveAttribute('href', checkout);
     await expect(pay).toHaveAttribute('rel', 'noopener noreferrer');
@@ -184,6 +186,7 @@ test('only the configured owner can confirm a payment and return a reader to Fre
     await admin.getByRole('button', { name: 'Caută' }).click();
     const row = admin.locator('.shop-admin-card').filter({ hasText: email });
     await expect(row).toContainText('Ana Maria');
+    await expect(row).not.toContainText(reference);
     await expect(admin.locator('.shop-admin-card')).toHaveCount(1);
     await row.getByText('Activează Paid').click();
     await row.getByText('Confirmă plata').click();
