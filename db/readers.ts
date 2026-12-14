@@ -1,4 +1,4 @@
-import { issueCode, checkCode } from './reader-codes';
+import { checkCode } from './reader-codes';
 import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError, isOwnerEmail } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
@@ -161,7 +161,6 @@ export async function accountAction(
           'INSERT INTO reader_sessions(token_hash,reader_id,expires_at) SELECT ?,id,? FROM readers WHERE id=? AND changes()=1',
         )
         .bind(tokenHash, deadline, id),
-      issueCode(db, id, 'verify', now),
     ])) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
     return { reader: { email, favorites: [], role: 'free', reference: id }, token, recovery };

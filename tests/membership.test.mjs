@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 
 const [
-  { issueCode, emailCode, verifyEmail },
+  { issueCode, emailCode },
   { accountAction, sessionCookie },
   { newGift, grant, requireMember, library, editLibrary },
   { checkout, manualRefund },
@@ -21,7 +21,7 @@ const [
   tsImport('../db/checkout.ts', import.meta.url),
   tsImport('../db/stripe.ts', import.meta.url),
 ]);
-test('email codes, Paid entitlements, exclusive library and personal playlists', async t => {
+test('email recovery codes, Paid entitlements, exclusive library and personal playlists without email verification', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'poetio-membership-'));
   const file = join(dir, 'db.sqlite3');
   await migrate(file, { create: true });
@@ -41,10 +41,7 @@ test('email codes, Paid entitlements, exclusive library and personal playlists',
   let codes = (
     await db.prepare('SELECT id,purpose,created,attempts FROM reader_codes WHERE reader_id=?').bind(id).all()
   ).results;
-  assert.equal(codes[0].purpose, 'verify');
-  let code = emailCode(codes[0].id);
-  await assert.rejects(verifyEmail(db, id, 'BADCODE000'), { status: 400 });
-  await verifyEmail(db, id, code);
+  assert.equal(codes.length, 0);
   const request = new Request('https://poetio.cloud/api/poems/test/comments', {
     headers: { cookie: sessionCookie(signup.token) },
   });
@@ -80,7 +77,7 @@ test('email codes, Paid entitlements, exclusive library and personal playlists',
   await issueCode(db, id, 'reset', Date.now()).run();
   codes = (await db.prepare("SELECT id FROM reader_codes WHERE reader_id=? AND purpose='reset'").bind(id).all())
     .results;
-  code = emailCode(codes.at(-1).id);
+  const code = emailCode(codes.at(-1).id);
   await accountAction(
     db,
     { action: 'recover', email: 'member@example.test', code, password: 'Schimba9' },
@@ -104,10 +101,8 @@ test('one checkout per account, fixed price, retry idempotency, cancellation and
   const id = randomUUID(),
     key = 'rk_live_' + randomBytes(20).toString('hex');
   await db
-    .prepare(
-      "INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at,verified_at) VALUES(?,?,?,'x','x',?,?)",
-    )
-    .bind(id, 'buyer@example.test', 'buyer@example.test', Date.now(), Date.now())
+    .prepare("INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at) VALUES(?,?,?,'x','x',?)")
+    .bind(id, 'buyer@example.test', 'buyer@example.test', Date.now())
     .run();
   await db
     .prepare("INSERT INTO shop_settings(key,value) VALUES ('registration_url','https://buy.stripe.com/fixture')")

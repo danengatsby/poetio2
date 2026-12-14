@@ -7,7 +7,7 @@ import { useReader, sendAccount } from '../reader-account';
 import SiteHeader from '../site-header';
 import LegalLinks from '../legal-links';
 import { readerCopy } from './copy';
-import { EmailCheck, MemberTools, accountRequest } from './member-tools';
+import { MemberTools, accountRequest } from './member-tools';
 import type { membership } from '@/db/membership';
 import './account.css';
 
@@ -79,7 +79,6 @@ export default function AccountPage({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<'signedOut' | 'removed'>();
   const [code, setCode] = useState('');
-  const [paymentPrompt, setPaymentPrompt] = useState(false);
   const t = readerCopy(language);
   const creating = mode === 'recover' || mode === 'register' || mode === 'change';
   const title = t.title;
@@ -105,11 +104,6 @@ export default function AccountPage({
   }
   async function payFromProfile() {
     if (!reader || busy) return;
-    if (!member?.verified) {
-      setPaymentPrompt(true);
-      setError('');
-      return;
-    }
     if (['pending', 'processing'].includes(member.state)) return;
     const tab = window.open('about:blank', '_blank');
     if (tab) tab.opener = null;
@@ -247,9 +241,6 @@ export default function AccountPage({
             <p className="reader-role">
               {t.role} · <strong>{roleLabel[reader.role]}</strong>
             </p>
-          )}
-          {reader && member && paymentPrompt && mode === 'profile' && !member.verified && (
-            <EmailCheck id={reader.reference} t={t} refresh={refreshMember} />
           )}
           {reader?.role === 'free' && member?.state === 'pending' && (
             <section className="member-check">

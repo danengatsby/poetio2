@@ -11,17 +11,9 @@ export async function requireMember(db: Database, request: Request) {
   if (isOwnerRequest(request)) return;
   const reader = await currentReader(db, request.headers.get('cookie'));
   if (reader?.role !== 'paid') throw new AppError(403, 'Comentariile sunt disponibile cu un cont Paid.');
-  const verified = await db
-    .prepare('SELECT verified_at FROM readers WHERE id=?')
-    .bind(reader.reference)
-    .first<{ verified_at: number | null }>();
-  if (!verified?.verified_at) throw new AppError(403, 'Confirmă emailul pentru a comenta.');
 }
 export async function membership(db: Database, id: string) {
-  const row = await db
-    .prepare('SELECT verified_at IS NOT NULL AS verified, paid_at FROM readers WHERE id=?')
-    .bind(id)
-    .first<{ verified: number; paid_at: number | null }>();
+  const row = await db.prepare('SELECT paid_at FROM readers WHERE id=?').bind(id).first<{ paid_at: number | null }>();
   const state = await db.prepare('SELECT state FROM checkouts WHERE reader_id=?').bind(id).first<{ state: string }>();
   const grant = await db
     .prepare(
@@ -30,7 +22,6 @@ export async function membership(db: Database, id: string) {
     .bind(id, row?.paid_at ?? null)
     .first<{ source: string }>();
   return {
-    verified: !!row?.verified,
     state: state?.state || '',
     gift: ['grant', 'promo'].includes(grant?.source || ''),
   };
@@ -57,7 +48,7 @@ export async function grant(db: Database, id: string, promo?: string) {
         `INSERT INTO stripe_payments(mode,source,session_id,event_id,reader_id,amount,currency,confirmed_at)
  SELECT 'live',?,?,?,id,0,'ron',? FROM readers WHERE id=? AND paid_at IS NULL
  AND NOT EXISTS (SELECT 1 FROM checkouts WHERE reader_id=readers.id AND state IN ('pending','processing','creating'))
- ${promo === undefined ? '' : 'AND verified_at IS NOT NULL AND EXISTS (SELECT 1 FROM reader_gifts WHERE digest=? AND used IS NULL AND expires>?)'}`,
+ ${promo === undefined ? '' : 'AND EXISTS (SELECT 1 FROM reader_gifts WHERE digest=? AND used IS NULL AND expires>?)'}`,
       )
       .bind(source, uid, uid, now, id, ...(promo === undefined ? [] : [digest(promo), now])),
     db.prepare('UPDATE readers SET paid_at=? WHERE changes()=1 AND id=?').bind(now, id),

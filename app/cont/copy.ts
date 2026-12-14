@@ -3,14 +3,6 @@ import type { SiteLanguage } from '@/lib/poem-types';
 export function readerCopy(language: SiteLanguage) {
   const t = (...values: [string, string, string, string, string, string]) => pick(language, ...values);
   return {
-    invalidCode: t(
-      'Cod nevalid, folosit sau expirat.',
-      'Invalid, used or expired code.',
-      'Code invalide, utilisé ou expiré.',
-      'Code ungültig, verwendet oder abgelaufen.',
-      'Código inválido, usado o caducado.',
-      'Codice non valido, usato o scaduto.',
-    ),
     remove: t('Elimină', 'Remove', 'Retirer', 'Entfernen', 'Quitar', 'Rimuovi'),
     add: t(
       'Adaugă în listă',
@@ -134,39 +126,6 @@ export function readerCopy(language: SiteLanguage) {
       'Gutscheincode',
       'Código promocional',
       'Codice promozionale',
-    ),
-    verifyHint: t(
-      'Înainte de plată, introdu codul primit prin email. Este valabil 15 minute.',
-      'Enter your email code before paying. Valid for 15 minutes.',
-      'Avant de payer, saisissez le code reçu par email. Valable 15 minutes.',
-      'Vor der Zahlung den E-Mail-Code eingeben. 15 Minuten gültig.',
-      'Antes de pagar, introduce el código del correo. Válido 15 minutos.',
-      'Prima di pagare inserisci il codice ricevuto per email. Valido 15 minuti.',
-    ),
-    sent: t(
-      'Dacă adresa este înregistrată, verifică emailul. Codul este valabil 15 minute.',
-      'If registered, check your email. The code lasts 15 minutes.',
-      'Si le compte existe, vérifiez vos emails. Code valable 15 minutes.',
-      'Bei registrierter Adresse bitte E-Mail prüfen. Code 15 Minuten gültig.',
-      'Si existe la cuenta, revisa el correo. Código válido 15 minutos.',
-      'Se hai un account, controlla la posta. Codice valido 15 minuti.',
-    ),
-    resend: t(
-      'Trimite cod prin email',
-      'Email me a code',
-      'Envoyer un code',
-      'Code zusenden',
-      'Enviar código',
-      'Invia codice',
-    ),
-    code: t('Cod din email', 'Email code', 'Code par email', 'E-Mail-Code', 'Código por correo', 'Codice via email'),
-    verify: t(
-      'Confirmă emailul',
-      'Verify email',
-      'Confirmer l’email',
-      'E-Mail bestätigen',
-      'Confirmar correo',
-      'Conferma email',
     ),
     title: t(
       'Cont de cititor',

@@ -43,10 +43,10 @@ export async function checkout(db: Database, reader: string, action: string) {
   if (!url) throw new AppError(503, 'offline');
   const now = Date.now();
   const row = await db
-    .prepare('SELECT paid_at,verified_at FROM readers WHERE id=?')
+    .prepare('SELECT paid_at FROM readers WHERE id=?')
     .bind(reader)
-    .first<{ paid_at: number | null; verified_at: number | null }>();
-  if (!row?.verified_at || row.paid_at !== null) throw conflict();
+    .first<{ paid_at: number | null }>();
+  if (!row || row.paid_at !== null) throw conflict();
   if (previous?.state === 'pending' && previous.session && previous.url && key) {
     const current = await stripeApi(key, '/' + encodeURIComponent(previous.session));
     if (current.status === 'open') return { url: previous.url };
@@ -62,7 +62,7 @@ export async function checkout(db: Database, reader: string, action: string) {
     const created = await db
       .prepare(
         `INSERT INTO checkouts(reader_id,id,state,created)
- SELECT id,?,?,? FROM readers WHERE id=? AND verified_at IS NOT NULL AND paid_at IS NULL
+ SELECT id,?,?,? FROM readers WHERE id=? AND paid_at IS NULL
  AND NOT EXISTS(SELECT 1 FROM stripe_payments WHERE reader_id=? AND mode='live' AND amount>refunded AND amount>0)
  ON CONFLICT(reader_id) DO UPDATE SET id=excluded.id,state=excluded.state,created=excluded.created,session=NULL,url=NULL
  WHERE checkouts.state IN ('cancelled','failed','refunded')`,

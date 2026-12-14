@@ -13,45 +13,6 @@ export async function accountRequest(action: string, reference: string, fields: 
   if (!res.ok) throw new Error(data.error);
   return data;
 }
-export function EmailCheck({ t, id, refresh }: { t: Copy; id: string; refresh: () => void }) {
-  const [msg, message] = useState(''),
-    [busy, wait] = useState(false);
-  async function send(action: string, code?: FormDataEntryValue | null) {
-    wait(true);
-    try {
-      await accountRequest(action, id, { code });
-      if (action === 'verify') refresh();
-      else message(t.sent);
-    } catch (e) {
-      message(e instanceof Error && e.message === 'credentials' ? t.invalidCode : t.errors.offline);
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <form
-      className="member-check"
-      method="post"
-      onSubmit={e => {
-        e.preventDefault();
-        void send('verify', new FormData(e.currentTarget).get('otp'));
-      }}
-    >
-      <p>{t.verifyHint}</p>
-      <label className="account-field">
-        {t.code}
-        <input name="otp" autoComplete="one-time-code" maxLength={10} required />
-      </label>
-      <button className="primary-button" disabled={busy}>
-        {t.verify}
-      </button>
-      <button type="button" className="secondary-button" disabled={busy} onClick={() => void send('resend')}>
-        {t.resend}
-      </button>
-      <small role="status">{msg}</small>
-    </form>
-  );
-}
 export function MemberTools({ t, id }: { t: Copy; id: string }) {
   const [data, setData] = useState<Library>();
   const [work, setWork] = useState<{ title: string; body: string }>();

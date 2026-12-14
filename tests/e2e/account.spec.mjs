@@ -126,14 +126,6 @@ test('registration links only to the configured Stripe page, keeping the recover
     await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
     await expect(page).toHaveURL(/\/cont\?lang=ro$/);
     await expect(page.locator('[name=otp]')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Plată taxă' }).click();
-    await expect(page.locator('[name=otp]')).toBeVisible();
-    await expect(page).toHaveURL(/\/cont\?lang=ro$/);
-    const mailbox = new URL(baseURL);
-    mailbox.port = String(Number(mailbox.port) + 1);
-    const otp = await (await request.get(mailbox.origin + '/reader-code')).text();
-    await page.locator('[name=otp]').fill(otp);
-    await page.getByRole('button', { name: 'Confirmă emailul' }).click();
     const profilePay = page.getByRole('button', { name: 'Plată taxă' });
     await expect(profilePay).toBeVisible();
     const { reader } = await (await page.request.get('/api/account')).json();
