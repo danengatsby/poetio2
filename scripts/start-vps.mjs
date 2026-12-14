@@ -40,6 +40,7 @@ function cleanVisits() {
 function expireRequests() {
   try {
     if (db) cleanRequests(db);
+    db?.prepare('DELETE FROM reader_sessions WHERE expires_at <= ?').run(Date.now());
   } catch (error) {
     console.error('Order retention cleanup failed', error);
   }

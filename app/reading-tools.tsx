@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { sendAccount, useReader } from './reader-account';
 import { Bookmark, Share2, ImageDown } from 'lucide-react';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, withSiteLanguage } from '@/lib/site-language';
@@ -23,8 +24,10 @@ function subscribe(notify: () => void) {
   };
 }
 export function useFavorites() {
+  const { reader } = useReader();
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
   try {
+    if (reader) return reader.favorites;
     const items = JSON.parse(raw || '[]');
     if (Array.isArray(items)) return items.filter((id): id is string => typeof id === 'string');
   } catch {}
@@ -97,6 +100,8 @@ export default function ReadingTools({
 }) {
   const favorites = useFavorites(),
     saved = favorites.includes(poem.id);
+  const { reader, update } = useReader();
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [quote, setQuote] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -109,7 +114,31 @@ export default function ReadingTools({
     'Versos en imagen',
     'Versi in immagine',
   );
-  function toggle() {
+  async function toggle() {
+    if (reader) {
+      if (saving) return;
+      setSaving(true);
+      try {
+        const result = await sendAccount('favorite', { username: reader.username, poem: poem.id, saved: !saved });
+        update(result.reader);
+        setMessage('');
+      } catch {
+        setMessage(
+          pick(
+            l,
+            'Favorita nu s-a salvat. Verifică sesiunea.',
+            'Could not save. Check your session.',
+            'Échec. Vérifiez votre session.',
+            'Sitzung prüfen und erneut versuchen.',
+            'No se guardó. Comprueba tu sesión.',
+            'Salvataggio non riuscito. Controlla la sessione.',
+          ),
+        );
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     try {
       localStorage.setItem(
         key,
@@ -151,7 +180,7 @@ export default function ReadingTools({
     quote.trim().split('\n').length <= 8;
   return (
     <div className="reading-tools">
-      <button type="button" onClick={toggle} aria-pressed={saved}>
+      <button type="button" onClick={toggle} disabled={saving} aria-pressed={saved}>
         <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />
         {saved
           ? pick(l, 'Salvat', 'Saved', 'Enregistré', 'Gespeichert', 'Guardado', 'Salvato')

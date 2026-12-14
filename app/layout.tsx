@@ -1,3 +1,6 @@
+import { getPoemDb } from '@/db/binding';
+import { currentReader } from '@/db/readers';
+import { ReaderProvider } from './reader-account';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { isOwnerEmail } from '@/lib/access';
@@ -20,7 +23,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const language = await requestLanguage();
   const canAdmin = isOwnerEmail(await getAdminEmail());
   // The theme script runs before the page appears; the policy needs it to carry this page's nonce (proxy.ts).
-  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get(NONCE_HEADER) ?? undefined;
+  const cookie = requestHeaders.get('cookie');
+  const reader = cookie?.includes('__Host-poetio-reader=') ? await currentReader(getPoemDb(), cookie) : null;
   return (
     <html lang={language} suppressHydrationWarning>
       <body>
@@ -30,7 +36,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <link rel="icon" href="/favicon.ico" sizes="48x48" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <ThemeProvider nonce={nonce}>
-          <AdminVisibilityProvider visible={canAdmin}>{children}</AdminVisibilityProvider>
+          <AdminVisibilityProvider visible={canAdmin}>
+            <ReaderProvider initial={reader}>{children}</ReaderProvider>
+          </AdminVisibilityProvider>
         </ThemeProvider>
         <VisitTracker />
       </body>

@@ -225,6 +225,13 @@
       "when": 1797215078994,
       "tag": "0031_reading_and_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797221134313,
+      "tag": "0032_reader_accounts",
+      "breakpoints": true
     }
   ]
 }

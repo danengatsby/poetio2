@@ -75,6 +75,12 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 <strong>Comentariile.</strong> Numele pe care îl scrii și textul comentariului. Apar public numai după
                 aprobare. Temeiul este consimțământul tău (lit. a); le ștergem oricând ne ceri.
               </li>
+              <li id="cont">
+                Contul de cititor este opțional. Pentru autentificare și sincronizare păstrăm numele de utilizator, data
+                înscrierii, amprentele criptografice ale parolei și codului de recuperare, poemele favorite și data
+                salvării lor până la ștergerea contului. Folosim un cookie de sesiune necesar, valabil cel mult 7 zile.
+                Poți șterge contul din pagina Cont de cititor.
+              </li>
               <li id="vizite">
                 <strong>Statistica vizitelor.</strong> La fiecare pagină deschisă păstrăm adresa IP, pagina, ora,
                 browserul și localitatea aproximativă dedusă din IP, ca să știm ce se citește și să protejăm site-ul de
@@ -160,6 +166,12 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 <strong>Commentaires.</strong> Le nom que vous saisissez et le texte du commentaire. Ils ne deviennent
                 publics qu’après validation. La base légale est votre consentement (point a)&nbsp;; nous les supprimons
                 dès que vous le demandez.
+              </li>
+              <li id="cont">
+                Le compte lecteur est facultatif. Pour la connexion et la synchronisation, nous conservons votre
+                identifiant, la date d’inscription, les empreintes du mot de passe et du code de récupération, les
+                favoris et leur date d’ajout jusqu’à la suppression du compte. Le cookie de session nécessaire dure au
+                maximum 7 jours. Vous pouvez supprimer le compte depuis votre espace lecteur.
               </li>
               <li id="vizite">
                 <strong>Statistiques de visite.</strong> Pour chaque page ouverte, nous conservons l’adresse IP, la
@@ -252,6 +264,12 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 nach Freigabe öffentlich. Rechtsgrundlage ist Ihre Einwilligung (lit. a); wir löschen sie jederzeit auf
                 Ihre Anfrage.
               </li>
+              <li id="cont">
+                Das Leserkonto ist freiwillig. Für Anmeldung und Synchronisierung speichern wir Benutzername,
+                Registrierungsdatum, Prüfsummen von Passwort und Wiederherstellungscode sowie Favoriten mit
+                Speicherdatum bis zur Kontolöschung. Der notwendige Sitzungscookie gilt höchstens 7 Tage. Das Konto kann
+                im Leserkonto gelöscht werden.
+              </li>
               <li id="vizite">
                 <strong>Besuchsstatistik.</strong> Für jede geöffnete Seite speichern wir die IP-Adresse, die Seite, die
                 Uhrzeit, den Browser und den aus der IP abgeleiteten ungefähren Ort, um zu wissen, was gelesen wird, und
@@ -342,6 +360,12 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 <strong>Comentarios.</strong> El nombre que escribes y el texto del comentario. Solo se publican tras su
                 aprobación. La base jurídica es tu consentimiento (letra a); los borramos en cuanto nos lo pidas.
               </li>
+              <li id="cont">
+                La cuenta es opcional. Para iniciar sesión y sincronizar, guardamos el usuario, la fecha de registro,
+                las huellas criptográficas de la contraseña y del código de recuperación, y los favoritos con sus fechas
+                hasta que elimines la cuenta. La cookie de sesión necesaria dura hasta 7 días. Puedes eliminar la cuenta
+                desde tu perfil.
+              </li>
               <li id="vizite">
                 <strong>Estadísticas de visitas.</strong> Por cada página abierta guardamos la dirección IP, la página,
                 la hora, el navegador y la localidad aproximada deducida de la IP, para saber qué se lee y proteger el
@@ -429,6 +453,12 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 <strong>Commenti.</strong> Il nome che scrivi e il testo del commento. Diventano pubblici solo dopo
                 l’approvazione. La base giuridica è il tuo consenso (lettera a); li cancelliamo appena ce lo chiedi.
               </li>
+              <li id="cont">
+                L’account è facoltativo. Per l’accesso e la sincronizzazione conserviamo nome utente, data di
+                iscrizione, impronte crittografiche della password e del codice di recupero, preferiti e date di
+                salvataggio fino alla cancellazione. Il cookie di sessione necessario dura fino a 7 giorni. Puoi
+                eliminare l’account dalla tua pagina.
+              </li>
               <li id="vizite">
                 <strong>Statistiche delle visite.</strong> Per ogni pagina aperta conserviamo l’indirizzo IP, la pagina,
                 l’ora, il browser e la località approssimativa ricavata dall’IP, per sapere che cosa viene letto e
@@ -514,6 +544,11 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li>
                 <strong>Comments.</strong> The name you type and your comment. They become public only after approval.
                 The legal basis is your consent (a); we delete them whenever you ask.
+              </li>
+              <li id="cont">
+                Reader accounts are optional. To sign you in and sync your library, we keep your username, registration
+                date, password and recovery code hashes, saved poems and save dates until you delete your account. The
+                necessary session cookie lasts up to 7 days. You can delete your account on the reader account page.
               </li>
               <li id="vizite">
                 <strong>Visit statistics.</strong> For each page you open we keep your IP address, the page, the time,

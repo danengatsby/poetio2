@@ -1,4 +1,5 @@
 'use client';
+import { useReader } from './reader-account';
 import { trackReading } from './visit-tracker';
 import { useRef, useState } from 'react';
 import { type Discovery, playlists } from '@/lib/discovery';
@@ -23,6 +24,7 @@ export default function CollectionMenu({
   const [showRelated, setShowRelated] = useState(false);
   const [saved, setSaved] = useState(false);
   const favorites = useFavorites();
+  const { reader } = useReader();
   const titles = explore.titles.filter(item => !saved || favorites.includes(item.id));
   const titleLabel = pick(
     l,
@@ -150,15 +152,25 @@ export default function CollectionMenu({
         )}
         {saved && !titles.length && (
           <p>
-            {pick(
-              l,
-              'Folosește „Salvează” pentru a păstra poeme în acest browser.',
-              'Use Save to keep poems in this browser.',
-              'Enregistre des poèmes dans ce navigateur.',
-              'Speichere Gedichte in diesem Browser.',
-              'Guarda poemas en este navegador.',
-              'Salva poesie in questo browser.',
-            )}
+            {reader
+              ? pick(
+                  l,
+                  'Salvează un poem în cont pentru a-l regăsi aici.',
+                  'Save a poem to your account to find it here.',
+                  'Enregistrez un poème pour le retrouver ici.',
+                  'Speichere ein Gedicht, um es hier wiederzufinden.',
+                  'Guarda un poema en tu cuenta para verlo aquí.',
+                  'Salva una poesia per ritrovarla qui.',
+                )
+              : pick(
+                  l,
+                  'Folosește „Salvează” pentru a păstra poeme în acest browser.',
+                  'Use Save to keep poems in this browser.',
+                  'Enregistre des poèmes dans ce navigateur.',
+                  'Speichere Gedichte in diesem Browser.',
+                  'Guarda poemas en este navegador.',
+                  'Salva poesie in questo browser.',
+                )}
           </p>
         )}
         {titles.map(item => (

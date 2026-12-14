@@ -5,7 +5,8 @@ import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, siteCopy, SITE_LANGUAGES, withSiteLanguage } from '@/lib/site-language';
 import LanguageSelector from './language-selector';
 import SiteLogo from './site-logo';
-import { ShoppingCart } from 'lucide-react';
+import { useReader } from './reader-account';
+import { ShoppingCart, UserRound, CircleUserRound } from 'lucide-react';
 import { cartCount, useCart } from '@/lib/cart';
 import { ReaderOptions } from './reader-options';
 import { useAdminVisibility } from './admin-visibility';
@@ -35,6 +36,19 @@ export default function SiteHeader({
 }) {
   const count = cartCount(useCart());
   const canAdmin = useAdminVisibility();
+  const { reader } = useReader();
+  const account = reader
+    ? pick(language, 'Contul meu', 'My account', 'Mon compte', 'Mein Konto', 'Mi cuenta', 'Il mio account')
+    : pick(
+        language,
+        'Autentificare și înscriere',
+        'Sign in or register',
+        'Connexion ou inscription',
+        'Anmelden oder registrieren',
+        'Entrar o registrarse',
+        'Accedi o registrati',
+      );
+  const accountUrl = withSiteLanguage('/cont', language);
   const copy = siteCopy[language];
   const options = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -122,29 +136,35 @@ export default function SiteHeader({
           </option>
         ))}
       </select>
-      <details
-        className="site-options"
-        ref={options}
-        onKeyDown={event => {
-          if (event.key === 'Escape' && options.current?.open) {
-            event.preventDefault();
-            options.current.open = false;
-            options.current.querySelector('summary')?.focus();
-          }
-        }}
-      >
-        <summary>{pick(language, 'Opțiuni', 'Options', 'Options', 'Optionen', 'Opciones', 'Opzioni')}</summary>
-        <div className="site-options-panel">
-          <ThemeToggle language={language} />
-          {canAdmin && (
-            <a className="admin-entry" href="/admin">
-              {copy.administration}
-            </a>
-          )}
-          {!booksPage && !videoPage && !authorPage && !otherPage && <ReaderOptions language={language} />}
-          <a href={withSiteLanguage('/feed.xml', language)}>Poetio RSS</a>
-        </div>
-      </details>
+      <div className="header-account">
+        <a href={accountUrl} className="reader-entry" aria-label={account} title={account}>
+          {reader ? <CircleUserRound aria-hidden="true" size={22} /> : <UserRound aria-hidden="true" size={20} />}
+        </a>
+        <details
+          className="site-options"
+          ref={options}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && options.current?.open) {
+              event.preventDefault();
+              options.current.open = false;
+              options.current.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary>{pick(language, 'Opțiuni', 'Options', 'Options', 'Optionen', 'Opciones', 'Opzioni')}</summary>
+          <div className="site-options-panel">
+            <a href={accountUrl}>{account}</a>
+            <ThemeToggle language={language} />
+            {canAdmin && (
+              <a className="admin-entry" href="/admin">
+                {copy.administration}
+              </a>
+            )}
+            {!booksPage && !videoPage && !authorPage && !otherPage && <ReaderOptions language={language} />}
+            <a href={withSiteLanguage('/feed.xml', language)}>Poetio RSS</a>
+          </div>
+        </details>
+      </div>
     </header>
   );
 }

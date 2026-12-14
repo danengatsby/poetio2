@@ -494,3 +494,37 @@ export const readingEvents = sqliteTable(
   },
   t => [index('idx_reading_time').on(t.createdAt), index('idx_reading_session').on(t.sessionId, t.createdAt)],
 );
+
+// Reader credentials are independent of the owner authenticated by nginx.
+export const readers = sqliteTable('readers', {
+  id: text('id').primaryKey(),
+  username: text('username').notNull(),
+  nameKey: text('name_key').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  recoveryHash: text('recovery_hash').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+export const readerSessions = sqliteTable(
+  'reader_sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    readerId: text('reader_id')
+      .notNull()
+      .references(() => readers.id, { onDelete: 'cascade' }),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  t => [index('idx_reader_sessions_expiry').on(t.expiresAt), index('idx_reader_sessions_user').on(t.readerId)],
+);
+export const readerFavorites = sqliteTable(
+  'reader_favorites',
+  {
+    readerId: text('reader_id')
+      .notNull()
+      .references(() => readers.id, { onDelete: 'cascade' }),
+    poemId: text('poem_id')
+      .notNull()
+      .references(() => poems.id, { onDelete: 'cascade' }),
+    savedAt: integer('saved_at').notNull(),
+  },
+  t => [primaryKey({ columns: [t.readerId, t.poemId] }), index('idx_reader_favorites_poem').on(t.poemId)],
+);

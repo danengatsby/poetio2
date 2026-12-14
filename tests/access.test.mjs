@@ -73,3 +73,56 @@ test('nginx sends the owner header from one variable, set only behind the admini
   // The administration area, its named fallbacks, and the three upload addresses.
   assert.equal(protectedLocations, 6);
 });
+
+test('reader names are unique, sessions expire and password changes revoke every older session and code', async t => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { migrate } = await import('../scripts/migrate.mjs');
+  const { openDatabase } = await import('../server/vps-storage.mjs');
+  const { accountAction, currentReader, sessionCookie } = await tsImport('../db/readers.ts', import.meta.url);
+  const directory = mkdtempSync(join(tmpdir(), 'poetio-reader-'));
+  const file = join(directory, 'test.sqlite3');
+  await migrate(file, { create: true });
+  const db = openDatabase(file);
+  t.after(() => {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const username = 'Șoapta',
+    password = 'O colecție de versuri',
+    next = 'Noapte de primăvară';
+  const act = (action, fields = {}, cookie = null) =>
+    accountAction(db, { action, username, password, ...fields }, cookie, '192.0.2.42');
+  const signup = await act('register');
+  const first = sessionCookie(signup.token);
+  const second = sessionCookie((await act('login')).token);
+  await assert.rejects(act('register', { username: username.toLowerCase().normalize('NFD') }), { status: 409 });
+  const row = await db.prepare('select password_hash,recovery_hash from readers').first();
+  assert.match(row.password_hash, /^argon2id-v1\$/);
+  assert.ok(!JSON.stringify(row).includes(password));
+  assert.notEqual(row.recovery_hash, signup.recovery);
+  assert.equal(await currentReader(db, 'fake=' + signup.token), null);
+  assert.throws(() => requireOwner(new Request('https://poetio.cloud/api/admin', { headers: { cookie: first } })), {
+    status: 401,
+  });
+  await assert.rejects(act('change', { current: 'wrong', password: next }, first), { status: 401 });
+  const changed = await act('change', { current: password, password: next }, first);
+  for (const old of [first, second]) assert.equal(await currentReader(db, old), null);
+  await assert.rejects(act('login'), { status: 401 });
+  await assert.rejects(act('recover', { code: signup.recovery }), { status: 401 });
+  const third = sessionCookie(changed.token);
+  assert.equal((await currentReader(db, third)).username, username);
+  await db.prepare('UPDATE reader_sessions SET expires_at=0').run();
+  assert.equal(await currentReader(db, third), null);
+  await assert.rejects(act('delete', { password: next }, third), { status: 401 });
+  const resets = await Promise.allSettled([
+    act('recover', { code: changed.recovery }),
+    act('recover', { code: changed.recovery }),
+  ]);
+  assert.equal(resets.filter(r => r.status === 'fulfilled').length, 1);
+  const final = sessionCookie(resets.find(r => r.status === 'fulfilled').value.token);
+  await act('delete', {}, final);
+  assert.equal(await currentReader(db, final), null);
+  assert.equal((await db.prepare('SELECT count(*) n FROM reader_sessions').first()).n, 0);
+});
