@@ -352,6 +352,34 @@ def queue_requests(source, queue):
                     queue.execute("INSERT OR IGNORE INTO deliveries(order_id, role) VALUES (?, 'confirm')", (row["id"],))
 
 
+def queue_payments(source, queue):
+    # The source ledger is written in the same transaction as the Paid role.
+    if not source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stripe_payments'").fetchone():
+        return
+    with queue:
+        queue.execute("CREATE TABLE IF NOT EXISTS payment_cursor (last_seq INTEGER NOT NULL)")
+        if not queue.execute("SELECT 1 FROM payment_cursor").fetchone():
+            queue.execute("INSERT INTO payment_cursor VALUES (0)")
+        last = queue.execute("SELECT last_seq FROM payment_cursor").fetchone()
+        for row in source.execute("SELECT seq,session_id FROM stripe_payments WHERE mode='live' AND seq>? ORDER BY seq LIMIT 200", last):
+            queue.execute("INSERT OR IGNORE INTO deliveries(order_id,role) VALUES (?,'payment')", (row["session_id"],))
+            queue.execute("UPDATE payment_cursor SET last_seq=?", (row["seq"],))
+
+
+def payment_job(source, session):
+    return source.execute("""SELECT r.username FROM stripe_payments p JOIN readers r ON r.id=p.reader_id
+                             WHERE p.mode='live' AND p.amount=5000 AND p.currency='ron' AND p.session_id=?""", (session,)).fetchone()
+
+
+def compose_payment(row, config):
+    message = EmailMessage()
+    message["From"] = config["sender"]
+    message["To"] = mailbox(row["username"], "reader")
+    message["Subject"] = "Poetio · Plata de 50 RON a fost confirmată"
+    message.set_content(f"Am primit plata de 50 RON pentru contul tău Poetio. Îți poți verifica accesul la {config['site']}/cont")
+    return message
+
+
 def confirmation_job(source, request_id):
     """The request to email, or None once it is confirmed, expired or deleted."""
     request = source.execute(
@@ -363,21 +391,22 @@ def confirmation_job(source, request_id):
 
 
 def deliver_orders(source, queue, config, send, orders=True):
-    """Sends what is due; without the seller's address (orders=False) only the confirmation requests."""
+    """Sends what is due; without the seller's address only buyer and reader confirmations are sent."""
     delivered = failed = 0
     jobs = queue.execute(
-        "SELECT order_id, role FROM deliveries WHERE retry_at <= ? AND (role = 'confirm' OR ?) ORDER BY retry_at, rowid LIMIT 50",
+        "SELECT order_id, role FROM deliveries WHERE retry_at <= ? AND (role IN ('confirm','payment') OR ?) ORDER BY retry_at, rowid LIMIT 50",
         (time.time(), orders),
     ).fetchall()
     for order_id, role in jobs:
-        if role == "confirm":
-            request = confirmation_job(source, order_id)
+        if role in ("confirm", "payment"):
+            job, compose_notice = (confirmation_job, compose_confirm) if role == "confirm" else (payment_job, compose_payment)
+            request = job(source, order_id)
             if request is None:
                 with queue:
-                    queue.execute("DELETE FROM deliveries WHERE order_id = ? AND role = 'confirm'", (order_id,))
+                    queue.execute("DELETE FROM deliveries WHERE order_id = ? AND role = ?", (order_id, role))
                 continue
             try:
-                send(compose_confirm(request, config), config)
+                send(compose_notice(request, config), config)
             except (ValueError, MessageError, smtplib.SMTPException, OSError) as error:
                 print(f"Order request ({role}): {type(error).__name__}", file=sys.stderr)
                 with queue:
@@ -437,6 +466,7 @@ def order_notices(database, state, env, send):
             config["seller"] = seller_details(source, has_shop)
         queue_orders(source, queue, has_shop)
         queue_requests(source, queue)
+        queue_payments(source, queue)
         # Confirmation requests go to the buyer: they need the mail server, not the seller's address.
         mail = config or settings({**env, "POETIO_NOTIFY_TO": "-"})
         delivered, failed = deliver_orders(source, queue, mail, send, orders=bool(config)) if mail and has_shop else (0, 0)
@@ -524,7 +554,7 @@ def main():
         orders = confirmations = 0
         if ledger.exists():
             with closing(sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                orders = db.execute("SELECT COUNT(DISTINCT order_id) FROM deliveries WHERE role != 'confirm'").fetchone()[0]
+                orders = db.execute("SELECT COUNT(DISTINCT order_id) FROM deliveries WHERE role IN ('admin','buyer')").fetchone()[0]
                 confirmations = db.execute("SELECT COUNT(*) FROM deliveries WHERE role='confirm'").fetchone()[0]
         print(json.dumps({"pending": len(pending(args.database, load(args.state))), "orders": orders, "confirmations": confirmations}))
         return

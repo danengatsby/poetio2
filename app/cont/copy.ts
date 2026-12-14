@@ -119,6 +119,22 @@ export function readerCopy(language: SiteLanguage) {
       'Crea un account per scegliere come iscriverti.',
     ),
     role: t('Tip de cont', 'Account type', 'Type de compte', 'Kontotyp', 'Tipo de cuenta', 'Tipo di account'),
+    history: t(
+      'Istoricul plăților',
+      'Payment history',
+      'Historique des paiements',
+      'Zahlungsverlauf',
+      'Historial de pagos',
+      'Cronologia dei pagamenti',
+    ),
+    automatic: t(
+      'Contul devine Paid după confirmarea Stripe. Vei primi un email. Dacă ai plătit deja, nu plăti din nou.',
+      'Your account becomes Paid after Stripe confirms payment. We will email you. If you have already paid, do not pay again.',
+      'Le compte passe à Paid après confirmation par Stripe. Vous recevrez un email. Si vous avez déjà payé, ne payez pas à nouveau.',
+      'Nach Bestätigung durch Stripe wird Paid aktiviert. Du erhältst eine E-Mail. Wenn du bereits bezahlt hast, zahle nicht erneut.',
+      'La cuenta pasa a Paid cuando Stripe confirma el pago. Recibirás un correo. Si ya has pagado, no vuelvas a pagar.',
+      'Il conto diventa Paid dopo la conferma di Stripe. Riceverai un’email. Se hai già pagato, non pagare di nuovo.',
+    ),
     verification: t(
       'Administratorul activează Paid după verificarea plății. Dacă ai plătit deja, nu plăti din nou.',
       'The administrator activates Paid after verifying payment. If you have already paid, do not pay again.',

@@ -531,3 +531,41 @@ export const readerFavorites = sqliteTable(
   },
   t => [primaryKey({ columns: [t.readerId, t.poemId] }), index('idx_reader_favorites_poem').on(t.poemId)],
 );
+
+// Signing secrets never belong in the public shop settings.
+export const stripeSettings = sqliteTable('stripe_settings', {
+  mode: text('mode').primaryKey(),
+  url: text('url').notNull(),
+  linkId: text('link_id').notNull(),
+  secret: text('secret').notNull(),
+  enabled: integer('enabled').notNull(),
+});
+
+export const stripeTrials = sqliteTable('stripe_trials', {
+  seq: integer('seq').primaryKey({ autoIncrement: true }),
+  reference: text('reference').notNull().unique(),
+  paidAt: integer('paid_at'),
+});
+
+export const stripePayments = sqliteTable(
+  'stripe_payments',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    mode: text('mode').notNull(),
+    eventId: text('event_id').notNull().unique(),
+    sessionId: text('session_id').notNull().unique(),
+    readerId: text('reader_id').references(() => readers.id, { onDelete: 'set null' }),
+    trial: text('trial').references(() => stripeTrials.reference),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull(),
+    confirmedAt: integer('confirmed_at').notNull(),
+  },
+  table => [
+    index('stripe_payment_reader').on(table.readerId, table.seq),
+    index('stripe_payment_mode').on(table.mode, table.seq),
+    check(
+      'payment_environment',
+      sql`(${table.mode}='live' and ${table.trial} is null) or (${table.mode} in ('test','simulation') and ${table.readerId} is null and ${table.trial} is not null)`,
+    ),
+  ],
+);

@@ -272,3 +272,49 @@
   width: min(21rem, 100%);
   min-width: 0;
 }
+
+.stripe-panel {
+  margin: 1.5rem 0;
+  padding: clamp(0.85rem, 3vw, 1.5rem);
+  background: var(--card);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.stripe-panel .shop-admin-filters,
+.stripe-panel h2 {
+  margin: 0.5rem 0;
+}
+.stripe-panel article,
+.stripe-panel details {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+.stripe-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.stripe-panel a:not(.secondary-button) {
+  text-decoration: underline;
+}
+.stripe-panel form,
+.stripe-panel label,
+.stripe-panel input {
+  min-width: 0;
+  max-width: 100%;
+}
+.stripe-panel input {
+  width: 100%;
+}
+.stripe-panel .shop-admin-settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stripe-panel button,
+.stripe-panel a {
+  white-space: normal;
+  height: auto;
+}
+.stripe-trial {
+  padding: 0.25rem 1rem 1rem;
+  border-left: 3px solid var(--blue);
+}

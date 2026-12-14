@@ -1,4 +1,5 @@
 import { getPoemDb } from '@/db/binding';
+import { automaticPayments } from '@/db/stripe';
 import { getShopSettings } from '@/db/shop';
 import { requestLanguage } from '@/lib/request-language';
 import AccountPage from '../account-page';
@@ -14,6 +15,7 @@ export default async function RegistrationPayment() {
     <AccountPage
       initialLanguage={await requestLanguage()}
       initialMode="payment"
+      automatic={await automaticPayments(getPoemDb())}
       paymentUrl={(await getShopSettings(getPoemDb())).registration_url}
     />
   );

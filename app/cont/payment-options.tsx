@@ -5,12 +5,14 @@ import { ExternalLink } from 'lucide-react';
 export default function PaymentOptions({
   t,
   url,
+  automatic,
   onFree,
   reader,
   onRegister,
 }: {
   t: ReturnType<typeof readerCopy>;
   url: string;
+  automatic: boolean;
   onFree: () => void;
   reader: Reader | null;
   onRegister: () => void;
@@ -59,7 +61,7 @@ export default function PaymentOptions({
       </div>
       {reader && url && (
         <p className="payment-note">
-          <small>{t.verification}</small>
+          <small>{automatic ? t.automatic : t.verification}</small>
         </p>
       )}
       {!reader && (

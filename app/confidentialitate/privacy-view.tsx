@@ -80,8 +80,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 email, data înscrierii, amprentele criptografice ale parolei și codului de recuperare, poemele favorite
                 și data salvării lor până la ștergerea contului. Folosim un cookie de sesiune necesar, valabil cel mult
                 7 zile. Poți șterge contul din pagina Cont de cititor. Dacă alegi plata opțională, introduci datele de
-                plată direct pe pagina Stripe. Trimitem către Stripe referința contului pentru a identifica plata și
-                păstrăm data confirmării cât timp contul este Paid.
+                plată direct pe pagina Stripe. Trimitem către Stripe referința contului pentru a identifica plata.
+                Pentru istoric și confirmarea prin email păstrăm suma, moneda, data și identificatorii Stripe. La
+                ștergerea contului eliminăm legătura dintre acesta și plăți.
               </li>
               <li id="vizite">
                 <strong>Statistica vizitelor.</strong> La fiecare pagină deschisă păstrăm adresa IP, pagina, ora,
@@ -175,8 +176,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 récupération, les favoris et leur date d’ajout jusqu’à la suppression du compte. Le cookie de session
                 nécessaire dure au maximum 7 jours. Vous pouvez supprimer le compte depuis votre espace lecteur. Si vous
                 choisissez le paiement facultatif, vous saisissez vos informations de paiement directement sur Stripe.
-                Nous envoyons la référence du compte à Stripe pour identifier le paiement et conservons la date de
-                confirmation pendant la durée du statut Paid.
+                Nous envoyons la référence du compte à Stripe pour identifier le paiement. Pour l’historique et la
+                confirmation par email, nous conservons le montant, la devise, la date et les identifiants Stripe. La
+                suppression du compte le dissocie des paiements.
               </li>
               <li id="vizite">
                 <strong>Statistiques de visite.</strong> Pour chaque page ouverte, nous conservons l’adresse IP, la
@@ -274,8 +276,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 E-Mail-Adresse, Registrierungsdatum, Prüfsummen von Passwort und Wiederherstellungscode sowie Favoriten
                 mit Speicherdatum bis zur Kontolöschung. Der notwendige Sitzungscookie gilt höchstens 7 Tage. Das Konto
                 kann im Leserkonto gelöscht werden. Bei der optionalen Zahlung gibst du deine Zahlungsdaten direkt bei
-                Stripe ein. Wir übermitteln Stripe die Kontoreferenz zur Zuordnung der Zahlung und speichern das
-                Bestätigungsdatum für die Dauer des Paid-Status.
+                Stripe ein. Wir übermitteln Stripe die Kontoreferenz zur Zuordnung der Zahlung. Für den Verlauf und die
+                Bestätigung per E-Mail speichern wir Betrag, Währung, Datum und Stripe-IDs. Beim Löschen des Kontos
+                entfernen wir die Verknüpfung zu den Zahlungen.
               </li>
               <li id="vizite">
                 <strong>Besuchsstatistik.</strong> Für jede geöffnete Seite speichern wir die IP-Adresse, die Seite, die
@@ -373,7 +376,8 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 recuperación, y los favoritos con sus fechas hasta que elimines la cuenta. La cookie de sesión necesaria
                 dura hasta 7 días. Puedes eliminar la cuenta desde tu perfil. Si eliges el pago opcional, introduces los
                 datos de pago directamente en Stripe. Enviamos la referencia de la cuenta a Stripe para identificar el
-                pago y conservamos la fecha de confirmación mientras la cuenta sea Paid.
+                pago. Para el historial y la confirmación por correo guardamos el importe, la moneda, la fecha y los
+                identificadores de Stripe. Al borrar la cuenta eliminamos su vínculo con los pagos.
               </li>
               <li id="vizite">
                 <strong>Estadísticas de visitas.</strong> Por cada página abierta guardamos la dirección IP, la página,
@@ -467,8 +471,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 email, data di iscrizione, impronte crittografiche della password e del codice di recupero, preferiti e
                 date di salvataggio fino alla cancellazione. Il cookie di sessione necessario dura fino a 7 giorni. Puoi
                 eliminare l’account dalla tua pagina. Se scegli il pagamento facoltativo, inserisci i dati di pagamento
-                direttamente su Stripe. Inviamo a Stripe il riferimento dell’account per identificare il pagamento e
-                conserviamo la data di conferma finché l’account è Paid.
+                direttamente su Stripe. Inviamo a Stripe il riferimento dell’account per identificare il pagamento. Per
+                la cronologia e la conferma via email conserviamo importo, valuta, data e identificativi Stripe. Quando
+                elimini l’account, rimuoviamo il collegamento ai pagamenti.
               </li>
               <li id="vizite">
                 <strong>Statistiche delle visite.</strong> Per ogni pagina aperta conserviamo l’indirizzo IP, la pagina,
@@ -561,8 +566,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 email address, registration date, password and recovery code hashes, saved poems and save dates until
                 you delete your account. The necessary session cookie lasts up to 7 days. You can delete your account on
                 the reader account page. If you choose to pay, you enter payment details directly on Stripe. We send
-                Stripe your account reference to match the payment and keep the confirmation date while the account is
-                Paid.
+                Stripe your account reference to match the payment. For payment history and email confirmation, we store
+                the amount, currency, date and Stripe identifiers. Deleting your account removes the link between your
+                account and the payments.
               </li>
               <li id="vizite">
                 <strong>Visit statistics.</strong> For each page you open we keep your IP address, the page, the time,

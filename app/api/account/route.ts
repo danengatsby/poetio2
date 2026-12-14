@@ -1,4 +1,5 @@
 import { getPoemDb } from '@/db/binding';
+import { readerPayments } from '@/db/stripe';
 import { clientIp } from '@/db/client-ip';
 import { accountAction, currentReader, sessionCookie } from '@/db/readers';
 import { AppError, readJson, requireSameOrigin } from '@/lib/access';
@@ -13,7 +14,11 @@ function failure(error: unknown) {
 export async function GET(request: Request) {
   try {
     const reader = await currentReader(getPoemDb(), request.headers.get('cookie'));
-    return Response.json({ reader }, { headers });
+    const payments =
+      reader && new URL(request.url).searchParams.has('payments')
+        ? await readerPayments(getPoemDb(), reader.reference)
+        : undefined;
+    return Response.json({ reader, payments }, { headers });
   } catch (error) {
     return failure(error);
   }

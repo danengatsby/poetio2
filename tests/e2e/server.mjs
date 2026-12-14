@@ -43,6 +43,7 @@ const server = spawn(process.execPath, [join(root, 'scripts/start-vps.mjs')], {
     POETIO_BUILD_DIR: build,
     POETIO_PORT: String(port),
     POETIO_OWNER_EMAIL: OWNER_EMAIL,
+    POETIO_STRIPE_CONFIG_KEY: crypto.randomUUID().replaceAll('-', '').repeat(2),
     ANTHROPIC_API_KEY: '',
   },
 });

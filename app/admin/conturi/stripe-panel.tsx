@@ -1,0 +1,280 @@
+'use client';
+import { useEffect, useState } from 'react';
+import type { StripeAdmin } from '@/db/stripe';
+
+type Mode = StripeAdmin['mode'];
+export default function StripePanel() {
+  const [mode, setMode] = useState<Mode>('live');
+  const [offset, setOffset] = useState(0);
+  const [revision, reload] = useState(0);
+  const [data, setData] = useState<StripeAdmin>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const test = mode === 'test';
+  const view = data?.mode === mode ? data : undefined;
+  const trial = view?.trial;
+  const waiting = trial?.paidAt === null && view?.active;
+  useEffect(() => {
+    const abort = new AbortController();
+    async function load() {
+      try {
+        const res = await fetch(`/api/admin/stripe?mode=${mode}&offset=${offset}`, {
+          cache: 'no-store',
+          signal: abort.signal,
+        });
+        if (!res.ok) throw new Error();
+        const info = await res.json();
+        if (!abort.signal.aborted) setData(info);
+      } catch {
+        if (!abort.signal.aborted) setError('Nu s-au putut încărca plățile. Reîncearcă.');
+      }
+    }
+    void load();
+    const timer = waiting
+      ? window.setInterval(() => {
+          if (!document.hidden) void load();
+        }, 5000)
+      : undefined;
+    window.addEventListener('focus', load);
+    return () => {
+      abort.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', load);
+    };
+  }, [mode, offset, revision, waiting]);
+  async function submit(action: string, fields: Record<string, unknown> = {}) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/admin/stripe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, mode, ...fields }),
+      });
+      if (!res.ok) {
+        setError((await res.json()).error);
+        return;
+      }
+      setOffset(0);
+      reload(n => n + 1);
+      setNotice(
+        action === 'simulate'
+          ? 'Simulare reușită. Nu s-au încasat bani și nu s-a trimis email.'
+          : action === 'start'
+            ? 'Contul de probă este gata.'
+            : action === 'disable'
+              ? 'Confirmarea automată este oprită.'
+              : 'Setări salvate. Verifică livrarea evenimentului în Stripe.',
+      );
+    } catch {
+      setError('Verifică conexiunea și reîncearcă.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="stripe-panel" id="stripe" aria-label="Plăți Stripe">
+      <div className="shop-admin-card-top">
+        <h2>Plăți Stripe</h2>
+        <div className="shop-admin-filters">
+          {(['test', 'live'] as const).map(item => (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              key={item}
+              aria-pressed={mode === item}
+              onClick={() => {
+                setMode(item);
+                setOffset(0);
+                setError('');
+                setNotice('');
+              }}
+            >
+              {item.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div role="status">{notice}</div>
+      {view && (
+        <div key={mode}>
+          <p>
+            <strong>{test ? 'TEST · Conturi de probă' : 'LIVE · Plăți reale'}</strong> ·{' '}
+            {view.active ? 'Webhook activ' : test ? 'Stripe neconectat' : 'Activare manuală'}
+          </p>
+          {test && (
+            <div className="stripe-trial">
+              <p>
+                Testezi aici, separat de site-ul public. Cititorii continuă să vadă plata reală. Nu trimitem emailuri de
+                test.
+              </p>
+              {trial && (
+                <p aria-live="polite">
+                  Cont de probă #{trial.seq} · <strong>{trial.paidAt ? 'Paid' : 'Free'}</strong>
+                </p>
+              )}
+              <div className="shop-admin-filters">
+                {trial && trial.paidAt === null && (
+                  <>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy}
+                      onClick={() => void submit('simulate', { reference: trial.reference })}
+                    >
+                      Simulează local 50 RON
+                    </button>
+                    {view.active && (
+                      <a
+                        className="secondary-button"
+                        href={view.url + '?client_reference_id=' + trial.reference}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Plătește în Stripe TEST ↗
+                      </a>
+                    )}
+                  </>
+                )}
+                <button type="button" className="secondary-button" disabled={busy} onClick={() => void submit('start')}>
+                  Începe un test nou
+                </button>
+              </div>
+              {trial?.paidAt && (
+                <details>
+                  <summary>Previzualizare email de confirmare</summary>
+                  <p>Poetio · Plata de 50 RON a fost confirmată</p>
+                  <p>
+                    Am primit plata de 50 RON pentru contul tău Poetio. Îți poți verifica accesul la
+                    https://poetio.cloud/cont
+                  </p>
+                </details>
+              )}
+            </div>
+          )}
+          {view.changed && <p role="alert">Linkul LIVE s-a schimbat. Verifică ID-ul înainte de reactivare.</p>}
+          <details>
+            <summary>Configurează Stripe {mode.toUpperCase()}</summary>
+            <p>
+              În{' '}
+              <a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener noreferrer">
+                Stripe Workbench ↗
+              </a>{' '}
+              alege mediul {mode.toUpperCase()} și creează o destinație webhook pentru ambele evenimente de mai jos.
+              Folosește o plată unică de 50 RON, fără modificarea cantității.
+            </p>
+            <code>checkout.session.completed</code>
+            <br />
+            <code>checkout.session.async_payment_succeeded</code>
+            <form
+              method="post"
+              className="editor-fields shop-admin-settings"
+              autoComplete="off"
+              onSubmit={event => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const fields = Object.fromEntries(new FormData(form));
+                (form.elements.namedItem('secret') as HTMLInputElement).value = '';
+                void submit('enable', fields);
+              }}
+            >
+              <label>
+                Adresă webhook
+                <input
+                  readOnly
+                  value={'https://poetio.cloud/api/stripe/webhook/' + mode}
+                  onFocus={e => e.target.select()}
+                />
+              </label>
+              {test ? (
+                <label>
+                  Link de plată TEST
+                  <input
+                    name="url"
+                    type="url"
+                    required
+                    defaultValue={view.url}
+                    placeholder="https://buy.stripe.com/test_…"
+                  />
+                </label>
+              ) : (
+                <label>
+                  Link LIVE din <a href="/admin/magazin#inscriere">setările magazinului</a>
+                  <input name="url" readOnly value={view.url} />
+                </label>
+              )}
+              <label>
+                ID Payment Link
+                <input key={view.linkId} name="linkId" required defaultValue={view.linkId} placeholder="plink_…" />
+              </label>
+              <label>
+                Secret de semnare {view.configured ? '· Lasă gol pentru a-l păstra' : ''}
+                <input
+                  name="secret"
+                  type="password"
+                  autoComplete="new-password"
+                  required={!view.configured}
+                  placeholder="whsec_…"
+                />
+              </label>
+              <div className="shop-admin-filters">
+                <button type="submit" className="primary-button" disabled={busy || (!test && !view.url)}>
+                  Salvează și activează {mode.toUpperCase()}
+                </button>
+                {view.active && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => void submit('disable')}
+                  >
+                    Oprește webhook-ul
+                  </button>
+                )}
+              </div>
+            </form>
+          </details>
+          <details open={test}>
+            <summary>Istoricul plăților confirmate · {mode.toUpperCase()}</summary>
+            {!view.rows.length && <p>Nu există plăți confirmate în acest mod.</p>}
+            {view.rows.map(row => (
+              <article key={row.seq}>
+                <strong>{row.email || (row.trial ? 'Cont de probă #' + row.trial : 'Cont șters')}</strong> ·{' '}
+                {row.amount / 100} {row.currency.toUpperCase()} ·{' '}
+                {row.mode === 'simulation' ? 'Simulare locală' : 'Stripe ' + row.mode.toUpperCase()}
+                <br />
+                <small>
+                  {new Date(row.confirmedAt).toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })} · Paid
+                </small>
+                {row.mode !== 'simulation' && (
+                  <div>
+                    <code>{row.session}</code>
+                  </div>
+                )}
+              </article>
+            ))}
+            <div className="shop-admin-filters">
+              {offset > 0 && (
+                <button className="secondary-button" onClick={() => setOffset(offset - 20)}>
+                  Mai noi
+                </button>
+              )}
+              <button className="secondary-button" onClick={() => reload(n => n + 1)}>
+                Actualizează istoricul
+              </button>
+              {view.more && (
+                <button className="secondary-button" onClick={() => setOffset(offset + 20)}>
+                  Mai vechi
+                </button>
+              )}
+            </div>
+          </details>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -129,6 +129,31 @@ class NoticeTests(unittest.TestCase):
     def mail(self, env=ENV, send=None):
         return module.order_notices(self.database, self.state, env, send or (lambda message, _: self.sent.append(message)))
 
+    def test_only_confirmed_live_reader_payments_retry_once_without_disclosing_session(self):
+        self.create_shop()
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("CREATE TABLE readers(id TEXT PRIMARY KEY, username TEXT)")
+            db.execute("INSERT INTO readers VALUES ('r', 'reader@example.org')")
+            db.executescript((Path(__file__).parent.parent / 'drizzle' / '0035_stripe_payments.sql').read_text())
+            db.execute("INSERT INTO stripe_trials(reference) VALUES ('trial')")
+            for mode in ('simulation', 'test', 'live', 'deleted'):
+                db.execute("""INSERT INTO stripe_payments(mode,event_id,session_id,reader_id,trial,amount,currency,confirmed_at)
+                    VALUES (?,?,?,?,?,5000,'ron',123)""", ('live' if mode == 'deleted' else mode, mode, 'cs_'+mode,
+                    'r' if mode == 'live' else None, 'trial' if mode in ('simulation','test') else None))
+        def offline(*_):
+            raise OSError()
+        self.assertEqual(self.mail(send=offline)['failed'], 1)
+        self.assertEqual(self.mail()['pending'], 1)
+        with closing(sqlite3.connect(self.state.with_name('order-mail.sqlite3'))) as db, db:
+            db.execute("UPDATE deliveries SET retry_at=0")
+        self.assertEqual(self.mail()['delivered'], 1)
+        self.assertEqual(self.mail()['pending'], 0)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.sent[0]['To'], 'reader@example.org')
+        self.assertIn('50 RON', self.sent[0]['Subject'])
+        self.assertIn('https://poetio.cloud/cont', self.sent[0].get_content())
+        self.assertNotIn('cs_live', self.sent[0].as_string())
+
     def test_order_confirmations_are_separate_and_only_for_new_orders(self):
         self.create_shop()
         self.order(1001)

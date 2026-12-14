@@ -60,13 +60,13 @@ export function requireSafeMutation(request: Request) {
   }
 }
 
-export async function readJson(request: Request, limit = 320_000) {
+export async function readBytes(request: Request, limit: number) {
   if (Number(request.headers.get('content-length') || 0) > limit) throw new AppError(413, 'Poemul este prea lung.');
   const reader = request.body?.getReader();
   if (!reader) throw new AppError(400, 'Cererea este goală.');
-  const decoder = new TextDecoder();
+  const chunks: Uint8Array[] = [];
   let size = 0;
-  let text = '';
+
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -75,9 +75,19 @@ export async function readJson(request: Request, limit = 320_000) {
       await reader.cancel();
       throw new AppError(413, 'Poemul este prea lung.');
     }
-    text += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
-  text += decoder.decode();
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+export async function readJson(request: Request, limit = 320_000) {
+  const text = new TextDecoder().decode(await readBytes(request, limit));
   try {
     return JSON.parse(text);
   } catch {

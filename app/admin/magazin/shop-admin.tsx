@@ -378,6 +378,9 @@ export default function ShopAdmin() {
           </fieldset>
           <fieldset id="inscriere">
             <legend>Înscrierea cititorilor</legend>
+            <p>
+              <a href="/admin/conturi#stripe">Plăți Stripe · TEST / LIVE și istoric</a>
+            </p>
             <a href="https://dashboard.stripe.com/payment-links/create" target="_blank" rel="noopener noreferrer">
               Creează linkul în Stripe ↗
             </a>

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { roleLabel, registrationFee, emailLimit } from '@/lib/reader';
 import type { AccountSummary } from '@/db/reader-admin';
+import StripePanel from './stripe-panel';
 import ShopAdminFrame from '../shop-admin-frame';
 
 const when = (value: number) =>
@@ -73,12 +74,13 @@ export default function ReaderAdmin({ email }: { email: string }) {
           </p>
         </div>
       </div>
+      <StripePanel />
       <p>
-        Cititorii încep cu un cont Free. În{' '}
+        Pentru activare manuală, în{' '}
         <a href="https://dashboard.stripe.com/payments" target="_blank" rel="noopener noreferrer">
           Stripe ↗
         </a>
-        , verifică încasarea de {registrationFee} și referința cititorului din sesiunea de plată înainte de activarea
+        verifică încasarea de {registrationFee} și referința cititorului din sesiunea de plată înainte de activarea
         Paid.
       </p>
       <form

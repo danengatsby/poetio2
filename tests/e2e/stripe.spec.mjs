@@ -1,0 +1,153 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import { test, expect } from './test.mjs';
+import { fixtureShop, OWNER_EMAIL } from './fixture.mjs';
+
+test('Stripe simulation, authenticated test and live events, duplicate delivery and revocation', async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const admin = await browser.newPage({
+    baseURL,
+    extraHTTPHeaders: { 'x-poetio-owner': OWNER_EMAIL },
+    viewport: { width: 360, height: 800 },
+  });
+  const headers = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
+  const api = '/api/admin/stripe';
+  const change = data => request.post(api, { headers, data });
+  const state = async mode => (await request.get(api + '?mode=' + mode, { headers })).json();
+  const link = 'https://buy.stripe.com/fixtureLive';
+  const key = () => 'whsec_' + randomBytes(20).toString('hex');
+  const live = key(),
+    sandbox = key();
+  const enable = { action: 'enable', mode: 'live', secret: live, url: link, linkId: 'plink_RealFixture' };
+  const id = () => randomBytes(14).toString('hex');
+  const post = async (mode, event, secret = live, age = 0) => {
+    const t = Math.floor(Date.now() / 1000) - age;
+    const data = JSON.stringify(event, null, 2);
+    const digest = createHmac('sha256', secret)
+      .update(t + '.' + data)
+      .digest('hex');
+    return (
+      await request.post('/api/stripe/webhook/' + mode, {
+        data,
+        headers: { 'content-type': 'application/json', 'stripe-signature': 't=' + t + ',v1=bad,v1=' + digest },
+      })
+    ).status();
+  };
+  try {
+    expect((await request.get(api + '?mode=live')).status()).toBe(401);
+    expect((await request.post(api, { data: enable })).status()).toBe(401);
+    expect(
+      (await request.post(api, { headers: { ...headers, Origin: 'https://outside.test' }, data: enable })).status(),
+    ).toBe(403);
+    expect(
+      (await request.put('/api/admin/shop', { headers, data: { ...fixtureShop, registration_url: link } })).ok(),
+    ).toBeTruthy();
+    await admin.goto('/admin/conturi');
+    const panel = admin.locator('#stripe');
+    await panel.getByRole('button', { name: 'TEST', exact: true }).click();
+    await panel.getByText('Începe un test nou').click();
+    await expect(panel.locator('.stripe-trial')).toContainText('Free');
+    await panel.getByText('Simulează local 50 RON').click();
+    await expect(panel.locator('.stripe-trial')).toContainText('Paid');
+    await expect(panel.locator('article').first()).toContainText('Simulare locală');
+    await panel.getByText('Configurează Stripe TEST').click();
+    await expect(panel.getByLabel('Adresă webhook')).toHaveValue('https://poetio.cloud/api/stripe/webhook/test');
+    expect(await admin.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    expect((await change({ ...enable, mode: 'test' })).status()).toBe(400);
+    await panel.getByLabel('Link de plată TEST').fill('https://buy.stripe.com/test_sandbox');
+    await panel.getByLabel('ID Payment Link').fill('plink_TestFixture');
+    await panel.getByLabel(/Secret de semnare/).fill(sandbox);
+    await panel.getByRole('button', { name: 'Salvează și activează TEST' }).click();
+    await expect(panel).toContainText('Webhook activ');
+    await panel.getByText('Începe un test nou').click();
+    await expect(panel.getByText('Plătește în Stripe TEST')).toBeVisible();
+    const info = await state('test');
+    expect(JSON.stringify(info)).not.toContain(sandbox);
+    expect((await change(enable)).ok()).toBeTruthy();
+    expect(JSON.stringify(await state('live'))).not.toContain(live);
+    const registration = await page.request.post('/api/account', {
+      headers: { Origin: baseURL },
+      data: {
+        action: 'register',
+        familyName: 'Poet',
+        givenName: 'Ana',
+        email: id() + '@example.test',
+        password: 'Versuri9',
+      },
+    });
+    expect(registration.status()).toBe(200);
+    const reader = (await registration.json()).reader;
+    await page.goto('/cont/plata?lang=ro');
+    await expect(page.locator('.payment-note')).toContainText('după confirmarea Stripe');
+    const account = async () => (await page.request.get('/api/account?payments=1')).json();
+    const session = {
+      object: 'checkout.session',
+      id: 'cs_live_' + id(),
+      livemode: true,
+      mode: 'payment',
+      currency: 'ron',
+      amount_total: 5000,
+      payment_link: enable.linkId,
+      payment_status: 'paid',
+      client_reference_id: reader.reference,
+    };
+    const event = (fields = {}, props = {}) => ({
+      object: 'event',
+      id: 'evt_' + id(),
+      livemode: true,
+      type: 'checkout.session.completed',
+      data: { object: { ...session, ...fields } },
+      ...props,
+    });
+    const trial = event(
+      {
+        livemode: false,
+        id: 'cs_test_' + id(),
+        payment_link: 'plink_TestFixture',
+        client_reference_id: info.trial.reference,
+      },
+      { livemode: false },
+    );
+    expect(await post('test', trial, sandbox)).toBe(200);
+    expect((await state('test')).trial.paidAt).toBeGreaterThan(0);
+    expect(await post('live', trial)).toBe(400);
+    expect(await post('live', event(), sandbox)).toBe(400);
+    expect(await post('live', event(), live, 360)).toBe(400);
+    expect(await post('live', event({ currency: 'eur' }))).toBe(400);
+    expect(await post('live', event({ amount_total: 50 }))).toBe(400);
+    expect(await post('live', event({ client_reference_id: crypto.randomUUID() }))).toBe(400);
+    expect(await post('live', event({ payment_link: 'plink_other' }))).toBe(200);
+    expect(await post('live', event({ payment_status: 'unpaid' }))).toBe(200);
+    expect((await state('live')).rows.length).toBe(0);
+    expect((await account()).reader.role).toBe('free');
+    const settled = event({}, { type: 'checkout.session.async_payment_succeeded' });
+    expect(await post('live', settled)).toBe(200);
+    expect(await post('live', settled)).toBe(200);
+    expect(await post('live', event())).toBe(200);
+    const result = await account();
+    expect(result.reader.role).toBe('paid');
+    expect(result.payments).toHaveLength(1);
+    expect((await state('live')).rows).toHaveLength(1);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('.reader-role strong')).toHaveText('Paid');
+    await page.getByRole('button', { name: 'Contul meu' }).click();
+    await page.getByText('Istoricul plăților').click();
+    await expect(page.locator('.reader-account details')).toContainText('50 RON');
+    const readers = (await (await request.get('/api/admin/readers', { headers })).json()).readers;
+    const paidAt = readers.find(r => r.id === reader.reference).paidAt;
+    expect(
+      (await request.put('/api/admin/readers', { headers, data: { id: reader.reference, role: 'free', paidAt } })).ok(),
+    ).toBeTruthy();
+    expect(await post('live', settled)).toBe(200);
+    expect((await account()).reader.role).toBe('free');
+    expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBeTruthy();
+    expect(await post('live', event())).toBe(503);
+  } finally {
+    await admin.close();
+    for (const mode of ['live', 'test']) await change({ mode, action: 'disable' });
+    await request.put('/api/admin/shop', { headers, data: fixtureShop });
+  }
+});

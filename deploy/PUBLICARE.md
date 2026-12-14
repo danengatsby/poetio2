@@ -141,3 +141,18 @@ sudo install -m 0755 /var/www/Poetio/current/scripts/notify-comments.py /usr/loc
 ## Conturile cititorilor
 
 În `/admin/conturi`, administratorul caută după adresa de email sau referința cititorului. Fiecare cont nou este Free. Linkul către Stripe include referința în `client_reference_id`. După verificarea unei plăți reușite pentru înscrierea Poetio de 50 RON și a referinței din sesiunea Stripe, alege „Activează Paid” și confirmă. Reîncărcarea profilului arată noul statut. Deschiderea linkului nu schimbă tipul de cont. Revenirea la Free se face tot manual și nu rambursează tranzacția. Drepturile Admin sunt rezervate identității autentificate de nginx.
+
+## Plăți Stripe pentru conturile de cititor
+
+Serviciul citește `POETIO_STRIPE_CONFIG_KEY` din `/etc/poetio/runtime.env` (root, 0600). La prima instalare generează local 32 de octeți aleatori în format hexazecimal pentru această variabilă. Păstrează cheia separat de baza de date. Dacă se pierde, reintrodu secretele webhook după instalarea cheii noi. Scriptul de notificări trebuie actualizat conform secțiunii de mai sus.
+
+În [/admin/conturi](https://poetio.cloud/admin/conturi#stripe), TEST folosește conturi de probă. Simularea locală semnează un eveniment sintetic și arată o previzualizare a mesajului. Nu face solicitări către Stripe. Linkul public de pe site rămâne LIVE.
+
+În [Stripe Workbench](https://dashboard.stripe.com/webhooks), pentru fiecare mediu, creează separat o destinație webhook pentru evenimentele contului propriu, cu obiect complet, pentru `checkout.session.completed` și `checkout.session.async_payment_succeeded`.
+
+- TEST folosește `https://poetio.cloud/api/stripe/webhook/test` și un link Stripe de test.
+- LIVE folosește `https://poetio.cloud/api/stripe/webhook/live` și linkul public din Magazin.
+
+În panou completează ID-ul Payment Link (`plink_…`) pentru taxa fixă de 50 RON și secretul de semnare (`whsec_…`) al destinației corespunzătoare. Nu folosi cheia API. Verifică mai întâi în TEST cu un cont de probă nou și butonul Stripe TEST. Un eveniment demonstrativ generic din Workbench nu conține referința contului. Verifică în Stripe livrarea cu succes, apoi în Poetio istoricul și trecerea la Paid. Schimbarea linkului LIVE suspendă automatizarea până la verificarea setărilor. Pentru trecerea la activare manuală, oprește webhook-ul în panou și dezactivează destinația în Stripe.
+
+Istoricul înregistrează sesiunile confirmate prin webhook. Evenimentele duplicate nu reactivează un cont retrogradat. Pentru LIVE, serviciul de email citește adresa din cont și reîncearcă după cinci minute la o eroare SMTP. Pentru restituiri și contestații, verifică plata în Stripe și actualizează manual accesul dacă este cazul.

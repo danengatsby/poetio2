@@ -17,14 +17,52 @@ export default function AccountPage({
   initialLanguage,
   initialMode,
   paymentUrl,
+  automatic,
 }: {
   initialLanguage: SiteLanguage;
   initialMode: GuestMode | 'payment';
   paymentUrl: string;
+  automatic: boolean;
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const { reader, update } = useReader();
   const [mode, setMode] = useState<Mode>(reader && initialMode !== 'payment' ? 'profile' : initialMode);
+  const [history, setHistory] = useState<{
+    reference: string;
+    payments: { amount: number; currency: string; confirmedAt: number }[];
+  }>();
+  const reference = reader?.reference;
+  const role = reader?.role;
+  useEffect(() => {
+    if (!reference || (mode !== 'payment' && mode !== 'profile')) return;
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const res = await fetch('/api/account?payments=1', { cache: 'no-store', signal: controller.signal });
+        if (!res.ok) return;
+        const next = await res.json();
+        if (!controller.signal.aborted && next.reader?.reference === reference) {
+          if (role !== next.reader.role) update(next.reader);
+          setHistory({ reference: next.reader.reference, payments: next.payments });
+        }
+      } catch {
+        /* Keep the recovery code visible while offline. */
+      }
+    }
+    void refresh();
+    const timer =
+      mode === 'payment' && automatic && role === 'free'
+        ? window.setInterval(() => {
+            if (!document.hidden) void refresh();
+          }, 8000)
+        : undefined;
+    window.addEventListener('focus', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [automatic, mode, reference, role, update]);
   const [busy, setBusy] = useState(false);
   const [visible, show] = useState(false);
   const [error, setError] = useState('');
@@ -51,7 +89,7 @@ export default function AccountPage({
     }
     if (next === 'register' || next === 'recover') url.searchParams.set('mode', next);
     else url.searchParams.delete('mode');
-    history.replaceState(history.state, '', url);
+    window.history.replaceState(window.history.state, '', url);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,6 +201,7 @@ export default function AccountPage({
           )}
           {mode === 'payment' && (
             <PaymentOptions
+              automatic={automatic}
               t={t}
               url={paymentUrl}
               reader={reader}
@@ -197,6 +236,17 @@ export default function AccountPage({
                     </button>
                   )}
                   {reader.role === 'paid' && <p>{t.paid}</p>}
+                  {history?.reference === reader.reference && history.payments.length > 0 && (
+                    <details>
+                      <summary>{t.history}</summary>
+                      {history.payments.map((item, index) => (
+                        <p key={index}>
+                          {new Date(item.confirmedAt).toLocaleDateString(language)} · Stripe · {item.amount / 100}{' '}
+                          {item.currency.toUpperCase()}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   <button type="submit" className="secondary-button" disabled={busy}>
                     {t.logout}
                   </button>
