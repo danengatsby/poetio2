@@ -33,3 +33,34 @@ export function clockTime(seconds: number) {
     ? Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
     : '';
 }
+
+import { pick } from './site-language';
+import type { SiteLanguage } from './poem-types';
+
+// The same permanent playlist address works across languages and title changes.
+export const playlists = [
+  {
+    id: 'iubire',
+    stems: ['iubir', 'iubesc', 'iubest', 'dragost', 'sarut'],
+    label: (l: SiteLanguage) => pick(l, 'Iubire', 'Love', 'Amour', 'Liebe', 'Amor', 'Amore'),
+  },
+  {
+    id: 'noapte',
+    stems: ['noapt', 'stele', 'luna', 'nopti', 'visur'],
+    label: (l: SiteLanguage) =>
+      pick(
+        l,
+        'Nopți și vise',
+        'Nights and dreams',
+        'Nuits et rêves',
+        'Nächte und Träume',
+        'Noches y sueños',
+        'Notti e sogni',
+      ),
+  },
+  {
+    id: 'amintiri',
+    stems: ['amintir', 'amintesc', 'amintest', 'copilar', 'trecut'],
+    label: (l: SiteLanguage) => pick(l, 'Amintiri', 'Memories', 'Souvenirs', 'Erinnerungen', 'Recuerdos', 'Ricordi'),
+  },
+];

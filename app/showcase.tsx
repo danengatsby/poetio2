@@ -1,5 +1,7 @@
 'use client';
 // GET navigation keeps the reading selection in the URL.
+import RelatedLinks from '@/app/related-links';
+import type { Suggestion } from '@/db/related-reading';
 import { useEffect, useState } from 'react';
 import { collectionHref, collectionPageHref, POEM_PAGE_SIZE, type PoemCollection } from '@/lib/poem-collection';
 import type { SiteLanguage } from '@/lib/poem-types';
@@ -11,7 +13,8 @@ import usePoemReadingPreferences from './use-poem-reading-preferences';
 import PoemComments from './poem-comments';
 import CollectionMenu from './collection-menu';
 import ReadingTools, { Verses } from './reading-tools';
-import { resultCount, type Discovery } from '@/lib/discovery';
+import { trackReading } from './visit-tracker';
+import { playlists, resultCount, type Discovery } from '@/lib/discovery';
 import { foldSearch } from '@/lib/search-normalization';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
@@ -27,11 +30,13 @@ function continueQueue(id: string) {
 }
 
 export default function Showcase({
+  recommendations,
   collection,
   explore,
   canAdmin,
   initialPoem,
 }: {
+  recommendations?: Record<string, Suggestion[]>;
   collection: PoemCollection;
   explore: Discovery;
   canAdmin: boolean;
@@ -40,8 +45,10 @@ export default function Showcase({
   const { poems, filters, page, pages, total } = collection;
   const language = filters.language,
     copy = siteCopy[language];
-  const filtered = Boolean(filters.q || filters.theme || filters.topic || filters.translation !== 'all');
-  const reset = collectionHref({ ...filters, q: '', theme: '', topic: '', translation: 'all' });
+  const filtered = Boolean(
+    filters.playlist || filters.q || filters.theme || filters.topic || filters.translation !== 'all',
+  );
+  const reset = collectionHref({ ...filters, playlist: undefined, q: '', theme: '', topic: '', translation: 'all' });
   const searchLabel = pick(
     language,
     'Caută în Poetio',
@@ -51,7 +58,9 @@ export default function Showcase({
     'Buscar en Poetio',
     'Cerca in Poetio',
   );
-  const [continuous, setContinuous] = useState(false);
+  const playlist = playlists.find(p => p.id === filters.playlist);
+  const [reading, setReading] = useState(false);
+  const [continuous, setContinuous] = useState(!!playlist);
   const [playId, setPlayId] = useState<string>();
   const [selectedId, setSelectedId] = useState(initialPoem);
   // ?poem= holds the poem's title address; older links hold its id. Both name the same poem.
@@ -60,6 +69,7 @@ export default function Showcase({
   const recording = selected && poemRecording(selected, selected.language);
   useEffect(() => {
     const restore = () => {
+      setReading(false);
       setPlayId(undefined);
       setSelectedId(new URL(location.href).searchParams.get('poem') ?? initialPoem);
     };
@@ -67,7 +77,8 @@ export default function Showcase({
     return () => window.removeEventListener('popstate', restore);
   }, [initialPoem]);
   const current = selected?.id;
-  const sequence = filtered || !explore.titles.length ? poems : explore.titles;
+  const titles = new Map(explore.titles.map(t => [t.id, t]));
+  const sequence = !titles.size ? poems : (collection.sequence?.flatMap(id => titles.get(id) ?? []) ?? explore.titles);
   const position = sequence.findIndex(item => item.id === current);
   const previous = sequence[position - 1],
     next = sequence[position + 1];
@@ -87,6 +98,7 @@ export default function Showcase({
       active.parentElement.scrollTop = Math.max(0, active.offsetTop - active.parentElement.clientHeight / 2);
   }, [current]);
   function choose(id: string, href: string, play = false) {
+    if (!play) trackReading('select', id, language);
     if (!poems.some(item => item.id === id)) {
       if (play) continueQueue(id);
       location.assign(href);
@@ -95,8 +107,10 @@ export default function Showcase({
     history.pushState(history.state, '', href);
     setPlayId(play ? id : undefined);
     setSelectedId(id);
+    if (matchMedia('(max-width:760px)').matches) setReading(true);
     requestAnimationFrame(() => {
       const article = document.getElementById('selected-poem');
+      if (article && matchMedia('(max-width:760px)').matches) article.focus({ preventScroll: true });
       if (article && article.getBoundingClientRect().top < 0) article.scrollIntoView({ block: 'start' });
     });
   }
@@ -133,7 +147,7 @@ export default function Showcase({
       <main id="main" lang={language}>
         <section id="collection" className="collection shell" aria-label={copy.poems}>
           <div className="collection-reader" id="collection-reader">
-            <aside className="collection-sidebar" data-filtered={filtered}>
+            <aside className="collection-sidebar" data-filtered={filtered} data-reading={reading}>
               <div className="collection-controls">
                 <form
                   className="collection-search"
@@ -157,6 +171,11 @@ export default function Showcase({
                   </button>
                 </form>
                 <CollectionMenu collection={collection} explore={explore} selectedId={selected?.id} />
+                {playlist && selected && (
+                  <strong className="playlist-heading">
+                    ♫ {playlist.label(language)} · {position + 1}/{total}
+                  </strong>
+                )}
                 <p className="collection-results" role="status">
                   {total
                     ? pick(
@@ -184,6 +203,12 @@ export default function Showcase({
                   </a>
                 )}
               </div>
+              {filtered && selected && reading && (
+                <button type="button" className="secondary-button results-toggle" onClick={() => setReading(false)}>
+                  {pick(language, 'Rezultate', 'Results', 'Résultats', 'Ergebnisse', 'Resultados', 'Risultati')} (
+                  {total}) ↓
+                </button>
+              )}
               {selected && (
                 <nav
                   className="collection-titles"
@@ -213,7 +238,7 @@ export default function Showcase({
                         choose(poem.id, event.currentTarget.href);
                       }}
                     >
-                      {poem.title}
+                      {poem.title} {poem.match && <small> · {poem.match.language.toUpperCase()}</small>}
                     </a>
                   ))}
                 </nav>
@@ -232,7 +257,7 @@ export default function Showcase({
                 <div className="collection-poem-heading">
                   <h1 id="selected-poem-title" lang={selected.language}>
                     <a href={poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected)))}>
-                      {selected.title}
+                      <Verses text={selected.title} query={jump ? '' : filters.q} />
                     </a>
                   </h1>
                   {recording?.id && (
@@ -314,6 +339,31 @@ export default function Showcase({
                     )}
                   </label>
                 )}
+                {selected.match && (
+                  <aside className="verse-excerpt">
+                    <a
+                      href={
+                        collectionPageHref(
+                          {
+                            ...filters,
+                            translation: 'all',
+                            theme: '',
+                            topic: '',
+                            playlist: undefined,
+                            language: selected.match.language,
+                          },
+                          1,
+                          poemRef(selected),
+                        ) + '#verse-match'
+                      }
+                    >
+                      {new Intl.DisplayNames([language], { type: 'language' }).of(selected.match.language)} ↗
+                    </a>
+                    <div lang={selected.match.language}>
+                      <Verses text={selected.match.excerpt} query={filters.q} />
+                    </div>
+                  </aside>
+                )}
                 {jump && (
                   <a className="verse-jump" href="#verse-match">
                     {pick(
@@ -365,6 +415,7 @@ export default function Showcase({
                     );
                   })}
                 </div>
+                <RelatedLinks items={recommendations?.[selected.id]} language={language} />
                 <PoemComments poemId={selected.id} language={language} discussionFirst />
               </article>
             ) : (

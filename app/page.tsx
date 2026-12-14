@@ -1,3 +1,4 @@
+import { suggestions } from '@/db/related-reading';
 import { getAdminEmail } from './admin-auth';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -100,7 +101,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language) }} />
-      <Showcase explore={explore} collection={collection} canAdmin={canAdmin} initialPoem={initialPoem} />
+      <Showcase
+        recommendations={await suggestions(
+          getPoemDb(),
+          'poem',
+          collection.poems.map(p => p.id),
+          language,
+        )}
+        explore={explore}
+        collection={collection}
+        canAdmin={canAdmin}
+        initialPoem={initialPoem}
+      />
     </>
   );
 }

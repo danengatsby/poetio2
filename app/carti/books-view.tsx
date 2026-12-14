@@ -1,4 +1,6 @@
 'use client';
+import RelatedLinks from '@/app/related-links';
+import type { Suggestion } from '@/db/related-reading';
 import { catalogSummary } from '@/lib/catalog-summaries';
 
 // Use document navigation with the shared header.
@@ -22,6 +24,7 @@ import LegalLinks from '../legal-links';
 export type LibraryBook = BookWithCommentCount & { offer?: SaleVariant; poetry: boolean; book_language: string };
 
 export default function BooksView({
+  recommendations,
   books = [],
   book,
   relatedVideo,
@@ -29,6 +32,7 @@ export default function BooksView({
   canAdmin = false,
   failed = false,
 }: {
+  recommendations?: Record<string, Suggestion[]>;
   books?: LibraryBook[];
   book?: Book;
   relatedVideo?: { id: string; title: string; page: number };
@@ -79,6 +83,7 @@ export default function BooksView({
               </a>
             )}
             <BookPresentation book={book} language={language} />
+            <RelatedLinks items={recommendations?.[book.id]} language={language} skip={relatedVideo?.id} />
             <div className="book-comments">
               <ReaderComments
                 key={book.id}

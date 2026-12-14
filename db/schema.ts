@@ -413,7 +413,7 @@ export const orderItems = sqliteTable(
 // Orders sent from the checkout but not yet confirmed from the email sent to the address typed in.
 // They reserve no stock and become orders only on confirmation (db/shop.ts confirmOrderRequest);
 // scripts/notify-comments.py sends the confirmation email, in seq order. Rows are deleted after
-// REQUEST_KEEP_HOURS (lib/shop.ts), and a confirmed request keeps no personal details.
+// REQUEST_KEEP_HOURS (lib/shop.ts), contact fields are needed for frequency limits for the first 24 hours only.
 export const orderRequests = sqliteTable(
   'order_requests',
   {
@@ -423,6 +423,7 @@ export const orderRequests = sqliteTable(
     attemptKey: text('attempt_key').notNull().unique(),
     requestHash: text('request_hash').notNull(),
     confirmKey: text('confirm_key').notNull(),
+    resendAt: integer('resend_at'),
     email: text('email').notNull(),
     phone: text('phone').notNull(),
     language: text('language').notNull().default('ro'),
@@ -468,4 +469,28 @@ export const visits = sqliteTable(
       .on(table.createdAt)
       .where(sql`${table.ip} IS NOT NULL`),
   ],
+);
+
+// No customer fields or access codes. Keep closed cohorts after checkout payloads expire.
+export const checkoutCounts = sqliteTable(
+  'checkout_counts',
+  {
+    seq: integer('seq').primaryKey(),
+    createdAt: integer('created_at').notNull(),
+    confirmed: integer('confirmed').notNull().default(0),
+  },
+  t => [index('idx_checkout_time').on(t.createdAt)],
+);
+
+export const readingEvents = sqliteTable(
+  'reading_events',
+  {
+    id: integer('id').primaryKey(),
+    createdAt: integer('created_at').notNull(),
+    sessionId: text('session_id').notNull(),
+    kind: text('kind').notNull(),
+    item: text('item').notNull(),
+    language: text('language').notNull(),
+  },
+  t => [index('idx_reading_time').on(t.createdAt), index('idx_reading_session').on(t.sessionId, t.createdAt)],
 );

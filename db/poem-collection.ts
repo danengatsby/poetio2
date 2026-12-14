@@ -1,8 +1,10 @@
 import { catalogSummary } from '../lib/catalog-summaries';
-import { type Discovery, suggestWord } from '../lib/discovery';
+import { type Discovery, suggestWord, playlists } from '../lib/discovery';
 import { foldSearch } from '../lib/search-normalization';
-import { poemRecording } from '../lib/poem-languages';
-import { AUDIO_FIELDS, type AudioField } from '../lib/poem-audio';
+import { textMatch } from '../lib/book-text';
+import { SITE_LANGUAGES } from '../lib/site-language';
+import { poemVersion, poemRecording } from '../lib/poem-languages';
+import { audioField, AUDIO_FIELDS, type AudioField } from '../lib/poem-audio';
 import { rebuildPendingPoemSearch } from './poem-search-index';
 import { ensureInitialPoems, ensureLanguageVariants, type Database } from './poems';
 import {
@@ -12,7 +14,7 @@ import {
   type PoemCard,
   type PoemCollection,
 } from '../lib/poem-collection';
-import { EXTRA_LANGUAGES, isExtraLanguage, type SiteLanguage } from '../lib/poem-types';
+import { EXTRA_LANGUAGES, isExtraLanguage, type SiteLanguage, type Poem } from '../lib/poem-types';
 import { searchPredicate } from '../lib/poem-search';
 import { poemPath } from '../lib/poem-path';
 
@@ -76,6 +78,37 @@ export async function nextPoem(db: Database, current: { id: string; created_at: 
   return { ...poem, path: poemPath({ id: poem.id, title: source_title }) };
 }
 
+// Send just the matching fragment when the selected translation has no hit.
+async function translatedHits(db: Database, cards: PoemCard[], query: string) {
+  const missing = cards.filter(row => !textMatch(row.title, query) && !textMatch(row.content, query));
+  if (!missing.length) return;
+  const versions = await db
+    .prepare(
+      `SELECT id,source_language,title,content,translated_title,translated_content,fr_title,fr_content,de_title,de_content,es_title,es_content,it_title,it_content FROM poems WHERE id IN (${missing.map(() => '?').join(',')})`,
+    )
+    .bind(...missing.map(p => p.id))
+    .all<Poem>();
+  for (const poem of versions.results) {
+    const card = missing.find(c => c.id === poem.id)!;
+    for (const language of SITE_LANGUAGES) {
+      const version = poemVersion(poem, language);
+      if (!version) continue;
+      const verse = textMatch(version.content, query);
+      const match = verse ?? textMatch(version.title, query);
+      if (!match) continue;
+      const text = verse ? version.content : version.title;
+      const start = Math.max(0, match.start - 42),
+        end = Math.min(text.length, match.end + 52);
+      card.match = {
+        language,
+        inTitle: !verse,
+        excerpt: (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : ''),
+      };
+      break;
+    }
+  }
+}
+
 export async function listPoemCards(
   db: Database,
   params: CollectionParams = {},
@@ -104,6 +137,19 @@ export async function listPoemCards(
   }
   const { available, display, locale } = poemColumns(filters.language);
   if (filters.translation !== 'all') conditions.push(filters.translation === 'with' ? available : `NOT ${available}`);
+  const playlist = playlists.find(item => item.id === filters.playlist);
+  if (playlist) {
+    const lang = filters.language;
+    const primary = "CASE WHEN source_language='ro' THEN audio_ro_id ELSE audio_en_id END";
+    const fallback = isExtraLanguage(lang) ? primary : 'NULL';
+    conditions.push(
+      `coalesce(CASE WHEN ${locale}='${lang}' THEN ${audioField(lang)} ELSE ${primary} END,${fallback}) IS NOT NULL`,
+    );
+    conditions.push(
+      `id IN (SELECT poem_id FROM poem_search WHERE ${playlist.stems.map(() => "instr(theme||' '||title||' '||content,?)>0").join(' OR ')})`,
+    );
+    bindings.push(...playlist.stems);
+  }
   const scope = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   const key = display('theme', 'poem_search');
   const themes = await db
@@ -127,23 +173,37 @@ export async function listPoemCards(
     bindings.push(...search.bindings);
   }
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
-  const total = (await db
-    .prepare(`SELECT COUNT(*) AS total FROM poems ${where}`)
-    .bind(...bindings)
-    .first<{ total: number }>())!.total;
+  // The navigation queue carries only IDs. Use one order for paging, bookmarks and playback.
+  const rank = filters.q
+    ? `(SELECT instr(${display('title', 'poem_search')},?)>0 OR instr(${display('content', 'poem_search')},?)>0 FROM poem_search WHERE poem_id=poems.id) DESC, `
+    : '';
+  const order = `${rank}created_at ASC,id ASC`;
+  const needle = foldSearch(filters.q);
+  const ordered = filters.q ? [...bindings, needle, needle] : bindings;
+  const sequence = where
+    ? (
+        await db
+          .prepare(`SELECT id FROM poems ${where} ORDER BY ${order}`)
+          .bind(...ordered)
+          .all<{ id: string }>()
+      ).results.map(r => r.id)
+    : undefined;
+  const total =
+    sequence?.length ?? (await db.prepare('SELECT COUNT(*) AS total FROM poems').first<{ total: number }>())!.total;
   const pages = Math.max(1, Math.ceil(total / POEM_PAGE_SIZE));
   let page = Math.min(requestedPage, pages);
-  // A saved selection may have moved to another page since the link was created.
   if (pages > 1 && typeof params.poem === 'string' && params.poem) {
-    const selected = await db
-      .prepare(
-        `SELECT position FROM (
-      SELECT id, row_number() OVER (ORDER BY created_at, id) AS position FROM poems ${where}
-    ) WHERE id = ?`,
-      )
-      .bind(...bindings, params.poem)
-      .first<{ position: number }>();
-    if (selected) page = Math.ceil(selected.position / POEM_PAGE_SIZE);
+    const position = sequence
+      ? sequence.indexOf(params.poem) + 1
+      : (
+          await db
+            .prepare(
+              'SELECT position FROM (SELECT id,row_number() OVER (ORDER BY created_at,id) AS position FROM poems) WHERE id=?',
+            )
+            .bind(params.poem)
+            .first<{ position: number }>()
+        )?.position;
+    if (position) page = Math.ceil(position / POEM_PAGE_SIZE);
   }
   // Return the complete reading text only for the selected language and page.
   const rows = await db
@@ -154,22 +214,17 @@ export async function listPoemCards(
     ${locale} AS language,
     ${available} AS has_translation,
     (SELECT COUNT(*) FROM poem_comments WHERE poem_id = poems.id AND status = 'approved') AS comment_count
-    FROM poems ${where} ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`,
+    FROM poems ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .bind(...bindings, POEM_PAGE_SIZE, (page - 1) * POEM_PAGE_SIZE)
+    .bind(...ordered, POEM_PAGE_SIZE, (page - 1) * POEM_PAGE_SIZE)
     .all<Omit<PoemCard, 'has_translation' | 'path'> & { has_translation: number; source_title: string }>();
-  return {
-    poems: rows.results.map(({ source_title, ...row }) => ({
-      ...row,
-      path: poemPath({ id: row.id, title: source_title }),
-      has_translation: Boolean(row.has_translation),
-    })),
-    filters,
-    themes: themes.results,
-    total,
-    page,
-    pages,
-  };
+  const poems: PoemCard[] = rows.results.map(({ source_title, ...row }) => ({
+    ...row,
+    path: poemPath({ id: row.id, title: source_title }),
+    has_translation: Boolean(row.has_translation),
+  }));
+  if (filters.q) await translatedHits(db, poems, filters.q);
+  return { poems, sequence, filters, themes: themes.results, total, page, pages };
 }
 
 // A small navigation index. Full poem texts remain paged, including on mobile.

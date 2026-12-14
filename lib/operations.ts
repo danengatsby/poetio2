@@ -1,6 +1,7 @@
 export type OperationsSnapshot = {
   available: true;
   sampledAt: string;
+  confirmations: { configured: boolean; pending: number; retrying: number; minutes: number; at: string } | null;
   backup: {
     state: 'ok' | 'overdue' | 'missing' | 'unknown';
     sampledAt: string | null;

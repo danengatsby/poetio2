@@ -103,7 +103,7 @@ class NoticeTests(unittest.TestCase):
         self.add('video_comments', 'c2', 6000, status='hidden')
         script = Path(__file__).parent.parent / 'scripts' / 'notify-comments.py'
         result = subprocess.run([sys.executable, str(script), '--check', '--database', str(self.database), '--state', str(self.state)], capture_output=True, text=True, env={})
-        self.assertEqual((result.returncode, json.loads(result.stdout)), (0, {'pending': 1, 'orders': 0}))
+        self.assertEqual((result.returncode, json.loads(result.stdout)), (0, {'pending': 1, 'orders': 0, 'confirmations': 0}))
         self.assertFalse(self.state.exists())
         missing = subprocess.run([sys.executable, str(script), '--check', '--database', str(self.root / 'none.sqlite3'), '--state', str(self.state)], capture_output=True, text=True, env={})
         self.assertEqual((missing.returncode, missing.stderr.strip()), (1, 'Comment notice failed: OperationalError'))
@@ -295,6 +295,27 @@ class NoticeTests(unittest.TestCase):
         # Without a mail server nothing is sent and the request waits.
         self.request('r2')
         self.assertEqual(self.mail(env={})['pending'], 1)
+
+    def test_monitor_and_one_reminder_per_request(self):
+        self.create_shop()
+        self.create_requests()
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("ALTER TABLE order_requests ADD COLUMN resend_at integer")
+        self.request('r1')
+        self.mail(env={})
+        status = self.state.with_name("confirmations.json")
+        raw = json.loads(status.read_text())
+        self.assertFalse(raw['configured'])
+        self.assertEqual(raw['pending'], 1)
+        self.assertNotIn('ana@', status.read_text())
+        self.mail()
+        self.assertEqual(json.loads(status.read_text())['pending'], 0)
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("UPDATE order_requests SET resend_at=?", (int(time.time()*1000),))
+        self.mail()
+        self.mail()
+        self.assertEqual(len(self.sent), 2)
+        self.assertNotEqual(self.sent[0]['Message-ID'], self.sent[1]['Message-ID'])
 
     def test_settings(self):
         self.assertEqual(module.settings({**ENV, 'POETIO_SMTP_PORT': '465'})['mode'], 'ssl')

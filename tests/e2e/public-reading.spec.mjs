@@ -48,6 +48,9 @@ test('a new visitor can read, save, reopen, compare and export a poem on a phone
   await title.locator('a').click();
   await page.getByLabel('Lectură bilingvă').selectOption('fr');
   await expect(page.locator('.parallel-text [lang=fr]')).toContainText(fixturePoems[0].fr_title);
+  await expect(page).toHaveURL(/parallel=fr/);
+  await page.reload();
+  await expect(page.locator('.parallel-text [lang=fr]')).toContainText(fixturePoems[0].fr_title);
   await page.getByRole('button', { name: 'Versuri în imagine' }).click();
   const saved = page.waitForEvent('download');
   await list.getByRole('button', { name: 'Descarcă PNG' }).click();
@@ -122,4 +125,11 @@ test('cart remains accessible in the catalog and reader', async ({ page }) => {
   await page.locator('header .header-cart').click();
   await expect(page).toHaveURL(/\/cos\?/);
   await expect(page.locator('main')).toContainText(fixtureBook.record.title);
+});
+
+test('a translated verse leads directly to the highlighted full translation', async ({ page }) => {
+  await page.goto('/?lang=ro&q=without+a+map');
+  await expect(page.locator('.verse-excerpt [lang="en-US"] mark')).toHaveText('without a map');
+  await page.locator('.verse-excerpt a').click();
+  await expect(page.locator('.collection-verses #verse-match')).toHaveText('without a map');
 });

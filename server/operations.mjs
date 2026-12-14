@@ -30,9 +30,34 @@ export function backupStatus(raw, now = Date.now()) {
 }
 
 // Process-local and bounded: no file contents, user input or raw errors are retained.
+export function mailStatus(raw, now = Date.now()) {
+  if (
+    !Number.isSafeInteger(raw?.at) ||
+    raw.at > now + 60000 ||
+    now - raw.at > 120000 ||
+    typeof raw.configured !== 'boolean' ||
+    !Number.isSafeInteger(raw.pending) ||
+    raw.pending < 0 ||
+    !Number.isSafeInteger(raw.retrying) ||
+    raw.retrying < 0 ||
+    raw.retrying > raw.pending ||
+    (raw.pending && (!Number.isSafeInteger(raw.oldest) || raw.oldest < 0 || raw.oldest > now + 60000))
+  )
+    return null;
+  const minutes = raw.pending ? Math.max(0, Math.floor((now - raw.oldest) / 60000)) : 0;
+  return {
+    configured: raw.configured,
+    pending: raw.pending,
+    retrying: raw.retrying,
+    minutes,
+    at: new Date(raw.at).toISOString(),
+  };
+}
+
 export function openOperations(
   directory,
   {
+    mailPath = '/var/lib/poetio-notify/confirmations.json',
     statusPath = process.env.POETIO_STATUS_FILE || '/run/poetio-status/status.json',
     now = Date.now,
     read = readFile,
@@ -79,6 +104,13 @@ export function openOperations(
     );
   }
   async function snapshot() {
+    let confirmations = null;
+    try {
+      const data = await read(mailPath, 'utf8');
+      if (data.length <= 1024) confirmations = mailStatus(JSON.parse(data), now());
+    } catch {
+      /* Missing or stale mail monitor */
+    }
     let backup = backupStatus(null, now()),
       space = { state: 'unknown', free: null, total: null };
     try {
@@ -100,6 +132,7 @@ export function openOperations(
       available: true,
       sampledAt: new Date(now()).toISOString(),
       backup,
+      confirmations,
       disk: space,
       runtime: { release, startedAt, node: process.version },
       media: errors.map(item => ({ ...item })),

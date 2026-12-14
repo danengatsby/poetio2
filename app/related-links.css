@@ -1,0 +1,13 @@
+.related-links {
+  margin-block: 1.75rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+  font: 1rem/1.5 var(--sans);
+}
+.related-links a {
+  display: flex;
+  align-items: center;
+  color: var(--blue);
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}

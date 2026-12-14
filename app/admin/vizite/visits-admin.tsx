@@ -453,6 +453,55 @@ export default function VisitsAdmin() {
               </div>
             </dl>
 
+            {stats.editorial && (
+              <>
+                <h2>Lectură și comenzi</h2>
+                <dl className="visits-tiles">
+                  {(
+                    [
+                      ['Poeme selectate', stats.editorial.selections],
+                      ['Vizite cu mai multe poeme selectate', stats.editorial.deep],
+                      ['Porniri audio', stats.editorial.plays],
+                      ['Liste alese', stats.editorial.lists],
+                      ['Recomandări de carte accesate', stats.editorial.books],
+                      ['Cereri de comandă', stats.editorial.requests],
+                      ['Comenzi plasate', stats.editorial.converted],
+                    ] as const
+                  ).map(([label, count]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{number(count)}</dd>
+                    </div>
+                  ))}
+                  <div>
+                    <dt>Rată de confirmare</dt>
+                    <dd>
+                      {stats.editorial.requests
+                        ? ((100 * stats.editorial.converted) / stats.editorial.requests).toLocaleString('ro', {
+                            maximumFractionDigits: 1,
+                          }) + '%'
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+                <p>
+                  Pentru comenzi, perioada selectată se încheie cu 24 de ore în urmă. Fiecare cerere a avut astfel timp
+                  să fie confirmată. O retrimitere nu adaugă o cerere.
+                </p>
+                {stats.editorial.popular.length > 0 && (
+                  <Ranking
+                    title="Cele mai selectate poeme"
+                    empty=""
+                    rows={stats.editorial.popular.map(p => ({
+                      key: p.id,
+                      label: p.title,
+                      value: p.hits,
+                      detail: 'selecții',
+                    }))}
+                  />
+                )}
+              </>
+            )}
             <VisitorChart buckets={stats.buckets} hourly={stats.hourly} />
 
             <div className="visits-rankings">

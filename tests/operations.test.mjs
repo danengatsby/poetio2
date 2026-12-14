@@ -93,3 +93,20 @@ test('missing and corrupt status or filesystem errors cannot appear healthy', as
     assert.equal(state.disk.state, 'unknown');
   }
 });
+test('the mail queue exposes only fresh, aggregate confirmation status', async () => {
+  const sample = { at: now, configured: true, pending: 3, retrying: 1, oldest: now - 310000, private: 'never visible' };
+  const monitor = openOperations('/unused', {
+    mailPath: 'mail',
+    read: async path => JSON.stringify(path === 'mail' ? sample : {}),
+    now: () => now,
+  });
+  assert.deepEqual((await monitor.snapshot()).confirmations, {
+    at: new Date(now).toISOString(),
+    configured: true,
+    pending: 3,
+    retrying: 1,
+    minutes: 5,
+  });
+  sample.at -= 121000;
+  assert.equal((await monitor.snapshot()).confirmations, null);
+});

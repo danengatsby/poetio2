@@ -1,6 +1,6 @@
 import { getPoemDb } from '@/db/binding';
 import { clientIp } from '@/db/client-ip';
-import { checkoutReceipt, confirmOrderRequest, requestOrder } from '@/db/shop';
+import { checkoutReceipt, confirmOrderRequest, requestOrder, resendConfirmation, changeCheckout } from '@/db/shop';
 import { AppError, apiError, readJson, requireSameOrigin } from '@/lib/access';
 import { createRateLimit } from '@/lib/rate-limit';
 import { ORDER_LIMITS } from '@/lib/shop';
@@ -24,6 +24,10 @@ export async function POST(request: Request) {
     const db = getPoemDb();
     if (data?.action === 'receipt')
       return Response.json(await checkoutReceipt(db, data.attempt_key, data.signature), { headers });
+    if (data?.action === 'change')
+      return Response.json(await changeCheckout(db, data.attempt_key, data.signature), { headers });
+    if (data?.action === 'resend')
+      return Response.json(await resendConfirmation(db, data.attempt_key, data.signature), { headers });
     if (data?.action === 'confirm') {
       const order = await confirmOrderRequest(db, data.request_id, data.code);
       return Response.json({ order }, { status: order.replayed ? 200 : 201, headers });

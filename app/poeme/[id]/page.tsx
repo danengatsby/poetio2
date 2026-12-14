@@ -1,3 +1,4 @@
+import { suggestions } from '@/db/related-reading';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { nextPoem } from '@/db/poem-collection';
 import { getPoemDb } from '@/db/binding';
@@ -9,9 +10,12 @@ import { collectionReturnHref } from '@/lib/poem-collection';
 import { safeJsonLd, siteOrigin } from '@/lib/content-metadata';
 import { poemMetadata } from '@/lib/poem-metadata';
 import ContentDetail from '../../content-detail';
-import { pick } from '@/lib/site-language';
+import { isSiteLanguage, pick } from '@/lib/site-language';
 export const dynamic = 'force-dynamic';
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ lang?: string; returnTo?: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ lang?: string; parallel?: string; returnTo?: string }>;
+};
 async function read(props: Props) {
   const { id: ref } = await props.params;
   const poem = await findPoemByRef(getPoemDb(), ref);
@@ -21,19 +25,25 @@ async function read(props: Props) {
   const path = poemPath(poem);
   if ('/poeme/' + ref !== path) {
     const query = new URLSearchParams();
+    if (isSiteLanguage(search.parallel)) query.set('parallel', search.parallel);
     if (search.lang) query.set('lang', search.lang);
     if (search.returnTo) query.set('returnTo', search.returnTo);
     permanentRedirect(path + (query.size ? '?' + query : ''));
   }
   const language = await requestLanguage();
-  return { poem, language, backHref: collectionReturnHref(search.returnTo, language) };
+  const first = poemVersion(poem, language) ? language : poem.source_language;
+  const parallel =
+    isSiteLanguage(search.parallel) && search.parallel !== first && poemVersion(poem, search.parallel)
+      ? search.parallel
+      : undefined;
+  return { poem, language, parallel, backHref: collectionReturnHref(search.returnTo, language) };
 }
 export async function generateMetadata(props: Props) {
   const { poem, language } = await read(props);
   return poemMetadata(poem, language);
 }
 export default async function PoemPage(props: Props) {
-  const { poem, language, backHref } = await read(props);
+  const { poem, language, parallel, backHref } = await read(props);
   const recommendation = await nextPoem(getPoemDb(), poem, language);
   const version = poemVersion(poem, language) ?? poem;
   return (
@@ -56,7 +66,14 @@ export default async function PoemPage(props: Props) {
           }),
         }}
       />
-      <ContentDetail poem={poem} language={language} backHref={backHref} recommendation={recommendation} />
+      <ContentDetail
+        recommendations={await suggestions(getPoemDb(), 'poem', [poem.id], language)}
+        initialParallel={parallel}
+        poem={poem}
+        language={language}
+        backHref={backHref}
+        recommendation={recommendation}
+      />
     </>
   );
 }

@@ -34,3 +34,15 @@ export default function VisitTracker() {
 
   return null;
 }
+
+export function trackReading(kind: 'select' | 'play' | 'playlist' | 'book', item: string, language: string) {
+  try {
+    if (localStorage.getItem(VISIT_IGNORE_KEY) === '1') return;
+  } catch {}
+  void fetch('/api/visits', {
+    method: 'POST',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, item, language }),
+  }).catch(() => {});
+}

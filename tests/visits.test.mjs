@@ -286,3 +286,24 @@ test('all site languages survive and a visit without IP forgets its raw browser 
     0,
   );
 });
+
+test('reading events require a recent visit and only count mature order requests', async t => {
+  const db = await store(t);
+  const read = (item, ua = CHROME) =>
+    visits.recordReading(db, { kind: 'playlist', item, language: 'ro' }, '81.2.69.142', ua, NOON);
+  assert.equal(await read('iubire'), false);
+  await visit(db);
+  assert.equal(await read('private text'), false);
+  assert.equal(await read('iubire', 'Googlebot'), false);
+  assert.equal(await read('iubire'), true);
+  await db
+    .prepare('INSERT INTO checkout_counts VALUES(1,?,1),(2,?,0),(3,?,0)')
+    .bind(NOON - DAY - 1, NOON - DAY - 2, NOON - 10)
+    .run();
+  const stats = await visits.visitStats(db, { days: 1, now: NOON });
+  assert.equal(stats.editorial.lists, 1);
+  assert.equal(stats.editorial.requests, 2);
+  assert.equal(stats.editorial.converted, 1);
+  assert.equal(stats.totals.views, 1);
+  assert.equal((await visits.visitStats(db, { days: 1, now: NOON, ip: '81.2.69.142' })).editorial, undefined);
+});

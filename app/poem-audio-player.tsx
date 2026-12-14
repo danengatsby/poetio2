@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { trackReading } from './visit-tracker';
 import { Pause, Play } from 'lucide-react';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { clockTime } from '@/lib/discovery';
@@ -39,6 +40,8 @@ export default function PoemAudioPlayer({
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState('');
+  const [blocked, setBlocked] = useState(false);
+  const counted = useRef<string>(undefined);
   const [playing, setPlaying] = useState(false);
   const source = src || (audioId ? `/api/audio/${audioId}` : undefined);
   const recordingName = new Intl.DisplayNames([language], { type: 'language' }).of(recording);
@@ -67,7 +70,7 @@ export default function PoemAudioPlayer({
     if (resume) onResume?.();
     if (resume || startPlaying)
       void audio.play().catch(() => {
-        /* browser may require a fresh tap */
+        if (!audio.error) setBlocked(true);
       });
     // Only a newly mounted recording may resume a user-initiated playlist.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,6 +86,13 @@ export default function PoemAudioPlayer({
         aria-disabled={!source || undefined}
         aria-describedby={!source || failed ? `${id}-status` : undefined}
         onPlay={compactControl ? () => setPlaying(true) : undefined}
+        onPlaying={() => {
+          setBlocked(false);
+          if (queueId && counted.current !== source) {
+            counted.current = source;
+            trackReading('play', queueId, recording);
+          }
+        }}
         onPause={compactControl ? () => setPlaying(false) : undefined}
         onEnded={onEnded}
         onDurationChange={e => setTime(clockTime(e.currentTarget.duration))}
@@ -113,6 +123,19 @@ export default function PoemAudioPlayer({
         >
           {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
         </button>
+      )}
+      {blocked && !failed && (
+        <small role="status">
+          {pick(
+            language,
+            'Apasă redare pentru a continua',
+            'Press play to continue',
+            'Appuyez sur lecture',
+            'Wiedergabe drücken',
+            'Pulsa reproducir',
+            'Premi play',
+          )}
+        </small>
       )}
       {compactControl && <small className="recording-length">{time}</small>}
       {showStatus && source && !failed && (

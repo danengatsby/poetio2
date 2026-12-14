@@ -1,6 +1,7 @@
 'use client';
+import { trackReading } from './visit-tracker';
 import { useRef, useState } from 'react';
-import { type Discovery } from '@/lib/discovery';
+import { type Discovery, playlists } from '@/lib/discovery';
 import { collectionHref, type PoemCollection } from '@/lib/poem-collection';
 import { poemRef } from '@/lib/poem-path';
 import { pick, withSiteLanguage } from '@/lib/site-language';
@@ -17,7 +18,7 @@ export default function CollectionMenu({
 }) {
   const { filters } = collection,
     l = filters.language;
-  const all = { ...filters, theme: '', topic: '', translation: 'all' as const, q: '' };
+  const all = { ...filters, playlist: undefined, theme: '', topic: '', translation: 'all' as const, q: '' };
   const dialog = useRef<HTMLDialogElement>(null);
   const [saved, setSaved] = useState(false);
   const favorites = useFavorites();
@@ -41,10 +42,14 @@ export default function CollectionMenu({
     'Poema del día',
     'Poesia del giorno',
   );
-  function open(onlySaved: boolean) {
+  function open(onlySaved: boolean, audio = false) {
     setSaved(onlySaved);
     dialog.current?.showModal();
     requestAnimationFrame(() => {
+      if (audio) {
+        dialog.current?.querySelector<HTMLElement>('#audio-lists a')?.focus();
+        return;
+      }
       const active = dialog.current?.querySelector('a[aria-current]');
       if (active) active.scrollIntoView({ block: 'nearest' });
       else if (dialog.current) dialog.current.scrollTop = 0;
@@ -68,6 +73,21 @@ export default function CollectionMenu({
           {favoriteLabel}
           {favorites.length ? ' (' + favorites.length + ')' : ''}
         </button>
+        <button
+          type="button"
+          aria-label={pick(
+            l,
+            'Liste audio',
+            'Playlists',
+            'Listes audio',
+            'Wiedergabelisten',
+            'Listas de audio',
+            'Playlist',
+          )}
+          onClick={() => open(false, true)}
+        >
+          ♫
+        </button>
         {explore.daily && (
           <a href={collectionHref(all, 1, poemRef(explore.daily))} title={explore.daily.title}>
             {daily}
@@ -85,6 +105,32 @@ export default function CollectionMenu({
             ×
           </button>
         </div>
+        {!saved && (
+          <>
+            <h3>
+              {pick(
+                l,
+                'Liste audio',
+                'Playlists',
+                'Listes audio',
+                'Wiedergabelisten',
+                'Listas de audio',
+                'Playlist audio',
+              )}
+            </h3>
+            <div id="audio-lists" className="reader-topics">
+              {playlists.map(item => (
+                <a
+                  key={item.id}
+                  onClick={() => trackReading('playlist', item.id, l)}
+                  href={collectionHref({ ...all, playlist: item.id })}
+                >
+                  ♫ {item.label(l)}
+                </a>
+              ))}
+            </div>
+          </>
+        )}
         {!saved && (
           <div className="reader-topics">
             {moods

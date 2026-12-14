@@ -186,7 +186,6 @@ CONFIRM_COPY = {
         'books': 'Cărțile',
         'cover': 'coperta',
         'total': 'Total cu livrare',
-        'action': f'Ca să trimiți comanda, deschide linkul de mai jos în următoarele {CONFIRM_HOURS} de ore și apasă „Confirmă comanda”',
         'ignore': 'Dacă nu ai cerut tu această comandă, ignoră mesajul: nu se trimite nimic și nu mai primești alte emailuri despre ea.',
     },
     'en-US': {
@@ -195,7 +194,6 @@ CONFIRM_COPY = {
         'books': 'Books',
         'cover': 'cover',
         'total': 'Total including shipping',
-        'action': f'To send the order, open the link below within {CONFIRM_HOURS} hours and press “Confirm order”',
         'ignore': 'If you did not ask for this order, ignore this message: nothing is sent and you will get no more emails about it.',
     },
     'fr': {
@@ -204,7 +202,6 @@ CONFIRM_COPY = {
         'books': 'Livres',
         'cover': 'couverture',
         'total': 'Total avec livraison',
-        'action': f'Pour transmettre la commande, ouvrez le lien ci-dessous dans les {CONFIRM_HOURS} heures et cliquez sur « Confirmer la commande »',
         'ignore': 'Si vous n’avez pas demandé cette commande, ignorez ce message : rien n’est transmis et vous ne recevrez plus d’e-mail à ce sujet.',
     },
     'de': {
@@ -213,7 +210,6 @@ CONFIRM_COPY = {
         'books': 'Bücher',
         'cover': 'Umschlag',
         'total': 'Gesamtbetrag einschließlich Versand',
-        'action': f'Um die Bestellung abzuschicken, öffnen Sie innerhalb von {CONFIRM_HOURS} Stunden den Link unten und klicken Sie auf „Bestellung bestätigen“',
         'ignore': 'Wenn Sie diese Bestellung nicht angefordert haben, ignorieren Sie diese Nachricht: Es wird nichts abgeschickt, und Sie erhalten dazu keine weiteren E-Mails.',
     },
     'es': {
@@ -222,7 +218,6 @@ CONFIRM_COPY = {
         'books': 'Libros',
         'cover': 'cubierta',
         'total': 'Total con envío',
-        'action': f'Para enviar el pedido, abre el enlace de abajo en las próximas {CONFIRM_HOURS} horas y pulsa «Confirmar el pedido»',
         'ignore': 'Si no has solicitado este pedido, ignora este mensaje: no se envía nada y no recibirás más correos sobre él.',
     },
     'it': {
@@ -231,7 +226,6 @@ CONFIRM_COPY = {
         'books': 'Libri',
         'cover': 'copertina',
         'total': 'Totale con spedizione',
-        'action': f'Per inviare l’ordine, apri il link qui sotto entro {CONFIRM_HOURS} ore e premi «Conferma l’ordine»',
         'ignore': 'Se non hai richiesto tu questo ordine, ignora questo messaggio: non viene inviato nulla e non riceverai altre email al riguardo.',
     },
 }
@@ -254,11 +248,22 @@ def compose_confirm(request, config):
     # Reject address lists, so a request cannot reach a second mailbox.
     message["To"] = mailbox(request["email"], "customer")
     message["Subject"] = f"Poetio: {copy['subject']}"
-    message["Message-ID"] = f"<order-request-{request['id']}@poetio.cloud>"
+    suffix = "-reminder" if "resend_at" in request.keys() and request["resend_at"] else ""
+    message["Message-ID"] = f"<order-request-{request['id']}{suffix}@poetio.cloud>"
     link = f"{config['site']}/comanda/confirmare/{request['id']}?cod={request['confirm_key']}&lang={language}"
+    expires = dt.datetime.fromtimestamp(request["created_at"] / 1000 + CONFIRM_HOURS * 3600, dt.timezone.utc)
+    deadline = expires.strftime("%Y-%m-%d %H:%M UTC")
+    action = {
+        "ro": "Deschide linkul și confirmă comanda până la",
+        "en-US": "Open the link and confirm your order by",
+        "fr": "Ouvrez le lien et confirmez votre commande avant le",
+        "de": "Öffnen Sie den Link und klicken Sie auf „Bestellung bestätigen“ bis",
+        "es": "Abre el enlace y confirma el pedido antes del",
+        "it": "Apri il link e conferma l’ordine entro il",
+    }[language]
     message.set_content(f"{copy['intro']}\n\n{copy['books']}:\n{books}\n"
                         f"{copy['total']}: {money(summary['total_cents'], summary['currency'], language)}\n\n"
-                        f"{copy['action']}:\n{link}\n\n{copy['ignore']}\n")
+                        f"{action} {deadline}\n{link}\n\n{copy['ignore']}\n")
     return message
 
 
@@ -338,13 +343,21 @@ def queue_requests(source, queue):
             queue.execute("INSERT OR IGNORE INTO deliveries(order_id, role) VALUES (?, 'confirm')", (request["id"],))
             queue.execute("UPDATE request_cursor SET last_seq = ?", (request["seq"],))
 
+        # A reminder reuses the same link, with a single durable delivery per request.
+        if "resend_at" in {row[1] for row in source.execute("PRAGMA table_info(order_requests)")}:
+            queue.execute("CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, at INTEGER NOT NULL)")
+            queue.execute("DELETE FROM reminders WHERE at <= ?", (int((time.time() - 48 * 3600) * 1000),))
+            for row in source.execute("SELECT id, resend_at FROM order_requests WHERE resend_at IS NOT NULL AND order_id IS NULL AND created_at > ?", (int((time.time() - CONFIRM_HOURS * 3600) * 1000),)):
+                if queue.execute("INSERT OR IGNORE INTO reminders VALUES (?, ?)", tuple(row)).rowcount:
+                    queue.execute("INSERT OR IGNORE INTO deliveries(order_id, role) VALUES (?, 'confirm')", (row["id"],))
+
 
 def confirmation_job(source, request_id):
     """The request to email, or None once it is confirmed, expired or deleted."""
     request = source.execute(
-        "SELECT id, email, language, summary, confirm_key, order_id, created_at FROM order_requests WHERE id = ?",
+        "SELECT * FROM order_requests WHERE id = ?",
         (request_id,)).fetchone()
-    if request is None or request["order_id"] or request["created_at"] < (time.time() - CONFIRM_HOURS * 3600) * 1000:
+    if request is None or not request["confirm_key"] or request["order_id"] or request["created_at"] <= (time.time() - CONFIRM_HOURS * 3600) * 1000:
         return None
     return request
 
@@ -396,6 +409,19 @@ def deliver_orders(source, queue, config, send, orders=True):
     return delivered, failed
 
 
+def confirmation_status(source, queue, configured):
+    now = int(time.time() * 1000)
+    waiting = []
+    for order_id, retry in queue.execute("SELECT order_id, retry_at FROM deliveries WHERE role='confirm'"):
+        row = confirmation_job(source, order_id)
+        if row:
+            reminder = row["resend_at"] if "resend_at" in row.keys() else None
+            waiting.append((reminder or row["created_at"], retry))
+    return {"at": now, "configured": configured, "pending": len(waiting),
+            "oldest": min((item[0] for item in waiting), default=None),
+            "retrying": sum(retry > 0 for _, retry in waiting)}
+
+
 def order_notices(database, state, env, send):
     directory = Path(state).parent
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -414,6 +440,8 @@ def order_notices(database, state, env, send):
         # Confirmation requests go to the buyer: they need the mail server, not the seller's address.
         mail = config or settings({**env, "POETIO_NOTIFY_TO": "-"})
         delivered, failed = deliver_orders(source, queue, mail, send, orders=bool(config)) if mail and has_shop else (0, 0)
+        status = confirmation_status(source, queue, bool(mail and mail["sender"] != "-"))
+        save_json(directory / "confirmations.json", status)
         return {"configured": bool(config), "delivered": delivered, "failed": failed,
                 "pending": queue.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0]}
 
@@ -458,13 +486,13 @@ def load(path):
         return 0
 
 
-def save(path, notified_until):
+def save_json(path, value):
     path = Path(path)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "w") as output:
-            json.dump({"notified_until": notified_until}, output)
+            json.dump(value, output)
             output.write("\n")
         os.replace(name, path)
     finally:
@@ -479,7 +507,7 @@ def run(database, state, env, send=deliver):
     # Report only after the server accepted the message; a failure is retried.
     if rows:
         send(compose(rows, config), config)
-        save(state, max(row["created_at"] for row in rows))
+        save_json(state, {"notified_until": max(row["created_at"] for row in rows)})
     return {"configured": True, "sent": len(rows)}
 
 
@@ -493,11 +521,12 @@ def main():
     os.umask(0o077)
     if args.check:
         ledger = args.state.with_name("order-mail.sqlite3")
-        orders = 0
+        orders = confirmations = 0
         if ledger.exists():
             with closing(sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)) as db:
                 orders = db.execute("SELECT COUNT(DISTINCT order_id) FROM deliveries WHERE role != 'confirm'").fetchone()[0]
-        print(json.dumps({"pending": len(pending(args.database, load(args.state))), "orders": orders}))
+                confirmations = db.execute("SELECT COUNT(*) FROM deliveries WHERE role='confirm'").fetchone()[0]
+        print(json.dumps({"pending": len(pending(args.database, load(args.state))), "orders": orders, "confirmations": confirmations}))
         return
     if args.orders_only:
         result = order_notices(args.database, args.state, os.environ, deliver)

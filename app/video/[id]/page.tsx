@@ -1,3 +1,4 @@
+import { suggestions } from '@/db/related-reading';
 import { bookForVideo } from '@/db/related-reading';
 import { notFound } from 'next/navigation';
 import { getPoemDb } from '@/db/binding';
@@ -64,6 +65,7 @@ export default async function VideoPage(props: Props) {
         }}
       />
       <ContentDetail
+        recommendations={await suggestions(getPoemDb(), 'video', [video.id], language)}
         relatedBook={await bookForVideo(getPoemDb(), video.id, video.title)}
         video={video}
         language={language}

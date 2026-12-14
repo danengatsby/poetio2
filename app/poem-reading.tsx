@@ -35,12 +35,18 @@ export type ReadablePoem = Pick<
 export default function PoemReading({
   poem,
   language,
+  poemId,
   audioSrc,
+  parallel: chosen,
+  onCompare,
   mediaStatus = false,
   children,
 }: {
   poem: ReadablePoem;
   language: SiteLanguage;
+  poemId?: string;
+  parallel?: SiteLanguage;
+  onCompare?: (language?: SiteLanguage) => void;
   audioSrc?: string;
   mediaStatus?: boolean;
   children?: React.ReactNode;
@@ -49,7 +55,9 @@ export default function PoemReading({
     text = version ?? poem;
   const actualLanguage = version ? language : poem.source_language;
   const recording = poemRecording(poem, actualLanguage);
-  const [parallel, setParallel] = useState<SiteLanguage>();
+  const [preview, setPreview] = useState<SiteLanguage>();
+  const parallel = onCompare ? chosen : preview;
+  const setParallel = onCompare ?? setPreview;
   const translations = SITE_LANGUAGES.filter(value => value !== actualLanguage && poemVersion(poem, value));
   const other = parallel && parallel !== actualLanguage ? poemVersion(poem, parallel) : null;
   const preferences = usePoemReadingPreferences();
@@ -66,6 +74,7 @@ export default function PoemReading({
       {children}
       <PoemAudioPlayer
         key={audioSrc || recording.id}
+        queueId={poemId}
         audioId={recording.id}
         src={audioSrc}
         title={text.title}

@@ -38,6 +38,96 @@ export default function CheckoutView({
   // The address the confirmation email went to, once the request is sent (db/shop.ts requestOrder).
   const [sentTo, setSentTo] = useState('');
 
+  const [notice, setNotice] = useState('');
+  const [reminded, setReminded] = useState(false);
+  const expiredText = pick(
+    language,
+    'Linkul a expirat. Trimite o cerere nouă.',
+    'Link expired. Submit a new request.',
+    'Lien expiré. Envoyez une nouvelle demande.',
+    'Link abgelaufen. Bitte erneut anfordern.',
+    'Enlace caducado. Envía otra solicitud.',
+    'Link scaduto. Invia una nuova richiesta.',
+  );
+  function resetAttempt() {
+    attempt.current = null;
+    try {
+      sessionStorage.removeItem('poetio-checkout-attempt');
+    } catch {}
+    setSentTo('');
+    setReminded(false);
+    setNotice('');
+    setAccepted(false);
+  }
+
+  async function manage(action: 'resend' | 'change') {
+    if (!attempt.current || sending) return;
+    const { key, signature } = attempt.current;
+    setSending(true);
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, attempt_key: key, signature }),
+      });
+      const data = await response.json();
+      if (data.order?.key) {
+        window.location.reload();
+        return;
+      }
+      if (response.status === 410) {
+        resetAttempt();
+        setError(expiredText);
+        return;
+      }
+      if (response.status === 429) {
+        setNotice(
+          pick(
+            language,
+            'Retrimiterea este posibilă o singură dată, după două minute.',
+            'You can resend once, after two minutes.',
+            'Un seul renvoi après deux minutes.',
+            'Einmaliges erneutes Senden nach zwei Minuten.',
+            'Puedes reenviar una vez tras dos minutos.',
+            'Puoi inviare di nuovo una volta dopo due minuti.',
+          ),
+        );
+        return;
+      }
+      if (!response.ok) throw Error();
+      if (action === 'change') {
+        resetAttempt();
+        setQuoteRevision(v => v + 1);
+        return;
+      }
+      setReminded(true);
+      setNotice(
+        pick(
+          language,
+          'Am înregistrat retrimiterea. Termenul inițial rămâne valabil.',
+          'Resend requested. The original deadline still applies.',
+          'Renvoi demandé. Le délai initial reste inchangé.',
+          'Erneuter Versand angefragt. Die Frist bleibt gleich.',
+          'Reenvío solicitado. Se mantiene el plazo original.',
+          'Nuovo invio richiesto. Resta la scadenza iniziale.',
+        ),
+      );
+    } catch {
+      setNotice(
+        pick(
+          language,
+          'Reîncearcă.',
+          'Please retry.',
+          'Réessayez.',
+          'Bitte erneut versuchen.',
+          'Reintenta.',
+          'Riprova.',
+        ),
+      );
+    } finally {
+      setSending(false);
+    }
+  }
   useEffect(() => {
     let pending;
     try {
@@ -61,11 +151,17 @@ export default function CheckoutView({
           sessionStorage.removeItem('poetio-checkout-attempt');
           if (!direct) clearCart();
           window.location.replace(withSiteLanguage(`/comanda/${data.order.id}?cheie=${data.order.key}`, language));
-        } else if (data.request?.id && typeof pending.email === 'string') setSentTo(pending.email);
+        } else if (data.expired) {
+          resetAttempt();
+          setError(expiredText);
+        } else if (data.request?.id && typeof pending.email === 'string') {
+          attempt.current = { key: pending.key, signature: pending.signature };
+          setSentTo(pending.email);
+        }
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [direct, items, language]);
+  }, [direct, items, language, expiredText]);
 
   const shop = state.status === 'ready' ? state.shop : null;
   const chosen = method || shop?.payment_methods[0] || '';
@@ -121,6 +217,10 @@ export default function CheckoutView({
         body: JSON.stringify({ ...payload, attempt_key: attempt.current.key }),
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 410) {
+        resetAttempt();
+        throw Error(expiredText);
+      }
       if (response.status === 409) {
         setPreviousTotal(formatMoney(state.quote.total_cents, state.quote.currency, language));
         setMethod('');
@@ -256,12 +356,12 @@ export default function CheckoutView({
         <p role="status">
           {pick(
             language,
-            `Ți-am trimis un email la ${sentTo}. Deschide linkul din el și apasă „Confirmă comanda” în următoarele ${CONFIRM_HOURS} de ore.`,
-            `We sent an email to ${sentTo}. Open the link in it and press “Confirm order” within ${CONFIRM_HOURS} hours.`,
-            `Nous avons envoyé un e-mail à ${sentTo}. Ouvrez le lien qu’il contient et cliquez sur «\u00a0Confirmer la commande\u00a0» dans les ${CONFIRM_HOURS}\u00a0heures.`,
-            `Wir haben eine E-Mail an ${sentTo} gesendet. Öffnen Sie den Link darin und klicken Sie innerhalb von ${CONFIRM_HOURS} Stunden auf „Bestellung bestätigen“.`,
-            `Te hemos enviado un correo a ${sentTo}. Abre el enlace que contiene y pulsa «Confirmar el pedido» en las próximas ${CONFIRM_HOURS} horas.`,
-            `Ti abbiamo inviato un’email a ${sentTo}. Apri il link che contiene e premi «Conferma l’ordine» entro ${CONFIRM_HOURS} ore.`,
+            `Am înregistrat cererea. Verifică mesajul de la Poetio la ${sentTo} și confirmă comanda în ${CONFIRM_HOURS} de ore de la cerere.`,
+            `Request received. Check ${sentTo} for the link and confirm within ${CONFIRM_HOURS} hours of your request.`,
+            `Demande reçue. Consultez ${sentTo} et confirmez dans les ${CONFIRM_HOURS} heures suivant la demande.`,
+            `Anfrage erhalten. Prüfen Sie ${sentTo} und bestätigen Sie innerhalb von ${CONFIRM_HOURS} Stunden ab Anfrage.`,
+            `Solicitud recibida. Revisa ${sentTo} y confirma en las ${CONFIRM_HOURS} horas siguientes a la solicitud.`,
+            `Richiesta ricevuta. Controlla ${sentTo} e conferma entro ${CONFIRM_HOURS} ore dalla richiesta.`,
           )}
         </p>
         <p>
@@ -275,7 +375,37 @@ export default function CheckoutView({
             'Fino ad allora l’ordine non viene inviato e i libri non sono riservati. Se l’email non arriva entro qualche minuto, controlla la cartella spam.',
           )}
         </p>
-        <button type="button" className="shop-button" onClick={() => setSentTo('')}>
+        <p>
+          <button
+            type="button"
+            className="shop-button"
+            disabled={sending || reminded}
+            onClick={() => void manage('resend')}
+          >
+            {pick(
+              language,
+              'Retrimite emailul',
+              'Resend email',
+              'Renvoyer le message',
+              'E-Mail erneut senden',
+              'Reenviar correo',
+              'Invia di nuovo',
+            )}
+          </button>
+        </p>
+        {notice && <p role="status">{notice}</p>}
+        <p className="shop-note">
+          {pick(
+            language,
+            'Modificarea datelor anulează linkul anterior.',
+            'Changing your details cancels the previous link.',
+            'Modifier les données annule le lien précédent.',
+            'Bei Änderungen verfällt der bisherige Link.',
+            'Modificar los datos cancela el enlace anterior.',
+            'La modifica annulla il link precedente.',
+          )}
+        </p>
+        <button type="button" className="shop-button" disabled={sending} onClick={() => void manage('change')}>
           {pick(
             language,
             'Modifică datele comenzii',

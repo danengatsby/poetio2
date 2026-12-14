@@ -1,7 +1,7 @@
 import { getPoemDb } from '@/db/binding';
 import { clientIp } from '@/db/client-ip';
 import { getGeoLocator } from '@/db/geo-binding';
-import { recordVisit } from '@/db/visits';
+import { recordReading, recordVisit } from '@/db/visits';
 import { apiError, AppError, isOwnerRequest, readJson, requireSameOrigin } from '@/lib/access';
 import type { PlaceFields } from '@/lib/visits';
 
@@ -22,15 +22,17 @@ export async function POST(request: Request) {
     // The owner's own reading, signed in to the administration, is not counted.
     if (!isOwnerRequest(request)) {
       const ip = clientIp(request);
-      await recordVisit(getPoemDb(), {
-        path: body.path,
-        referrer: body.referrer,
-        language: body.language,
-        ip,
-        userAgent: request.headers.get('user-agent') ?? '',
-        siteHost: new URL(request.url).host,
-        place: place(ip),
-      });
+      if ('kind' in Object(body)) await recordReading(getPoemDb(), body, ip, request.headers.get('user-agent') ?? '');
+      else
+        await recordVisit(getPoemDb(), {
+          path: body.path,
+          referrer: body.referrer,
+          language: body.language,
+          ip,
+          userAgent: request.headers.get('user-agent') ?? '',
+          siteHost: new URL(request.url).host,
+          place: place(ip),
+        });
     }
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

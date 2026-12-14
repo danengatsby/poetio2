@@ -1,3 +1,4 @@
+import { playlists } from './discovery';
 import type { AudioField } from './poem-audio';
 import type { PoemLanguage, SiteLanguage } from './poem-types';
 import { siteLanguage } from './site-language';
@@ -8,6 +9,7 @@ export type CollectionFilters = {
   q: string;
   theme: string;
   topic?: string;
+  playlist?: string;
   translation: 'all' | 'with' | 'without';
   language: SiteLanguage;
 };
@@ -23,9 +25,11 @@ export type PoemCard = Record<AudioField, string | null> & {
   source_language: PoemLanguage;
   has_translation: boolean;
   comment_count: number;
+  match?: { language: SiteLanguage; excerpt: string; inTitle: boolean };
 };
 export type PoemCollection = {
   poems: PoemCard[];
+  sequence?: string[];
   themes: { label: string; key: string; count: number }[];
   filters: CollectionFilters;
   total: number;
@@ -44,6 +48,7 @@ export function collectionQuery(params: CollectionParams, fallback: SiteLanguage
     q: Array.from(value('q').trim().normalize('NFC')).slice(0, 120).join(''),
     theme: params.topic === undefined ? Array.from(value('theme').trim().normalize('NFC')).slice(0, 80).join('') : '',
     topic: Array.from(value('topic').trim().normalize('NFC')).slice(0, 80).join(''),
+    ...(playlists.some(p => p.id === value('lista')) ? { playlist: value('lista') } : {}),
     translation: translation === 'with' || translation === 'without' ? translation : 'all',
     language: siteLanguage(language, fallback),
   };
@@ -52,6 +57,7 @@ export function collectionQuery(params: CollectionParams, fallback: SiteLanguage
 
 export function collectionPageHref(filters: CollectionFilters, page = 1, selectedId?: string) {
   const query = new URLSearchParams({ lang: filters.language });
+  if (filters.playlist) query.set('lista', filters.playlist);
   if (filters.q) query.set('q', filters.q);
   if (filters.topic) query.set('topic', filters.topic);
   else if (filters.theme) query.set('theme', filters.theme);

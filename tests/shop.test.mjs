@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite';
+import { cleanRequests } from '../scripts/retention.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,6 +19,14 @@ async function store(t) {
   const file = join(directory, 'poetio.sqlite3');
   await migrate(file, { create: true });
   const db = openDatabase(file);
+  db.expire = now => {
+    const sql = new DatabaseSync(file);
+    try {
+      cleanRequests(sql, now);
+    } finally {
+      sql.close();
+    }
+  };
   t.after(() => {
     db.close();
     rmSync(directory, { recursive: true, force: true });
@@ -410,6 +420,7 @@ test('a checkout holds no stock and becomes an order only when confirmed from th
   const placed = await shop.getCustomerOrder(db, order.id, order.key);
   assert.equal(placed.language, 'fr');
   assert.equal(placed.note, 'Sun la interfon');
+  assert.equal((await db.prepare('SELECT SUM(confirmed) AS n FROM checkout_counts').first()).n, 1);
   // The request keeps no personal details once confirmed.
   assert.equal((await stored(db, sent.request.id)).payload, '{}');
   // Confirming twice, or sending the checkout again, leads to the same order.
@@ -486,4 +497,26 @@ test('requests are limited per contact and for the whole shop, and deleted after
     .run();
   await request(db, other);
   assert.equal(await count(), 1);
+});
+
+test('only one reminder, cancellation invalidates the link and idle cleanup needs no new orders', async t => {
+  const db = await store(t);
+  const { request: sent } = await request(db, { ...customer, items: [{ book_id: BOOK, cover: 1, quantity: 1 }] });
+  const { attempt_key: key, request_hash: hash, confirm_key: code } = await stored(db, sent.id);
+  const now = Date.now();
+  await assert.rejects(shop.resendConfirmation(db, key, hash, now), { status: 429 });
+  assert.deepEqual(await shop.resendConfirmation(db, key, hash, now + 121000), { queued: true });
+  await assert.rejects(shop.resendConfirmation(db, key, hash, now + 122000), { status: 429 });
+  await shop.changeCheckout(db, key, hash);
+  assert.equal(await shop.getOrderRequest(db, sent.id, code), null);
+  await assert.rejects(shop.confirmOrderRequest(db, sent.id, code), { status: 404 });
+  const other = await request(db, { ...customer, items: [{ book_id: BOOK, cover: 1, quantity: 1 }] });
+  db.expire(now + 25 * 3600000);
+  assert.equal(
+    (await db.prepare("SELECT count(*) n FROM order_requests WHERE payload='{}' AND email='' AND phone=''").first()).n,
+    2,
+  );
+  db.expire(now + 49 * 3600000);
+  assert.equal(await stored(db, other.request.id), null);
+  assert.equal((await db.prepare('select count(*) n from checkout_counts').first()).n, 2);
 });

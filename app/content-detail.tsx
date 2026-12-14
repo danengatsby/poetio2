@@ -1,6 +1,8 @@
 'use client';
 // Document navigation also updates localized metadata.
 import type { Poem, SiteLanguage } from '@/lib/poem-types';
+import RelatedLinks from '@/app/related-links';
+import type { Suggestion } from '@/db/related-reading';
 import { videoPosterPath, type Video } from '@/lib/video-types';
 import { collectionReturnHref, type PoemCard } from '@/lib/poem-collection';
 import { contentPath, poemHref } from '@/lib/content-metadata';
@@ -13,26 +15,42 @@ import { poemVersion } from '@/lib/poem-languages';
 import PoemReading from './poem-reading';
 import { ReaderComments } from './poem-comments';
 import VideoReading from './video/video-reading';
+import { trackReading } from './visit-tracker';
 import { useState } from 'react';
 import './video/video.css';
 import './content-detail.css';
 import LegalLinks from './legal-links';
 
 export default function ContentDetail({
+  recommendations,
   poem,
   video,
   relatedBook,
   language,
   backHref,
   recommendation,
+  initialParallel,
 }: {
+  recommendations?: Record<string, Suggestion[]>;
   poem?: Poem;
   video?: Video;
   relatedBook?: { id: string; title: string; page: number };
   language: SiteLanguage;
   backHref?: string;
+  initialParallel?: SiteLanguage;
   recommendation?: Pick<PoemCard, 'id' | 'path' | 'title' | 'language' | 'theme'> | null;
 }) {
+  const [parallel, setParallel] = useState(initialParallel);
+  function compare(value?: SiteLanguage) {
+    setParallel(value);
+    setCopied(false);
+    setManualLink('');
+    const url = new URL(location.href);
+    url.searchParams.set('lang', language);
+    if (value) url.searchParams.set('parallel', value);
+    else url.searchParams.delete('parallel');
+    history.replaceState(history.state, '', url);
+  }
   const [copied, setCopied] = useState(false);
   const [manualLink, setManualLink] = useState('');
   const item = poem ?? video!;
@@ -43,11 +61,14 @@ export default function ContentDetail({
   function changeLanguage(locale: SiteLanguage, fromPoem = false) {
     rememberSiteLanguage(locale);
     const query = new URLSearchParams({ lang: locale });
+    if (parallel) query.set('parallel', parallel === locale ? language : parallel);
     if (poem && backHref) query.set('returnTo', collectionReturnHref(backHref, locale));
     window.location.assign(path + '?' + query.toString() + (fromPoem ? '#poem-language' : ''));
   }
   async function copy() {
-    const link = new URL(withSiteLanguage(path, language), window.location.origin).href;
+    const url = new URL(withSiteLanguage(path, language), window.location.origin);
+    if (parallel) url.searchParams.set('parallel', parallel);
+    const link = url.href;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -129,7 +150,7 @@ export default function ContentDetail({
         {poem ? (
           <>
             <LanguageSelector language={language} onChange={value => changeLanguage(value, true)} compact forPoem />
-            <PoemReading poem={poem} language={language}>
+            <PoemReading poemId={poem.id} parallel={parallel} onCompare={compare} poem={poem} language={language}>
               {share}
               <ReadingTools
                 language={language}
@@ -151,6 +172,7 @@ export default function ContentDetail({
         {relatedBook && (
           <a
             className="content-page-link"
+            onClick={() => trackReading('book', relatedBook.id, language)}
             href={withSiteLanguage('/carti/' + relatedBook.id + '?pagina=' + relatedBook.page + '#lectura', language)}
           >
             {pick(
@@ -199,6 +221,7 @@ export default function ContentDetail({
             </a>
           </aside>
         )}
+        <RelatedLinks items={recommendations?.[item.id]} language={language} skip={relatedBook?.id} />
         <ReaderComments
           endpoint={`/api/${poem ? 'poems' : 'videos'}/${item.id}/comments`}
           language={language}

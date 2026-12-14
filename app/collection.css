@@ -410,3 +410,51 @@
     margin-bottom: 0;
   }
 }
+.verse-excerpt {
+  padding: 0.6rem 1rem;
+  border-inline-start: 3px solid var(--blue);
+  background: var(--paper);
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.verse-excerpt a,
+.playlist-heading {
+  font: 600 0.9rem/1.6 var(--sans);
+  color: var(--blue);
+}
+.collection-sidebar .results-toggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  .collection-sidebar[data-reading='true'] .collection-titles,
+  .collection-sidebar[data-reading='true'] .collection-pagination,
+  .collection-sidebar[data-reading='true'] .collection-results {
+    display: none;
+  }
+  .collection-sidebar .results-toggle {
+    display: inline-flex;
+    min-height: 44px;
+  }
+  .collection-sidebar .collection-titles {
+    max-height: clamp(6rem, 15svh, 10rem);
+  }
+  .collection-controls:has(.related-results) .related-results {
+    max-height: 13svh;
+  }
+  .collection-sidebar .collection-pagination {
+    display: none;
+  }
+  .collection-detail .parallel-entry,
+  .collection-detail .continuous {
+    min-height: 44px;
+    margin-block: 0;
+  }
+  .collection-detail .collection-verses {
+    margin-top: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+  .collection-detail:has([data-playing='true']) {
+    padding-bottom: 5rem;
+  }
+}

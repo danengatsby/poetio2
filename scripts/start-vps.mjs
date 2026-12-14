@@ -1,3 +1,4 @@
+import { cleanRequests } from './retention.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import { VISIT_CLEANUP_SQL, VISIT_IP_RETENTION_DAYS } from '../lib/visits.ts';
@@ -28,12 +29,24 @@ function cleanVisits() {
       db = new DatabaseSync(databaseFile);
       db.exec('PRAGMA busy_timeout=5000');
     }
-    db.prepare(VISIT_CLEANUP_SQL).run(Date.now() - VISIT_IP_RETENTION_DAYS * 86400000);
+    const cutoff = Date.now() - VISIT_IP_RETENTION_DAYS * 86400000;
+    db.prepare(VISIT_CLEANUP_SQL).run(cutoff);
+    db.prepare('DELETE FROM reading_events WHERE created_at < ?').run(cutoff);
+    db.prepare('DELETE FROM checkout_counts WHERE created_at < ?').run(cutoff - 86400000);
   } catch (error) {
     console.error('Visit retention cleanup failed', error);
   }
 }
+function expireRequests() {
+  try {
+    if (db) cleanRequests(db);
+  } catch (error) {
+    console.error('Order retention cleanup failed', error);
+  }
+}
 cleanVisits();
+expireRequests();
+setInterval(expireRequests, 5 * 60_000).unref();
 setInterval(cleanVisits, 24 * 3600000).unref();
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

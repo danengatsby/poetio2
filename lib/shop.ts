@@ -48,10 +48,7 @@ export const REQUEST_LIMITS = {
   perHour: 30,
   perDay: 100,
 };
-/** How long the link in the confirmation email works. */
-export const CONFIRM_HOURS = 24;
-/** When an unconfirmed request, with the details typed in, is deleted. */
-export const REQUEST_KEEP_HOURS = 48;
+export { CONFIRM_HOURS, REQUEST_KEEP_HOURS } from './retention';
 
 export type ShopSettings = {
   seller_name: string;

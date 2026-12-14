@@ -139,6 +139,47 @@ export default function OperationsPanel() {
               <section
                 className="operations-card"
                 data-state={
+                  !data.confirmations
+                    ? 'unknown'
+                    : !data.confirmations.configured || data.confirmations.minutes >= 5 || data.confirmations.retrying
+                      ? 'error'
+                      : 'ok'
+                }
+              >
+                <h2>Confirmări prin email</h2>
+                {data.confirmations ? (
+                  <>
+                    <p className="operations-state">
+                      {!data.confirmations.configured
+                        ? 'SMTP neconfigurat'
+                        : data.confirmations.minutes >= 5
+                          ? 'Întârziere de cel puțin 5 minute'
+                          : data.confirmations.retrying
+                            ? 'Expediere eșuată, reîncercare programată'
+                            : data.confirmations.pending
+                              ? 'Trimitere în așteptare'
+                              : 'SMTP configurat, fără restanțe'}
+                    </p>
+                    <p>
+                      În așteptare: {data.confirmations.pending} · De reîncercat: {data.confirmations.retrying}
+                    </p>
+                    {!!data.confirmations.pending && (
+                      <p>Cea mai veche cerere așteaptă de {data.confirmations.minutes} min.</p>
+                    )}
+                    <p>
+                      Ultima verificare: {date(data.confirmations.at)}. Acceptarea de către serverul de email nu
+                      garantează primirea în inbox.
+                    </p>
+                  </>
+                ) : (
+                  <p role="alert">
+                    Verificarea lipsește sau este mai veche de două minute. Verifică serviciul de email.
+                  </p>
+                )}
+              </section>
+              <section
+                className="operations-card"
+                data-state={
                   data.backup.lastAttempt === 'failed' || data.backup.scheduled === false ? 'error' : data.backup.state
                 }
               >

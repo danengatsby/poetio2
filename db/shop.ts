@@ -1,3 +1,4 @@
+import { DELETE_OLD_REQUESTS } from '../lib/retention';
 // Books sold directly on Poetio: settings, quotes from current prices and stock, orders.
 import { createHash } from 'node:crypto';
 import { siteLanguage } from '../lib/site-language';
@@ -455,7 +456,7 @@ async function placedOrder(db: Database, checkout: Checkout): Promise<OrderRecei
   return { id: previous.id, number: previous.number, key: previous.access_key, replayed: true };
 }
 
-export async function createOrder(db: Database, value: unknown, allowNew: () => void = () => {}) {
+export async function createOrder(db: Database, value: unknown, allowNew: () => void | Promise<void> = () => {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const stamp = db.changeStamp();
     try {
@@ -471,13 +472,13 @@ export async function createOrder(db: Database, value: unknown, allowNew: () => 
 async function placeOrder(
   db: Database,
   value: unknown,
-  allowNew: () => void,
+  allowNew: () => void | Promise<void>,
   stamp: string,
 ): Promise<OrderReceipt | null> {
   const checkout = readCheckout(value);
   const previous = await placedOrder(db, checkout);
   if (previous) return previous;
-  allowNew();
+  await allowNew();
   const settings = await openShop(db, checkout);
   await checkLimits(db, 'orders', ORDER_LIMITS, checkout.customer, settings, Date.now());
   const offer = await acceptedOffer(db, checkout, settings);
@@ -554,11 +555,13 @@ export type CheckoutResult = { order: OrderReceipt } | { request: { id: string; 
 /** The request already sent from this checkout attempt, if any; refuses the attempt key with other details. */
 async function sentRequest(db: Database, checkout: Checkout) {
   const previous = await db
-    .prepare('SELECT id, request_hash FROM order_requests WHERE attempt_key = ?')
+    .prepare('SELECT id, request_hash, created_at, confirm_key FROM order_requests WHERE attempt_key = ?')
     .bind(checkout.attemptKey)
-    .first<{ id: string; request_hash: string }>();
+    .first<{ id: string; request_hash: string; confirm_key: string; created_at: number }>();
   if (!previous) return null;
   if (previous.request_hash !== checkout.requestHash) throw new AppError(409, 'Datele diferă de comanda deja trimisă.');
+  if (!previous.confirm_key || requestExpired(previous))
+    throw new AppError(410, 'Cererea a expirat. Trimite o cerere nouă.');
   return previous.id;
 }
 
@@ -581,7 +584,7 @@ export async function requestOrder(
   const settings = await openShop(db, checkout);
   const now = Date.now();
   await db
-    .prepare('DELETE FROM order_requests WHERE created_at < ?')
+    .prepare(DELETE_OLD_REQUESTS)
     .bind(now - REQUEST_KEEP_HOURS * HOUR)
     .run();
   await checkLimits(db, 'order_requests', REQUEST_LIMITS, checkout.customer, settings, now);
@@ -664,7 +667,8 @@ async function requestOrderReceipt(db: Database, request: StoredRequest): Promis
   return order ? { id: order.id, number: order.number, key: order.access_key, replayed: true } : null;
 }
 
-const requestExpired = (request: StoredRequest, now = Date.now()) => now - request.created_at > CONFIRM_HOURS * HOUR;
+const requestExpired = (request: { created_at: number }, now = Date.now()) =>
+  now - request.created_at >= CONFIRM_HOURS * HOUR;
 
 export type OrderRequestView = {
   id: string;
@@ -683,14 +687,15 @@ export async function getOrderRequest(db: Database, id: unknown, code: unknown):
   if (!request) return null;
   const order = await requestOrderReceipt(db, request);
   if (request.order_id && !order) return null;
-  const data = JSON.parse(request.payload) as Row;
+  const expired = requestExpired(request);
+  const data = (order || expired ? {} : JSON.parse(request.payload)) as Row;
   const value = (key: string) =>
     typeof data[key] === 'string' ? (data[key] as string).replace(/\s+/g, ' ').trim() : '';
   return {
     id: request.id,
     language: siteLanguage(request.language),
     created_at: request.created_at,
-    expired: requestExpired(request),
+    expired,
     order: order && { id: order.id, key: order.key },
     summary: JSON.parse(request.summary) as RequestSummary,
     customer: {
@@ -717,12 +722,12 @@ export async function confirmOrderRequest(db: Database, id: unknown, code: unkno
   if (confirmed) return confirmed;
   if (request.order_id || requestExpired(request))
     throw new AppError(410, 'Linkul de confirmare a expirat. Trimite comanda din nou.');
-  const order = await createOrder(db, JSON.parse(request.payload));
-  await db
-    .prepare("UPDATE order_requests SET order_id = ?, payload = '{}' WHERE id = ?")
-    .bind(order.id, request.id)
-    .run();
-  return order;
+  // The checkout_placed trigger clears the payload atomically with order creation.
+  return createOrder(db, JSON.parse(request.payload), async () => {
+    // Re-check inside the optimistic transaction on every retry, including concurrent corrections.
+    const active = await findRequest(db, id, code);
+    if (!active || active.order_id || requestExpired(active)) throw new AppError(410, 'Cererea nu mai este activă.');
+  });
 }
 
 /** After a lost response: the order or the request sent from this browser's checkout attempt. */
@@ -734,10 +739,13 @@ export async function checkoutReceipt(db: Database, attemptKey: unknown, signatu
     .first<{ id: string; key: string; number: number }>();
   if (order) return { order };
   const request = await db
-    .prepare('SELECT id FROM order_requests WHERE attempt_key = ? AND request_hash = ? AND order_id IS NULL')
+    .prepare(
+      'SELECT id,created_at FROM order_requests WHERE attempt_key = ? AND request_hash = ? AND order_id IS NULL AND length(confirm_key)>0',
+    )
     .bind(attemptKey, signature)
-    .first<{ id: string }>();
-  return request ? { request } : {};
+    .first<{ id: string; created_at: number }>();
+  if (!request) return {};
+  return requestExpired(request) ? { expired: true } : { request: { id: request.id } };
 }
 
 export type Order = {
@@ -856,3 +864,31 @@ export async function updateOrderStatus(db: Database, id: unknown, value: unknow
 }
 
 export { normalizeBookPrice };
+
+// Only the originating checkout can request one reminder. Never extend the original deadline.
+export async function resendConfirmation(db: Database, key: unknown, signature: unknown, now = Date.now()) {
+  if (!validImageId(key) || typeof signature !== 'string') throw new AppError(400, 'Cerere nevalidă.');
+  const result = await db
+    .prepare(
+      `UPDATE order_requests SET resend_at=? WHERE attempt_key=? AND request_hash=? AND order_id IS NULL AND length(confirm_key)>0 AND resend_at IS NULL AND created_at<=? AND created_at>?`,
+    )
+    .bind(now, key, signature, now - 120000, now - CONFIRM_HOURS * HOUR)
+    .run();
+  if (result.meta.changes) return { queued: true };
+  const receipt = await checkoutReceipt(db, key, signature);
+  if (receipt.order) return receipt;
+  if (!receipt.request) throw new AppError(410, 'Cererea a expirat.');
+  throw new AppError(429, 'Poți retrimite o singură dată, după două minute.');
+}
+
+export async function changeCheckout(db: Database, key: unknown, signature: unknown) {
+  if (!validImageId(key) || typeof signature !== 'string') throw new AppError(400, 'Cerere nevalidă.');
+  // Retain only contact fields for the existing frequency limits until the 24-hour cutoff.
+  await db
+    .prepare(
+      "UPDATE order_requests SET confirm_key='', payload='{}' WHERE attempt_key=? AND request_hash=? AND order_id IS NULL",
+    )
+    .bind(key, signature)
+    .run();
+  return checkoutReceipt(db, key, signature);
+}

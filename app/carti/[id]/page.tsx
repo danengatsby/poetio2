@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { suggestions } from '@/db/related-reading';
 import { notFound } from 'next/navigation';
 import { getPoemDb } from '@/db/binding';
 import { videoForBook } from '@/db/related-reading';
@@ -56,6 +57,7 @@ export default async function BookPage(props: Props) {
   const { book, language } = await read(props);
   return (
     <BooksView
+      recommendations={await suggestions(getPoemDb(), 'book', [book.id], language)}
       relatedVideo={await videoForBook(getPoemDb(), book.file_id)}
       book={withoutPurchaseLinks(book)}
       initialLanguage={language}

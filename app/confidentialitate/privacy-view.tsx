@@ -8,12 +8,12 @@ import ShopFrame, { useShopLanguage } from '../shop-frame';
 // The privacy notice (GDPR art. 13). It describes what the site actually stores; keep it in step
 // with lib/visits.ts (retention), the nginx log rotation (14 days) and the backup retention.
 const UPDATED = {
-  ro: '22 noiembrie 2026',
-  en: '22 November 2026',
-  fr: '22 novembre 2026',
-  de: '22. November 2026',
-  es: '22 de noviembre de 2026',
-  it: '22 novembre 2026',
+  ro: '14 decembrie 2026',
+  en: '14 December 2026',
+  fr: '14 décembre 2026',
+  de: '14. Dezember 2026',
+  es: '14 de diciembre de 2026',
+  it: '14 dicembre 2026',
 };
 const LOG_DAYS = 14;
 const BACKUP_DAYS = 30;
@@ -81,7 +81,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 abuzuri. Temeiul este interesul nostru legitim (lit. f). Nu folosim cookie-uri pentru asta. Adresa IP și
                 identificatorul comun între sesiuni și descrierea brută a browserului se șterg după{' '}
                 {VISIT_IP_RETENTION_DAYS} de zile; păstrăm sesiunile, paginile și orele, locul aproximativ, sursa, limba
-                și categoriile de dispozitiv, sistem și browser.
+                și categoriile de dispozitiv, sistem și browser. Timp de 90 de zile asociem sesiunii selecțiile de
+                poeme, pornirile audio, listele alese și recomandările de cărți accesate. Numărăm separat cererile de
+                comandă și confirmările, fără date de contact, timp de 91 de zile.
               </li>
               <li>
                 <strong>Jurnalele serverului.</strong> Adresa IP, adresa paginii cerute, ora și browserul, pentru
@@ -165,7 +167,10 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 et de protéger le site contre les abus. La base légale est notre intérêt légitime (point f). Aucun
                 cookie n’est utilisé pour cela. L’adresse IP et les données du navigateur sont supprimées après{' '}
                 {VISIT_IP_RETENTION_DAYS}&nbsp;jours&nbsp;; restent les sessions, les pages et horaires, le lieu
-                approximatif, la source, la langue et les catégories d’appareil, de système et de navigateur.
+                approximatif, la source, la langue et les catégories d’appareil, de système et de navigateur. Pendant 90
+                jours, nous associons à la session les poèmes et listes choisis, les écoutes et les clics sur les livres
+                recommandés. Nous comptons séparément les demandes de commande et les confirmations sans coordonnées
+                pendant 91 jours.
               </li>
               <li>
                 <strong>Journaux du serveur.</strong> Adresse IP, adresse demandée, heure et navigateur, pour la
@@ -253,7 +258,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 um die Website vor Missbrauch zu schützen. Rechtsgrundlage ist unser berechtigtes Interesse (lit. f).
                 Dafür werden keine Cookies verwendet. IP-Adresse und Browserdaten werden nach {VISIT_IP_RETENTION_DAYS}{' '}
                 Tagen gelöscht; erhalten bleiben Sitzungen, Seiten, Zeiten, ungefähre Orte, Herkunft, Sprache sowie
-                Geräte-, System- und Browserkategorien.
+                Geräte-, System- und Browserkategorien. Gedichtauswahl, Wiedergaben, Listenwahl und Klicks auf
+                Buchempfehlungen speichern wir 90 Tage pro Sitzung. Bestellanfragen und Bestätigungen zählen wir
+                getrennt ohne Kontaktdaten für 91 Tage.
               </li>
               <li>
                 <strong>Serverprotokolle.</strong> IP-Adresse, aufgerufene Adresse, Uhrzeit und Browser, für Sicherheit
@@ -341,7 +348,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 sitio de abusos. La base jurídica es nuestro interés legítimo (letra f). No se usan cookies para ello.
                 La dirección IP y los datos del navegador se borran a los {VISIT_IP_RETENTION_DAYS} días; se conservan
                 sesiones, páginas, horas, ubicación aproximada, origen, idioma y categorías de dispositivo, sistema y
-                navegador.
+                navegador. Durante 90 días asociamos a la sesión los poemas y listas elegidos, las reproducciones y los
+                clics en libros recomendados. Contamos aparte las solicitudes de pedido y confirmaciones sin datos de
+                contacto durante 91 días.
               </li>
               <li>
                 <strong>Registros del servidor.</strong> Dirección IP, dirección solicitada, hora y navegador, por
@@ -426,7 +435,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 proteggere il sito dagli abusi. La base giuridica è il nostro legittimo interesse (lettera f). Non
                 usiamo cookie per questo. L’indirizzo IP e i dati del browser vengono cancellati dopo{' '}
                 {VISIT_IP_RETENTION_DAYS} giorni; restano sessioni, pagine, orari, località approssimativa, provenienza,
-                lingua e categorie di dispositivo, sistema e browser.
+                lingua e categorie di dispositivo, sistema e browser. Per 90 giorni associamo alla sessione le poesie e
+                le liste scelte, gli ascolti e i clic sui libri consigliati. Contiamo separatamente le richieste di
+                ordine e le conferme senza dati di contatto per 91 giorni.
               </li>
               <li>
                 <strong>Registri del server.</strong> Indirizzo IP, indirizzo richiesto, ora e browser, per la sicurezza
@@ -509,7 +520,9 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 your browser and the approximate town derived from the IP, to know what is read and to protect the site
                 from abuse. The legal basis is our legitimate interest (f). No cookies are used for this. The IP address
                 and raw browser strings are deleted after {VISIT_IP_RETENTION_DAYS} days; we retain sessions, pages,
-                times, approximate location, source, language and device, OS and browser categories.
+                times, approximate location, source, language and device, OS and browser categories. For 90 days we
+                associate poem and playlist selections, audio starts and clicks on book recommendations with the
+                session. We count order requests and confirmations separately without contact details for 91 days.
               </li>
               <li>
                 <strong>Server logs.</strong> IP address, requested address, time and browser, for security and

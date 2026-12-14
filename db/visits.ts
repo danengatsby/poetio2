@@ -1,4 +1,6 @@
 // Page views of the public site and the statistics shown in /admin/vizite.
+import { playlists } from '../lib/discovery';
+import { CONFIRM_HOURS } from '../lib/retention';
 import type { Database } from './poems';
 import { isSiteLanguage } from '../lib/site-language';
 import type { OrderStatus } from '../lib/shop';
@@ -132,6 +134,7 @@ export type VisitStats = {
   since: number;
   until: number;
   hourly: boolean;
+  editorial?: Awaited<ReturnType<typeof editorialStats>>;
   totals: { views: number; visits: number; visitors: number; active: number };
   buckets: VisitBucket[];
   pages: { path: string; views: number; visitors: number }[];
@@ -285,6 +288,7 @@ export async function visitStats(
     since,
     until: now,
     hourly,
+    editorial: ip ? undefined : await editorialStats(db, since, now),
     totals: { views: rows.length, visits: sessions.size, visitors: visitors.size, active },
     buckets: keys.map(key => {
       const group = groups.get(key)!;
@@ -348,4 +352,73 @@ async function pageTitles(db: Database, paths: string[]) {
         titles[path] = row.title;
   }
   return titles;
+}
+
+// An interaction can only extend an existing visit. Store catalog identifiers, never search terms.
+export async function recordReading(
+  db: Database,
+  data: Record<string, unknown>,
+  ip: string,
+  agent: string,
+  now = Date.now(),
+) {
+  const { kind, item, language } = data;
+  const ua = agent.slice(0, 400);
+  if (isBot(ua) || typeof item !== 'string' || item.length > 64 || !isSiteLanguage(language)) return false;
+  if (kind === 'playlist') {
+    if (!playlists.some(p => p.id === item)) return false;
+  } else if (kind !== 'select' && kind !== 'play' && kind !== 'book') return false;
+  const visitor = await sha256(ip.slice(0, 64) + '\n' + ua);
+  const recent = await db
+    .prepare('SELECT session_id FROM visits WHERE visitor=? AND created_at>? ORDER BY created_at DESC LIMIT 1')
+    .bind(visitor, now - VISIT_SESSION_GAP_MS)
+    .first<{ session_id: string }>();
+  if (!recent) return false;
+  if (
+    kind !== 'playlist' &&
+    !(await db
+      .prepare('SELECT 1 FROM ' + (kind === 'book' ? 'books' : 'poems') + ' WHERE id=?')
+      .bind(item)
+      .first())
+  )
+    return false;
+  const result = await db
+    .prepare(
+      `INSERT INTO reading_events(created_at,session_id,kind,item,language) SELECT ?,?,?,?,?
+ WHERE (SELECT COUNT(*) FROM reading_events WHERE session_id=? AND created_at>?)<60`,
+    )
+    .bind(now, recent.session_id, kind, item, language, recent.session_id, now - 60000)
+    .run();
+  return !!result.meta.changes;
+}
+
+async function editorialStats(db: Database, since: number, now: number) {
+  const totals = await db
+    .prepare(
+      `SELECT count(*) FILTER(WHERE kind='select') AS selections,count(*) FILTER(WHERE kind='play') AS plays,
+ count(*) FILTER(WHERE kind='playlist') AS lists,count(*) FILTER(WHERE kind='book') AS books FROM reading_events WHERE created_at BETWEEN ? AND ?`,
+    )
+    .bind(since, now)
+    .first<{ selections: number; plays: number; lists: number; books: number }>();
+  const deep = await db
+    .prepare(
+      "SELECT count(*) AS sessions FROM (SELECT session_id FROM reading_events WHERE kind='select' AND created_at BETWEEN ? AND ? GROUP BY session_id HAVING count(distinct item)>1)",
+    )
+    .bind(since, now)
+    .first<{ sessions: number }>();
+  const popular = await db
+    .prepare(
+      `SELECT p.id,p.title,count(*) hits FROM reading_events e JOIN poems p ON e.item=p.id WHERE e.created_at BETWEEN ? AND ? AND kind='select' GROUP BY p.id ORDER BY hits DESC,p.title LIMIT 5`,
+    )
+    .bind(since, now)
+    .all<{ id: string; title: string; hits: number }>();
+  // Shift by a full confirmation window so even a one-day report uses completed cohorts.
+  const window = CONFIRM_HOURS * 3600000;
+  const orders = await db
+    .prepare(
+      'SELECT count(*) AS requests,coalesce(sum(confirmed),0) AS converted FROM checkout_counts WHERE created_at BETWEEN ? AND ?',
+    )
+    .bind(since - window, now - window)
+    .first<{ requests: number; converted: number }>();
+  return { ...totals!, ...orders!, deep: deep!.sessions, popular: popular.results };
 }
