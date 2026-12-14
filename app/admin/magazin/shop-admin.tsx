@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- Uploaded covers are served as small derivatives. */
 import { useEffect, useState, type FormEvent } from 'react';
+import { registrationFee } from '@/lib/reader';
 import type { ShopBook } from '@/db/shop';
 import { BOOK_PRICE_CURRENCIES, formatBookPrice } from '@/lib/book-price';
 import { BOOK_LANGUAGES, legalGaps, type PublicShop, type ShopSettings } from '@/lib/shop';
@@ -380,10 +381,10 @@ export default function ShopAdmin() {
             <a href="https://dashboard.stripe.com/payment-links/create" target="_blank" rel="noopener noreferrer">
               Creează linkul în Stripe ↗
             </a>
-            {text('registration_url', 'Link Stripe pentru taxa de înscriere de 5 €', {
+            {text('registration_url', `Link Stripe pentru taxa de înscriere de ${registrationFee}`, {
               type: 'url',
               max: 2048,
-              help: 'Creează în Stripe o plată unică de 5 EUR, cu cantitatea fixă 1. Copiază linkul live de forma https://buy.stripe.com/… fără parametri. Lasă câmpul gol ca să dezactivezi plata. Înscrierea gratuită rămâne disponibilă.',
+              help: `Creează în Stripe o plată unică de ${registrationFee}, cu cantitatea fixă 1. Copiază linkul live de forma https://buy.stripe.com/… fără parametri. Lasă câmpul gol ca să dezactivezi plata. Înscrierea gratuită rămâne disponibilă.`,
             })}
           </fieldset>
           <div className="editor-actions">

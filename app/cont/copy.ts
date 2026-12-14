@@ -1,3 +1,4 @@
+import { registrationFee } from '@/lib/reader';
 import { pick } from '@/lib/site-language';
 import type { SiteLanguage } from '@/lib/poem-types';
 export function readerCopy(language: SiteLanguage) {
@@ -94,12 +95,12 @@ export function readerCopy(language: SiteLanguage) {
     step: t('Pasul 1 din 2', 'Step 1 of 2', 'Étape 1 sur 2', 'Schritt 1 von 2', 'Paso 1 de 2', 'Passaggio 1 di 2'),
     finalStep: t('Pasul 2 din 2', 'Step 2 of 2', 'Étape 2 sur 2', 'Schritt 2 von 2', 'Paso 2 de 2', 'Passaggio 2 di 2'),
     hint: t(
-      'La pasul următor alegi înscrierea gratuită sau taxa unică de 5 €.',
-      'Next, choose free registration or a one-time €5 fee.',
-      'Ensuite, choisissez l’inscription gratuite ou le paiement unique de 5 €.',
-      'Wähle danach die kostenlose Anmeldung oder eine einmalige Gebühr von 5 €.',
-      'Después, elige el registro gratuito o un pago único de 5 €.',
-      'Poi scegli l’iscrizione gratuita o un pagamento unico di 5 €.',
+      `La pasul următor alegi înscrierea gratuită sau taxa unică de ${registrationFee}.`,
+      `Next, choose free registration or a one-time ${registrationFee} fee.`,
+      `Ensuite, choisissez l’inscription gratuite ou le paiement unique de ${registrationFee}.`,
+      `Wähle danach die kostenlose Anmeldung oder eine einmalige Gebühr von ${registrationFee}.`,
+      `Después, elige el registro gratuito o un pago único de ${registrationFee}.`,
+      `Poi scegli l’iscrizione gratuita o un pagamento unico di ${registrationFee}.`,
     ),
     payment: t(
       'Opțiuni de înscriere',
@@ -150,7 +151,14 @@ export function readerCopy(language: SiteLanguage) {
       'Pago único con Stripe',
       'Pagamento unico con Stripe',
     ),
-    pay: t('Plătește 5 €', 'Pay €5', 'Payer 5 €', '5 € bezahlen', 'Pagar 5 €', 'Paga 5 €'),
+    pay: t(
+      `Plătește ${registrationFee}`,
+      `Pay ${registrationFee}`,
+      `Payer ${registrationFee}`,
+      `${registrationFee} bezahlen`,
+      `Pagar ${registrationFee}`,
+      `Paga ${registrationFee}`,
+    ),
     unavailable: t(
       'Plata este momentan indisponibilă.',
       'Payment is currently unavailable.',

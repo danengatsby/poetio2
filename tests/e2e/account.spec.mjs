@@ -33,7 +33,7 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await expect(page.locator('.reader-account').getByRole('alert')).toContainText('15');
   await credentials(page, username, password, true);
   await expect(page).toHaveURL(/\/cont\/plata\?lang=ro$/);
-  await expect(page.locator('.registration-options')).toContainText('5 €');
+  await expect(page.locator('.registration-options strong')).toHaveText(['0 RON', '50 RON']);
   await expect(page.locator('.registration-options')).toContainText('indisponibilă');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.locator('.reader-name')).toHaveText(username);
@@ -118,8 +118,9 @@ test('registration links only to the configured Stripe page, keeping the recover
       (await request.put('/api/admin/shop', { headers, data: { ...fixtureShop, registration_url: link } })).ok(),
     ).toBe(true);
     await page.goto('/cont?mode=register&lang=ro');
+    await expect(page.locator('.reader-account form')).toContainText('50 RON');
     await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8), password, true);
-    const pay = page.getByRole('link', { name: 'Plătește 5 €' });
+    const pay = page.getByRole('link', { name: 'Plătește 50 RON' });
     await expect(pay).toHaveAttribute('href', link);
     await expect(pay).toHaveAttribute('rel', 'noopener noreferrer');
     await page.context().route('https://buy.stripe.com/**', r => r.fulfill({ body: 'Stripe fixture' }));

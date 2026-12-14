@@ -1,3 +1,4 @@
+import { registrationFee } from '@/lib/reader';
 import type { readerCopy } from './copy';
 import { ExternalLink } from 'lucide-react';
 
@@ -20,7 +21,7 @@ export default function PaymentOptions({
       <div className="registration-options">
         <section>
           <h2>{t.free}</h2>
-          <strong>0 €</strong>
+          <strong>0 RON</strong>
           {signedIn && (
             <button type="button" className="primary-button" onClick={onFree}>
               {t.proceed}
@@ -29,7 +30,7 @@ export default function PaymentOptions({
         </section>
         <section>
           <h2>{t.fee}</h2>
-          <strong>5 €</strong>
+          <strong>{registrationFee}</strong>
           <small>{t.once}</small>
           {!url ? (
             <small>{t.unavailable}</small>

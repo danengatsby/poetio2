@@ -1,3 +1,4 @@
+export const registrationFee = '50 RON';
 export type Reader = { username: string; favorites: string[] };
 export type AccountAction = 'register' | 'login' | 'recover' | 'change' | 'delete' | 'logout' | 'favorite';
 export const minimumLength = 15;
