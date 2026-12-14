@@ -59,7 +59,7 @@ export default function PaymentOptions({
       </div>
       {reader && url && (
         <p className="payment-note">
-          <small>{t.benefits}</small>
+          <small>{t.verification}</small>
         </p>
       )}
       {!reader && (

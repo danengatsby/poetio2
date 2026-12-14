@@ -133,7 +133,7 @@ test('registration links only to the configured Stripe page, keeping the recover
     expect(reader.role).toBe('free');
     expect(reader.reference).toMatch(/^[a-f0-9-]{36}$/);
     await expect(page.locator('.reader-account')).not.toContainText(reader.reference);
-    await expect(page.locator('.payment-note')).toHaveText('Taxa îți oferă acces extins și dreptul de a comenta.');
+    await expect(page.locator('.payment-note')).toContainText('Administratorul activează Paid');
     const checkout = link + '?client_reference_id=' + reader.reference;
     await expect(pay).toHaveAttribute('href', checkout);
     await expect(pay).toHaveAttribute('rel', 'noopener noreferrer');
