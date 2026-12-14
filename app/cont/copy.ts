@@ -48,7 +48,7 @@ export function readerCopy(language: SiteLanguage) {
       'Password dimenticata?',
     ),
     cancel: t('Renunță', 'Cancel', 'Annuler', 'Abbrechen', 'Cancelar', 'Annulla'),
-    username: t('Nume de utilizator', 'Username', 'Nom d’utilisateur', 'Benutzername', 'Usuario', 'Nome utente'),
+    email: t('Email', 'Email', 'Adresse e-mail', 'E-Mail-Adresse', 'Correo electrónico', 'Email'),
     password: t('Parolă', 'Password', 'Mot de passe', 'Passwort', 'Contraseña', 'Password'),
     current: t(
       'Parola actuală',
@@ -267,13 +267,13 @@ export function readerCopy(language: SiteLanguage) {
         'Escribe nombre y apellidos de hasta 80 caracteres cada uno. Usa letras, espacios, guiones, puntos o apóstrofos.',
         'Inserisci nome e cognome, massimo 80 caratteri ciascuno. Usa lettere, spazi, trattini, punti o apostrofi.',
       ),
-      name: t(
-        'Folosește 3–32 de caractere. Începe cu o literă sau cifră. Poți include punct, cratimă și _.',
-        'Use 3–32 characters. Start with a letter or digit. Dots, hyphens and _ are allowed.',
-        '3 à 32 caractères. Commencez par une lettre ou un chiffre. Points, tirets et _ acceptés.',
-        '3–32 Zeichen. Beginne mit Buchstabe oder Zahl. Punkt, Bindestrich und _ erlaubt.',
-        '3–32 caracteres. Empieza por letra o número. Se admiten punto, guion y _.',
-        '3–32 caratteri. Inizia con lettera o numero. Sono ammessi punto, trattino e _.',
+      email: t(
+        'Introdu o adresă de email validă.',
+        'Enter a valid email address.',
+        'Saisissez une adresse e-mail valide.',
+        'Gib eine gültige E-Mail-Adresse ein.',
+        'Introduce un correo electrónico válido.',
+        'Inserisci un indirizzo email valido.',
       ),
       weak: t(
         'Folosește 6–12 caractere, doar litere și cifre, cu cel puțin o literă și o cifră.',
@@ -300,12 +300,12 @@ export function readerCopy(language: SiteLanguage) {
         'Credenziali errate.',
       ),
       taken: t(
-        'Numele este deja folosit. Alege altul.',
-        'Username already taken.',
-        'Nom déjà utilisé.',
-        'Name bereits vergeben.',
-        'Usuario no disponible.',
-        'Nome già in uso.',
+        'Această adresă de email este deja folosită.',
+        'This email address is already in use.',
+        'Cette adresse e-mail est déjà utilisée.',
+        'Diese E-Mail-Adresse wird bereits verwendet.',
+        'Este correo electrónico ya está en uso.',
+        'Questo indirizzo email è già in uso.',
       ),
       expired: t(
         'Sesiunea s-a schimbat. Reîncarcă pagina.',

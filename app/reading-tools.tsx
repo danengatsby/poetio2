@@ -119,7 +119,7 @@ export default function ReadingTools({
       if (saving) return;
       setSaving(true);
       try {
-        const result = await sendAccount('favorite', { username: reader.username, poem: poem.id, saved: !saved });
+        const result = await sendAccount('favorite', { email: reader.email, poem: poem.id, saved: !saved });
         update(result.reader);
         setMessage('');
       } catch {

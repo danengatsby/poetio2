@@ -97,7 +97,30 @@ test('new reader passwords use 6 to 12 letters and decimal digits with both pres
     assert.equal(validPassword(value), false);
 });
 
-test('reader names are unique, sessions expire and password changes revoke every older session and code', async t => {
+test('reader emails allow tags and require a single valid mailbox and domain', async () => {
+  const { readerEmail } = await tsImport('../lib/reader.ts', import.meta.url);
+  assert.equal(readerEmail('  Reader+tag@letters.example.org '), 'Reader+tag@letters.example.org');
+  for (const email of [
+    null,
+    1,
+    '',
+    'username',
+    'two@@mail.test',
+    'test@local',
+    'a@.domain.test',
+    'a..b@mail.test',
+    'a b@mail.test',
+    'a@-mail.test',
+    'a@mail-.test',
+    'a@b..test',
+    'a@b.test,other@b.test',
+    'a'.repeat(65) + '@mail.test',
+    'a@' + 'a'.repeat(64) + '.test',
+  ])
+    assert.equal(readerEmail(email), '');
+});
+
+test('reader emails are unique, sessions expire and password changes revoke every older session and code', async t => {
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -112,7 +135,7 @@ test('reader names are unique, sessions expire and password changes revoke every
     db.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  const username = 'Șoapta',
+  const email = 'Ana.Poezie+test@Example.test',
     password = 'Șoapt1',
     next = 'Primăvară123';
   const act = (action, fields = {}, cookie = null) =>
@@ -120,7 +143,7 @@ test('reader names are unique, sessions expire and password changes revoke every
       db,
       {
         action,
-        username,
+        email,
         password,
         ...(action === 'register' && { familyName: '  O’Neill-Șerban ', givenName: ' Ana   Maria ' }),
         ...fields,
@@ -136,15 +159,23 @@ test('reader names are unique, sessions expire and password changes revoke every
   ])
     await assert.rejects(act('register', fields), { status: 400, message: 'personal' });
   await assert.rejects(act('register', { password: 'parola' }), { status: 400, message: 'weak' });
-  const signup = await act('register', { role: 'admin', paid_at: Date.now(), email: 'owner@example.test' });
+  await assert.rejects(act('register', { email: 'unNume' }), { status: 400, message: 'email' });
+  process.env.POETIO_OWNER_EMAIL = 'owner@example.test';
+  try {
+    await assert.rejects(act('register', { email: 'OWNER@example.test' }), { status: 409, message: 'taken' });
+  } finally {
+    delete process.env.POETIO_OWNER_EMAIL;
+  }
+  const signup = await act('register', { role: 'admin', paid_at: Date.now(), email: ' ' + email + ' ' });
+  assert.equal(signup.reader.email, email);
   assert.equal(signup.reader.role, 'free');
   const person = await db.prepare('select family_name,given_name from readers').first();
   assert.equal(person.family_name, 'O’Neill-Șerban');
   assert.equal(person.given_name, 'Ana Maria');
-  assert.deepEqual(Object.keys(signup.reader).sort(), ['favorites', 'reference', 'role', 'username']);
+  assert.deepEqual(Object.keys(signup.reader).sort(), ['email', 'favorites', 'reference', 'role']);
   const first = sessionCookie(signup.token);
   const second = sessionCookie((await act('login')).token);
-  await assert.rejects(act('register', { username: username.toLowerCase().normalize('NFD') }), { status: 409 });
+  await assert.rejects(act('register', { email: email.toLowerCase() }), { status: 409 });
   const row = await db.prepare('select password_hash,recovery_hash from readers').first();
   assert.match(row.password_hash, /^argon2id-v1\$/);
   assert.ok(!JSON.stringify(row).includes(password));
@@ -163,7 +194,7 @@ test('reader names are unique, sessions expire and password changes revoke every
   await assert.rejects(act('login'), { status: 401 });
   await assert.rejects(act('recover', { code: signup.recovery }), { status: 401 });
   const third = sessionCookie(changed.token);
-  assert.equal((await currentReader(db, third)).username, username);
+  assert.equal((await currentReader(db, third)).email, email);
   await db.prepare('UPDATE reader_sessions SET expires_at=0').run();
   assert.equal(await currentReader(db, third), null);
   await assert.rejects(act('delete', { password: next }, third), { status: 401 });

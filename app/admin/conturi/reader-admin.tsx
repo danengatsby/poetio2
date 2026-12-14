@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { roleLabel, registrationFee } from '@/lib/reader';
+import { roleLabel, registrationFee, emailLimit } from '@/lib/reader';
 import type { AccountSummary } from '@/db/reader-admin';
 import ShopAdminFrame from '../shop-admin-frame';
 
@@ -16,10 +16,15 @@ export default function ReaderAdmin({ email }: { email: string }) {
   const [confirm, setConfirm] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
-    const params = new URLSearchParams({ q: query.q, offset: String(query.offset) });
     void (async () => {
       try {
-        const res = await fetch('/api/admin/readers?' + params, { cache: 'no-store', signal: abort.signal });
+        const res = await fetch('/api/admin/readers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(query),
+          cache: 'no-store',
+          signal: abort.signal,
+        });
         if (!res.ok) throw new Error();
         const data = await res.json();
         if (!abort.signal.aborted) setResults(data);
@@ -51,7 +56,7 @@ export default function ReaderAdmin({ email }: { email: string }) {
       if (!res.ok)
         throw new Error(res.status === 409 ? 'Contul s-a schimbat. Reîncarcă lista.' : 'Modificarea nu s-a salvat.');
       load(query.q, query.offset);
-      setStatus(`Contul ${row.username} este acum ${roleLabel[role]}.`);
+      setStatus(`Contul ${row.email} este acum ${roleLabel[role]}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Verifică conexiunea.');
     } finally {
@@ -77,6 +82,7 @@ export default function ReaderAdmin({ email }: { email: string }) {
         Paid.
       </p>
       <form
+        method="post"
         className="shop-admin-book-form"
         onSubmit={event => {
           event.preventDefault();
@@ -84,8 +90,8 @@ export default function ReaderAdmin({ email }: { email: string }) {
         }}
       >
         <label>
-          Caută după utilizator sau referință
-          <input name="q" maxLength={80} type="search" autoComplete="off" className="account-query" />
+          Caută după email sau referință
+          <input name="q" maxLength={emailLimit} type="search" autoComplete="off" className="account-query" />
         </label>
         <button className="secondary-button" disabled={busy}>
           Caută
@@ -109,7 +115,7 @@ export default function ReaderAdmin({ email }: { email: string }) {
             {results.readers.map(row => (
               <li key={row.id} className="shop-admin-card">
                 <div className="shop-admin-card-top">
-                  <h2 dir="auto">{row.username}</h2>
+                  <h2 dir="auto">{row.email}</h2>
                   <strong className="shop-admin-badge">{roleLabel[row.role]}</strong>
                 </div>
                 <p dir="auto">{[row.givenName, row.familyName].filter(Boolean).join(' ')}</p>
@@ -124,8 +130,8 @@ export default function ReaderAdmin({ email }: { email: string }) {
                   <>
                     <p>
                       {row.role === 'free'
-                        ? `Ai verificat încasarea de ${registrationFee} pentru ${row.username}?`
-                        : `Treci contul ${row.username} la Free? Această schimbare nu rambursează plata.`}
+                        ? `Ai verificat încasarea de ${registrationFee} pentru ${row.email}?`
+                        : `Treci contul ${row.email} la Free? Această schimbare nu rambursează plata.`}
                     </p>
                     <div className="shop-admin-filters">
                       <button className="primary-button" disabled={busy} onClick={() => void change(row)}>

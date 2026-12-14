@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
-import { roleLabel, personalName, readerName, validPassword } from '@/lib/reader';
+import { roleLabel, personalName, readerEmail, emailLimit, validPassword } from '@/lib/reader';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, rememberSiteLanguage, withSiteLanguage } from '@/lib/site-language';
 import { useReader, sendAccount } from '../reader-account';
@@ -58,12 +58,12 @@ export default function AccountPage({
     if (busy || mode === 'payment') return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const username = reader?.username ?? String(fields.get('username') ?? '');
+    const email = reader?.email ?? readerEmail(fields.get('email'));
     const password = String(fields.get('password') ?? '');
     const familyName = personalName(fields.get('familyName'));
     const givenName = personalName(fields.get('givenName'));
     if (mode === 'register' && (!familyName || !givenName)) return setError(t.errors.personal);
-    if (!readerName(username)) return setError(t.errors.name);
+    if (!email) return setError(t.errors.email);
     if (creating && !validPassword(password)) return setError(t.errors.weak);
     if (creating && password !== fields.get('repeat')) return setError(t.errors.mismatch);
     setBusy(true);
@@ -71,7 +71,7 @@ export default function AccountPage({
     setNotice(undefined);
     try {
       const result = await sendAccount(mode === 'profile' ? 'logout' : mode, {
-        username,
+        email,
         ...(mode === 'register' && { familyName, givenName }),
         password,
         current: fields.get('current'),
@@ -94,9 +94,9 @@ export default function AccountPage({
       {label}
       <input
         name={name}
-        type={!visible && complete.endsWith('-password') ? 'password' : 'text'}
+        type={name === 'email' ? 'email' : !visible && complete.endsWith('-password') ? 'password' : 'text'}
         required
-        maxLength={name === 'username' ? 64 : name === 'familyName' || name === 'givenName' ? 80 : 256}
+        maxLength={name === 'email' ? emailLimit : name === 'familyName' || name === 'givenName' ? 80 : 256}
         autoComplete={complete}
         autoCapitalize={name === 'familyName' || name === 'givenName' ? 'words' : 'none'}
         spellCheck={false}
@@ -153,7 +153,7 @@ export default function AccountPage({
           )}
           {reader && (
             <h2 className="reader-name" dir="auto">
-              {reader.username}
+              {reader.email}
             </h2>
           )}
           {reader && (
@@ -224,8 +224,7 @@ export default function AccountPage({
                       </div>
                     </>
                   )}
-                  {!reader &&
-                    field('username', t.username, 'username', mode === 'register' ? t.errors.name : undefined)}
+                  {!reader && field('email', t.email, 'email')}
                   {mode === 'recover' && field('code', t.recovery, 'off')}
                   {mode === 'change' && field('current', t.current, 'current-password')}
                   {field(

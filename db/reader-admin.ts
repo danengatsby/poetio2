@@ -1,10 +1,10 @@
 import { AppError } from '../lib/access';
 import type { Database } from './poems';
-import type { ReaderRole } from '../lib/reader';
+import { emailLimit, type ReaderRole } from '../lib/reader';
 
 export type AccountSummary = {
   id: string;
-  username: string;
+  email: string;
   givenName: string | null;
   familyName: string | null;
   createdAt: number;
@@ -13,10 +13,11 @@ export type AccountSummary = {
 };
 export async function listReaders(db: Database, query: string, offset: number) {
   const search = query.trim().normalize('NFKC').toLowerCase();
-  if (!Number.isSafeInteger(offset) || offset < 0 || search.length > 100) throw new AppError(400, 'Filtru nevalid.');
+  if (!Number.isSafeInteger(offset) || offset < 0 || search.length > emailLimit)
+    throw new AppError(400, 'Filtru nevalid.');
   const rows = await db
     .prepare(
-      `SELECT id, username, given_name AS givenName,family_name AS familyName,
+      `SELECT id, username AS email, given_name AS givenName,family_name AS familyName,
   created_at AS createdAt, paid_at AS paidAt, CASE WHEN paid_at IS NULL THEN 'free' ELSE 'paid' END AS role
   FROM readers WHERE instr(name_key,?)>0 OR id=? ORDER BY created_at DESC,id LIMIT 26 OFFSET ?`,
     )

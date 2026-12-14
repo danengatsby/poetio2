@@ -3,14 +3,14 @@ import { fixturePoems, fixtureShop, OWNER_EMAIL } from './fixture.mjs';
 
 const password = 'Poezi7';
 const newer = 'Primăvară123';
-const credentials = async (page, username, secret, repeat = false) => {
+const credentials = async (page, email, secret, repeat = false) => {
   const form = page.locator('.reader-account form');
   if (await form.locator('[name=familyName]').count()) {
     await expect(form.locator('[name=familyName]')).toHaveAttribute('type', 'text');
     await form.getByLabel('Nume', { exact: true }).fill('Șerban-Radu');
     await form.getByLabel('Prenume', { exact: true }).fill('Ana Maria');
   }
-  await form.locator('[name=username]').fill(username);
+  await form.locator('[name=email]').fill(email);
   await form.locator('[name=password]').fill(secret);
   if (repeat) await form.locator('[name=repeat]').fill(secret);
   await form.locator('[type=submit]').click();
@@ -20,7 +20,7 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   browser,
   baseURL,
 }) => {
-  const username = 'Cărți_' + crypto.randomUUID().slice(0, 8);
+  const email = 'Books+test_' + crypto.randomUUID().slice(0, 8) + '@example.test';
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto('/?lang=ro');
   const poem = page.locator('#selected-poem');
@@ -28,18 +28,22 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await page.locator('.reader-entry').click();
   await page.locator('.account-modes button').last().click();
   await expect(page).toHaveURL(/mode=register/);
+  await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('type', 'email');
+  await expect(page.locator('[name=username]')).toHaveCount(0);
+  await credentials(page, 'incomplete@local', password, true);
+  await expect(page.locator('.reader-account').getByRole('alert')).toContainText('email validă');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   for (const invalid of ['abc12', 'abcdef', '123456', 'abc12!', 'abc 12', 'Primăvară1234']) {
-    await credentials(page, username, invalid, true);
+    await credentials(page, email, invalid, true);
     await expect(page.locator('.reader-account').getByRole('alert')).toContainText('6–12');
     await expect(page.locator('input[name=password]')).toHaveValue(invalid);
   }
-  await credentials(page, username, password, true);
+  await credentials(page, email, password, true);
   await expect(page).toHaveURL(/\/cont\/plata\?lang=ro$/);
   await expect(page.locator('.registration-options strong')).toHaveText(['0 RON', '50 RON']);
   await expect(page.locator('.registration-options')).toContainText('indisponibilă');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await expect(page.locator('.reader-name')).toHaveText(username);
+  await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code code')).toHaveText(/^[0-9a-f-]{39}$/);
   expect((await page.context().cookies()).find(c => c.name === '__Host-poetio-reader')).toMatchObject({
     httpOnly: true,
@@ -48,7 +52,7 @@ test('phone signup, isolated guest favourites, second device login and sign out'
     path: '/',
   });
   await page.reload();
-  await expect(page.locator('.reader-name')).toHaveText(username);
+  await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continuă gratuit' }).click();
   await expect(page).toHaveURL(/\/cont\?lang=ro$/);
@@ -60,8 +64,8 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   const other = await browser.newPage({ baseURL });
   try {
     await other.goto('/cont?lang=ro');
-    await credentials(other, username.toLowerCase(), password);
-    await expect(other.locator('.reader-name')).toHaveText(username);
+    await credentials(other, email.toLowerCase(), password);
+    await expect(other.locator('.reader-name')).toHaveText(email);
     await other.goto('/?lang=ro');
     await other.getByRole('button', { name: /Favorite/ }).click();
     await expect(other.getByRole('dialog').getByRole('link')).toHaveText(fixturePoems[0].title);
@@ -78,7 +82,7 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await expect(poem.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
 });
 test('recovery rotates credentials and the account can be deleted', async ({ page }) => {
-  const name = 'reader_' + crypto.randomUUID().slice(0, 8);
+  const name = 'reader_' + crypto.randomUUID().slice(0, 8) + '@example.test';
   await page.goto('/cont?mode=register&lang=ro');
   await credentials(page, name, password, true);
   const code = await page.locator('.reader-code code').innerText();
@@ -122,7 +126,7 @@ test('registration links only to the configured Stripe page, keeping the recover
     ).toBe(true);
     await page.goto('/cont?mode=register&lang=ro');
     await expect(page.locator('.reader-account form')).toContainText('50 RON');
-    await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8), password, true);
+    await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
     const pay = page.getByRole('link', { name: 'Plătește 50 RON' });
     await expect(pay).toBeVisible();
     const { reader } = await (await page.request.get('/api/account')).json();
@@ -145,9 +149,9 @@ test('only the configured owner can confirm a payment and return a reader to Fre
   browser,
   baseURL,
 }) => {
-  const username = 'Reader_' + crypto.randomUUID().slice(0, 8);
+  const email = 'Reader_' + crypto.randomUUID().slice(0, 8) + '@example.test';
   await page.goto('/cont?mode=register&lang=ro');
-  await credentials(page, username, password, true);
+  await credentials(page, email, password, true);
   await expect(page.locator('.reader-role strong')).toHaveText('Free');
   const me = await (await page.request.get('/api/account')).json();
   const reference = me.reader.reference;
@@ -171,9 +175,14 @@ test('only the configured owner can confirm a payment and return a reader to Fre
   try {
     await admin.goto('/admin/conturi');
     await expect(admin.locator('.admin-heading')).toContainText('Admin · ' + OWNER_EMAIL);
+    await admin.getByRole('searchbox').fill(email.toUpperCase());
+    const search = admin.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/admin/readers'));
+    await admin.getByRole('button', { name: 'Caută' }).click();
+    expect((await search).postDataJSON().q).toBe(email.toUpperCase());
+    await expect(admin.locator('.shop-admin-card')).toHaveCount(1);
     await admin.getByRole('searchbox').fill(reference);
     await admin.getByRole('button', { name: 'Caută' }).click();
-    const row = admin.locator('.shop-admin-card').filter({ hasText: username });
+    const row = admin.locator('.shop-admin-card').filter({ hasText: email });
     await expect(row).toContainText('Ana Maria');
     await expect(admin.locator('.shop-admin-card')).toHaveCount(1);
     await row.getByText('Activează Paid').click();
@@ -187,7 +196,7 @@ test('only the configured owner can confirm a payment and return a reader to Fre
     expect((await page.request.get(api)).status()).toBe(401);
     await page.getByRole('button', { name: 'Contul meu' }).click();
     await page.getByRole('button', { name: 'Deconectare' }).click();
-    await credentials(page, username, password);
+    await credentials(page, email, password);
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');
     await row.getByText('Treci la Free').click();
     await row.getByText('Confirmă schimbarea').click();

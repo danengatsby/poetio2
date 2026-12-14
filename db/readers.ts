@@ -1,7 +1,7 @@
 import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { AppError } from '../lib/access';
+import { AppError, isOwnerEmail } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
-import { personalName, readerName, validPassword, type Reader } from '../lib/reader';
+import { personalName, readerEmail, validPassword, type Reader } from '../lib/reader';
 import type { Database } from './poems';
 
 const lifetime = 7 * 86400;
@@ -13,7 +13,7 @@ const invalid = () => new AppError(401, 'credentials');
 const expired = () => new AppError(401, 'expired');
 const slow = () => new AppError(429, 'limit');
 const limitedByIp = createRateLimit(30, 15 * 60000);
-const limitedByName = createRateLimit(12, 10 * 60000);
+const limitedByEmail = createRateLimit(12, 10 * 60000);
 const registration = createRateLimit(6, 3600000);
 const edits = createRateLimit(90, 60000);
 let active = 0;
@@ -53,12 +53,13 @@ function sessionHash(cookie: string | null) {
     ?.slice(cookieName.length + 1);
   return token && /^[0-9a-f]{64}$/.test(token) ? hash(token) : null;
 }
-type Identity = { id: string; username: string; paid_at: number | null };
+// Keep the existing unique login columns. Store the entered email in username and its lowercase lookup key in name_key.
+type Identity = { id: string; email: string; paid_at: number | null };
 async function identify(db: Database, digest: string | null) {
   if (!digest) return null;
   return db
     .prepare(
-      'SELECT r.id,r.username,r.paid_at FROM reader_sessions s JOIN readers r ON r.id=s.reader_id WHERE s.token_hash=? AND s.expires_at>?',
+      'SELECT r.id,r.username AS email,r.paid_at FROM reader_sessions s JOIN readers r ON r.id=s.reader_id WHERE s.token_hash=? AND s.expires_at>?',
     )
     .bind(digest, Date.now())
     .first<Identity>();
@@ -69,7 +70,7 @@ async function profile(db: Database, reader: Identity): Promise<Reader> {
     .bind(reader.id)
     .all<{ poem_id: string }>();
   return {
-    username: reader.username,
+    email: reader.email,
     role: reader.paid_at == null ? 'free' : 'paid',
     reference: reader.id,
     favorites: rows.results.map(row => row.poem_id),
@@ -100,7 +101,7 @@ export async function accountAction(
     return { reader: null, token: '' };
   }
   const personal = action === 'favorite' || action === 'delete' || action === 'change';
-  if (personal && (!session || session.username !== data.username)) throw expired();
+  if (personal && (!session || session.email !== data.email)) throw expired();
   if (action === 'favorite' && session && digest) {
     if (!edits.allows(session.id)) throw slow();
     edits.record(session.id);
@@ -126,12 +127,12 @@ export async function accountAction(
   if (action !== 'register' && action !== 'login' && action !== 'recover' && action !== 'change' && action !== 'delete')
     throw new AppError(400, 'invalid');
   if (!personal && session) throw new AppError(409, 'expired');
-  const username = readerName(data.username);
-  const key = username.toLowerCase();
+  const email = readerEmail(data.email);
+  const key = email.toLowerCase();
   const addr = ip || 'unknown';
-  if (!limitedByIp.allows(addr) || !limitedByName.allows(key)) throw slow();
+  if (!limitedByIp.allows(addr) || !limitedByEmail.allows(key)) throw slow();
   limitedByIp.record(addr);
-  if (!username) throw new AppError(400, 'name');
+  if (!email) throw new AppError(400, 'email');
   if (typeof password !== 'string' || !password || password.length > 256) throw invalid();
   if (action !== 'login' && action !== 'delete' && !validPassword(password)) throw new AppError(400, 'weak');
   const now = Date.now();
@@ -146,13 +147,14 @@ export async function accountAction(
     if (!registration.allows(addr)) throw slow();
     registration.record(addr);
     const stored = await encode(password);
+    if (isOwnerEmail(email)) throw new AppError(409, 'taken');
     const id = randomUUID();
     const result = (await db.batch([
       db
         .prepare(
           'INSERT INTO readers(id,username,name_key,family_name,given_name,password_hash,recovery_hash,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING',
         )
-        .bind(id, username, key, familyName, givenName, stored, hash(recovery), now),
+        .bind(id, email, key, familyName, givenName, stored, hash(recovery), now),
       db
         .prepare(
           'INSERT INTO reader_sessions(token_hash,reader_id,expires_at) SELECT ?,id,? FROM readers WHERE id=? AND changes()=1',
@@ -160,10 +162,10 @@ export async function accountAction(
         .bind(tokenHash, deadline, id),
     ])) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
-    return { reader: { username, favorites: [], role: 'free', reference: id }, token, recovery };
+    return { reader: { email, favorites: [], role: 'free', reference: id }, token, recovery };
   }
   const row = await db
-    .prepare('SELECT id,username,paid_at,password_hash,recovery_hash FROM readers WHERE name_key=?')
+    .prepare('SELECT id,username AS email,paid_at,password_hash,recovery_hash FROM readers WHERE name_key=?')
     .bind(key)
     .first<Row>();
   const oldPassword = action === 'change' ? data.current : password;
@@ -173,7 +175,7 @@ export async function accountAction(
       ? timingSafeEqual(Buffer.from(hash(suppliedCode), 'hex'), Buffer.from(row?.recovery_hash ?? hash(''), 'hex'))
       : typeof oldPassword === 'string' && oldPassword.length <= 256 && (await check(oldPassword, row?.password_hash));
   if (!row || !ok || (personal && session?.id !== row.id)) {
-    limitedByName.record(key);
+    limitedByEmail.record(key);
     throw invalid();
   }
   if (action === 'login') {
