@@ -375,6 +375,17 @@ export default function ShopAdmin() {
               </>
             )}
           </fieldset>
+          <fieldset id="inscriere">
+            <legend>Înscrierea cititorilor</legend>
+            <a href="https://dashboard.stripe.com/payment-links/create" target="_blank" rel="noopener noreferrer">
+              Creează linkul în Stripe ↗
+            </a>
+            {text('registration_url', 'Link Stripe pentru taxa de înscriere de 5 €', {
+              type: 'url',
+              max: 2048,
+              help: 'Creează în Stripe o plată unică de 5 EUR, cu cantitatea fixă 1. Copiază linkul live de forma https://buy.stripe.com/… fără parametri. Lasă câmpul gol ca să dezactivezi plata. Înscrierea gratuită rămâne disponibilă.',
+            })}
+          </fieldset>
           <div className="editor-actions">
             <button className="primary-button" disabled={saving}>
               {saving ? 'Se salvează…' : 'Salvează setările'}

@@ -80,6 +80,20 @@ test('settings are validated, normalized and opened only when complete', async t
   const db = await store(t);
   const settings = await shop.getShopSettings(db);
   assert.equal(settings.shipping_amount, '15.00');
+  for (const registration_url of [
+    'http://buy.stripe.com/link',
+    'https://buy.stripe.com.example.org/link',
+    'https://buy.stripe.com/test_abc',
+    'javascript:alert(1)',
+    'https://user@buy.stripe.com/link',
+    'https://buy.stripe.com/link?test=1',
+  ])
+    await assert.rejects(shop.saveShopSettings(db, { ...settings, registration_url }), /Stripe/);
+  const link = 'https://buy.stripe.com/fixtureOnly';
+  await shop.saveShopSettings(db, { ...settings, registration_url: link });
+  assert.equal((await shop.getShopSettings(db)).registration_url, link);
+  await shop.saveShopSettings(db, settings);
+  assert.equal((await shop.getShopSettings(db)).registration_url, '');
   assert.equal(rules.shopReady(settings), true);
   assert.deepEqual(rules.paymentMethods(settings), ['cod']);
   await assert.rejects(shop.saveShopSettings(db, { ...settings, transfer_enabled: true, transfer_iban: '' }), /IBAN/);

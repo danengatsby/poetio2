@@ -66,6 +66,7 @@ export type ShopSettings = {
   transfer_iban: string;
   transfer_bank: string;
   transfer_beneficiary: string;
+  registration_url: string;
 };
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
@@ -83,6 +84,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   transfer_iban: '',
   transfer_bank: '',
   transfer_beneficiary: '',
+  registration_url: '',
 };
 
 /** What a visitor may see: everything but nothing secret (there is nothing secret here). */

@@ -232,6 +232,13 @@
       "when": 1797221134313,
       "tag": "0032_reader_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797256881517,
+      "tag": "0033_reader_names",
+      "breakpoints": true
     }
   ]
 }

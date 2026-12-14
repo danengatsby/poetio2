@@ -70,6 +70,9 @@ export async function saveShopSettings(db: Database, value: unknown) {
     throw new AppError(400, 'Adresa de email de contact nu este validă.');
   const iban = text('transfer_iban', 42, 'IBAN').replace(/\s+/g, '').toUpperCase();
   if (iban && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) throw new AppError(400, 'IBAN-ul nu pare valid.');
+  const registrationUrl = text('registration_url', 2048, 'Link de plată');
+  if (registrationUrl && !/^https:\/\/buy\.stripe\.com\/(?!test_)[a-zA-Z0-9_-]+$/.test(registrationUrl))
+    throw new AppError(400, 'Folosește linkul public de plată Stripe în modul live, fără parametri.');
   if (!isCurrency(data.currency)) throw new AppError(400, 'Alege moneda magazinului.');
   const settings: ShopSettings = {
     seller_name: text('seller_name', 160, 'Vânzător'),
@@ -86,6 +89,7 @@ export async function saveShopSettings(db: Database, value: unknown) {
     transfer_iban: iban,
     transfer_bank: text('transfer_bank', 120, 'Banca'),
     transfer_beneficiary: text('transfer_beneficiary', 160, 'Beneficiar'),
+    registration_url: registrationUrl,
   };
   if (settings.delivery_max_days < settings.delivery_min_days)
     throw new AppError(400, 'Termenul maxim de livrare nu poate fi mai mic decât cel minim.');

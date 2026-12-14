@@ -128,3 +128,45 @@
   user-select: all;
   overflow-wrap: anywhere;
 }
+.registration-names,
+.registration-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.9rem;
+}
+.registration-options {
+  margin-block: 1.25rem;
+}
+.registration-options section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+.registration-options section:first-child {
+  background: var(--tint);
+}
+.registration-options strong {
+  font: 400 2.3rem/1.1 var(--serif);
+  color: var(--blue);
+}
+.registration-options .primary-button,
+.registration-options .secondary-button {
+  margin-top: auto;
+  gap: 0.4rem;
+  text-align: center;
+  white-space: normal;
+}
+.reader-account .registration-step {
+  font: 600 0.8rem/1.4 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 0.35rem;
+}
+.reader-name:has(+ p) {
+  margin-bottom: 0.65rem;
+}

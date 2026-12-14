@@ -1,7 +1,7 @@
 import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
-import { readerName, validPassword, type Reader } from '../lib/reader';
+import { personalName, readerName, validPassword, type Reader } from '../lib/reader';
 import type { Database } from './poems';
 
 const lifetime = 7 * 86400;
@@ -135,6 +135,9 @@ export async function accountAction(
   const deadline = now + lifetime * 1000;
   const recovery = randomBytes(16).toString('hex').match(/.{4}/g)!.join('-');
   if (action === 'register') {
+    const familyName = personalName(data.familyName);
+    const givenName = personalName(data.givenName);
+    if (!familyName || !givenName) throw new AppError(400, 'personal');
     if (!registration.allows(addr)) throw slow();
     registration.record(addr);
     const stored = await encode(password);
@@ -142,9 +145,9 @@ export async function accountAction(
     const result = (await db.batch([
       db
         .prepare(
-          'INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING',
+          'INSERT INTO readers(id,username,name_key,family_name,given_name,password_hash,recovery_hash,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING',
         )
-        .bind(id, username, key, stored, hash(recovery), now),
+        .bind(id, username, key, familyName, givenName, stored, hash(recovery), now),
       db
         .prepare(
           'INSERT INTO reader_sessions(token_hash,reader_id,expires_at) SELECT ?,id,? FROM readers WHERE id=? AND changes()=1',

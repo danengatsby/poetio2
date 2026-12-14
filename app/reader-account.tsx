@@ -16,7 +16,7 @@ export function ReaderProvider({ initial, children }: { initial: Reader | null; 
   const [reader, update] = useState(initial);
   useEffect(() => {
     const refresh = async (event?: MessageEvent) => {
-      if (location.pathname === '/cont' && event?.data !== 'favorite') {
+      if ((location.pathname === '/cont' || location.pathname === '/cont/plata') && event?.data !== 'favorite') {
         location.reload();
         return;
       }

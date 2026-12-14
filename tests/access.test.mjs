@@ -93,8 +93,30 @@ test('reader names are unique, sessions expire and password changes revoke every
     password = 'O colecție de versuri',
     next = 'Noapte de primăvară';
   const act = (action, fields = {}, cookie = null) =>
-    accountAction(db, { action, username, password, ...fields }, cookie, '192.0.2.42');
+    accountAction(
+      db,
+      {
+        action,
+        username,
+        password,
+        ...(action === 'register' && { familyName: '  O’Neill-Șerban ', givenName: ' Ana   Maria ' }),
+        ...fields,
+      },
+      cookie,
+      '192.0.2.42',
+    );
+  for (const fields of [
+    { givenName: undefined },
+    { familyName: ' ' },
+    { givenName: '@' },
+    { familyName: 'A'.repeat(81) },
+  ])
+    await assert.rejects(act('register', fields), { status: 400, message: 'personal' });
   const signup = await act('register');
+  const person = await db.prepare('select family_name,given_name from readers').first();
+  assert.equal(person.family_name, 'O’Neill-Șerban');
+  assert.equal(person.given_name, 'Ana Maria');
+  assert.deepEqual(Object.keys(signup.reader).sort(), ['favorites', 'username']);
   const first = sessionCookie(signup.token);
   const second = sessionCookie((await act('login')).token);
   await assert.rejects(act('register', { username: username.toLowerCase().normalize('NFD') }), { status: 409 });

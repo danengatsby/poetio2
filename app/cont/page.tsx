@@ -1,3 +1,5 @@
+import { getPoemDb } from '@/db/binding';
+import { getShopSettings } from '@/db/shop';
 import { requestLanguage } from '@/lib/request-language';
 import AccountPage from './account-page';
 import { readerCopy } from './copy';
@@ -11,6 +13,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   const { mode } = await searchParams;
   return (
     <AccountPage
+      paymentUrl={(await getShopSettings(getPoemDb())).registration_url}
       initialLanguage={await requestLanguage()}
       initialMode={mode === 'register' || mode === 'recover' ? mode : 'login'}
     />
