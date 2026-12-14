@@ -39,9 +39,10 @@ test('phone signup, isolated guest favourites, second device login and sign out'
     await expect(page.locator('input[name=password]')).toHaveValue(invalid);
   }
   await credentials(page, email, password, true);
-  await expect(page).toHaveURL(/\/cont\/plata\?lang=ro$/);
-  await expect(page.locator('.registration-options strong')).toHaveText(['0 RON', '50 RON']);
-  await expect(page.locator('.registration-options')).toContainText('indisponibilă');
+  await expect(page).toHaveURL(/\/cont\?lang=ro$/);
+  await expect(page.locator('.reader-role')).toContainText('Free');
+  await expect(page.locator('[name=otp]')).toHaveCount(0);
+  await expect(page.locator('.registration-options')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code code')).toHaveText(/^[0-9a-f-]{39}$/);
@@ -54,8 +55,6 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await page.reload();
   await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Continuă gratuit' }).click();
-  await expect(page).toHaveURL(/\/cont\?lang=ro$/);
   await page.goto('/?lang=ro');
   await expect(poem.getByRole('button', { name: 'Salvează', exact: true })).toBeVisible();
   await page.goto('/?lang=ro&q=labirintul');
@@ -86,7 +85,7 @@ test('recovery rotates credentials and the account can be deleted', async ({ pag
   await page.goto('/cont?mode=register&lang=ro');
   await credentials(page, name, password, true);
   const code = await page.locator('.reader-code code').innerText();
-  await page.getByRole('button', { name: 'Continuă gratuit' }).click();
+  await expect(page.locator('.reader-role strong')).toHaveText('Free');
   await expect(page.locator('.reader-code code')).toHaveText(code);
   await page.getByRole('button', { name: 'Deconectare' }).click();
   await page.getByRole('button', { name: 'Ai uitat parola?' }).click();
@@ -125,8 +124,10 @@ test('registration links only to the configured Stripe page, keeping the recover
       (await request.put('/api/admin/shop', { headers, data: { ...fixtureShop, registration_url: link } })).ok(),
     ).toBe(true);
     await page.goto('/cont?mode=register&lang=ro');
-    await expect(page.locator('.reader-account form')).toContainText('50 RON');
     await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8) + '@example.test', password, true);
+    await expect(page).toHaveURL(/\/cont\?lang=ro$/);
+    await expect(page.locator('[name=otp]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Opțiuni de înscriere' }).click();
     const pay = page.getByRole('button', { name: 'Plătește 50 RON' });
     await expect(page.locator('[name=otp]')).toBeVisible();
     await expect(pay).toHaveCount(0);
@@ -215,7 +216,6 @@ test('only the configured owner can confirm a payment and return a reader to Fre
     await expect(page.getByText('Plata a fost confirmată.')).toBeVisible();
     await expect(page.locator('.registration-options')).toHaveCount(0);
     expect((await page.request.get(api)).status()).toBe(401);
-    await page.getByRole('button', { name: 'Contul meu' }).click();
     await page.getByRole('button', { name: 'Deconectare' }).click();
     await credentials(page, email, password);
     await expect(page.locator('.reader-role strong')).toHaveText('Paid');

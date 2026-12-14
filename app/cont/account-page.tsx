@@ -133,7 +133,7 @@ export default function AccountPage({
       form.reset();
       update(result.reader);
       setCode(result.recovery || '');
-      move(mode === 'register' ? 'payment' : result.reader ? 'profile' : 'login');
+      move(result.reader ? 'profile' : 'login');
       if (!result.reader) setNotice(mode === 'delete' ? 'removed' : 'signedOut');
     } catch (e) {
       const reason = e instanceof Error ? e.message : 'offline';
@@ -214,7 +214,7 @@ export default function AccountPage({
               {t.role} · <strong>{roleLabel[reader.role]}</strong>
             </p>
           )}
-          {reader && member && !member.verified && (mode === 'payment' || mode === 'profile') && (
+          {reader && member && !member.verified && mode === 'payment' && (
             <EmailCheck id={reader.reference} t={t} refresh={refreshMember} />
           )}
           {mode === 'payment' && (
