@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
-import { personalName, readerName, validPassword } from '@/lib/reader';
+import { roleLabel, personalName, readerName, validPassword } from '@/lib/reader';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, rememberSiteLanguage, withSiteLanguage } from '@/lib/site-language';
 import { useReader, sendAccount } from '../reader-account';
@@ -156,11 +156,16 @@ export default function AccountPage({
               {reader.username}
             </h2>
           )}
+          {reader && (
+            <p className="reader-role">
+              {t.role} · <strong>{roleLabel[reader.role]}</strong>
+            </p>
+          )}
           {mode === 'payment' && (
             <PaymentOptions
               t={t}
               url={paymentUrl}
-              signedIn={!!reader}
+              reader={reader}
               onFree={() => move('profile')}
               onRegister={() => move('register')}
             />
@@ -186,6 +191,12 @@ export default function AccountPage({
                   <a className="primary-button" href={withSiteLanguage('/#collection', language)}>
                     {t.read} →
                   </a>
+                  {reader.role === 'free' && paymentUrl && (
+                    <button className="secondary-button" type="button" onClick={() => move('payment')} disabled={busy}>
+                      {t.payment}
+                    </button>
+                  )}
+                  {reader.role === 'paid' && <p>{t.paid}</p>}
                   <button type="submit" className="secondary-button" disabled={busy}>
                     {t.logout}
                   </button>
@@ -250,6 +261,11 @@ export default function AccountPage({
             </form>
           )}
           {mode !== 'payment' && <small>{t.note}</small>}
+          {(mode === 'login' || mode === 'profile') && (
+            <p className="admin-login">
+              <a href="/admin/conturi">{roleLabel.admin}</a>
+            </p>
+          )}
         </section>
       </main>
       <footer className="site-footer shell">

@@ -500,6 +500,7 @@ export const readers = sqliteTable('readers', {
   id: text('id').primaryKey(),
   username: text('username').notNull(),
   nameKey: text('name_key').notNull().unique(),
+  paidAt: integer('paid_at'),
   familyName: text('family_name'),
   givenName: text('given_name'),
   passwordHash: text('password_hash').notNull(),

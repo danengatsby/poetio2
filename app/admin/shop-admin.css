@@ -268,3 +268,7 @@
     padding: 1rem;
   }
 }
+.shop-admin-book-form .account-query {
+  width: min(21rem, 100%);
+  min-width: 0;
+}

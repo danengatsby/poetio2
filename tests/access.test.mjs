@@ -112,11 +112,12 @@ test('reader names are unique, sessions expire and password changes revoke every
     { familyName: 'A'.repeat(81) },
   ])
     await assert.rejects(act('register', fields), { status: 400, message: 'personal' });
-  const signup = await act('register');
+  const signup = await act('register', { role: 'admin', paid_at: Date.now(), email: 'owner@example.test' });
+  assert.equal(signup.reader.role, 'free');
   const person = await db.prepare('select family_name,given_name from readers').first();
   assert.equal(person.family_name, 'O’Neill-Șerban');
   assert.equal(person.given_name, 'Ana Maria');
-  assert.deepEqual(Object.keys(signup.reader).sort(), ['favorites', 'username']);
+  assert.deepEqual(Object.keys(signup.reader).sort(), ['favorites', 'reference', 'role', 'username']);
   const first = sessionCookie(signup.token);
   const second = sessionCookie((await act('login')).token);
   await assert.rejects(act('register', { username: username.toLowerCase().normalize('NFD') }), { status: 409 });

@@ -1,0 +1,1 @@
+ALTER TABLE `readers` ADD `paid_at` integer;

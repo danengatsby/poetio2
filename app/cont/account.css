@@ -170,3 +170,22 @@
 .reader-name:has(+ p) {
   margin-bottom: 0.65rem;
 }
+
+.reader-account .reader-role,
+.reader-account .payment-note {
+  margin-block: 0.6rem 1rem;
+}
+.reader-role strong {
+  display: inline-block;
+  color: var(--blue);
+  background: var(--tint);
+  border-radius: 1rem;
+  padding: 0.1rem 0.65rem;
+}
+.reader-account .admin-login a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.9rem;
+  text-decoration: underline;
+}

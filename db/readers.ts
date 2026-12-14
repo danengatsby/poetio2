@@ -53,12 +53,12 @@ function sessionHash(cookie: string | null) {
     ?.slice(cookieName.length + 1);
   return token && /^[0-9a-f]{64}$/.test(token) ? hash(token) : null;
 }
-type Identity = { id: string; username: string };
+type Identity = { id: string; username: string; paid_at: number | null };
 async function identify(db: Database, digest: string | null) {
   if (!digest) return null;
   return db
     .prepare(
-      'SELECT r.id,r.username FROM reader_sessions s JOIN readers r ON r.id=s.reader_id WHERE s.token_hash=? AND s.expires_at>?',
+      'SELECT r.id,r.username,r.paid_at FROM reader_sessions s JOIN readers r ON r.id=s.reader_id WHERE s.token_hash=? AND s.expires_at>?',
     )
     .bind(digest, Date.now())
     .first<Identity>();
@@ -68,7 +68,12 @@ async function profile(db: Database, reader: Identity): Promise<Reader> {
     .prepare('SELECT poem_id FROM reader_favorites WHERE reader_id=? ORDER BY saved_at DESC')
     .bind(reader.id)
     .all<{ poem_id: string }>();
-  return { username: reader.username, favorites: rows.results.map(row => row.poem_id) };
+  return {
+    username: reader.username,
+    role: reader.paid_at == null ? 'free' : 'paid',
+    reference: reader.id,
+    favorites: rows.results.map(row => row.poem_id),
+  };
 }
 export async function currentReader(db: Database, cookie: string | null) {
   const identity = await identify(db, sessionHash(cookie));
@@ -155,10 +160,10 @@ export async function accountAction(
         .bind(tokenHash, deadline, id),
     ])) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
-    return { reader: { username, favorites: [] }, token, recovery };
+    return { reader: { username, favorites: [], role: 'free', reference: id }, token, recovery };
   }
   const row = await db
-    .prepare('SELECT id,username,password_hash,recovery_hash FROM readers WHERE name_key=?')
+    .prepare('SELECT id,username,paid_at,password_hash,recovery_hash FROM readers WHERE name_key=?')
     .bind(key)
     .first<Row>();
   const oldPassword = action === 'change' ? data.current : password;

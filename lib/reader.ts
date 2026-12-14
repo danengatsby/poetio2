@@ -1,5 +1,8 @@
 export const registrationFee = '50 RON';
-export type Reader = { username: string; favorites: string[] };
+export type AccountRole = 'free' | 'paid' | 'admin';
+export type ReaderRole = Exclude<AccountRole, 'admin'>;
+export const roleLabel = { free: 'Free', paid: 'Paid', admin: 'Admin' } as const;
+export type Reader = { username: string; favorites: string[]; role: ReaderRole; reference: string };
 export type AccountAction = 'register' | 'login' | 'recover' | 'change' | 'delete' | 'logout' | 'favorite';
 export const minimumLength = 15;
 export function validPassword(value: unknown): value is string {

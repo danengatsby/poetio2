@@ -3,6 +3,11 @@
   align-items: center;
   gap: 1.8rem;
 }
+.admin-page .header-nav {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+}
 .admin-entry {
   font-size: 0.875rem;
   color: var(--blue);

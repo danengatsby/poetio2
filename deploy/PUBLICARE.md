@@ -112,7 +112,7 @@ Testele de browser verifică pe fiecare pagină deschisă că nu apare nicio în
 
 ## Adresa administratorului
 
-Adresa de email a administratorului nu stă în repository. Aplicația o citește din `POETIO_OWNER_EMAIL` în `/etc/poetio/runtime.env` (root, 0600), iar nginx o adaugă la cerere, după parola de administrator, din `/etc/nginx/conf.d/poetio-owner.conf` (modelul [poetio-owner.conf.example](poetio-owner.conf.example)). Cele două trebuie să conțină aceeași adresă și adresa nu se mai schimbă, pentru că fișierele încărcate sunt înregistrate pe ea. Fără `POETIO_OWNER_EMAIL`, administrarea rămâne închisă și serviciul scrie un avertisment la pornire. Fără `poetio-owner.conf`, `nginx -t` refuză configurația. Pe un server nou, ambele fișiere se scriu înainte de `app.conf` și de prima pornire.
+Adresa de email a administratorului nu stă în repository. Aplicația o citește din `POETIO_OWNER_EMAIL` în `/etc/poetio/runtime.env` (root, 0600), iar nginx o adaugă la cerere, după parola de administrator, din `/etc/nginx/conf.d/poetio-owner.conf` (modelul [poetio-owner.conf.example](poetio-owner.conf.example)). Cele două trebuie să conțină aceeași adresă. La schimbarea adresei, actualizează și identificatorul din fișierul nginx de autentificare și câmpul `owner_email` al fișierelor existente din `poem_images`, `poem_audio`, `video_files` și `book_files`. Verifică aceeași asociere după restaurarea unei copii mai vechi. Fără `POETIO_OWNER_EMAIL`, administrarea rămâne închisă și serviciul scrie un avertisment la pornire. Fără `poetio-owner.conf`, `nginx -t` refuză configurația. Pe un server nou, ambele fișiere se scriu înainte de `app.conf` și de prima pornire.
 
 ## Jurnalul nginx
 
@@ -137,3 +137,7 @@ De la migrarea 0028, serviciul aplicației curăță vizitele vechi la pornire �
 ```sh
 sudo install -m 0755 /var/www/Poetio/current/scripts/notify-comments.py /usr/local/sbin/poetio-notify-comments
 ```
+
+## Conturile cititorilor
+
+În `/admin/conturi`, administratorul caută după numele de utilizator sau referința cititorului. Fiecare cont nou este Free. Linkul către Stripe include referința în `client_reference_id`. După verificarea unei plăți reușite pentru înscrierea Poetio de 50 RON și a referinței din sesiunea Stripe, alege „Activează Paid” și confirmă. Reîncărcarea profilului arată noul statut. Deschiderea linkului nu schimbă tipul de cont. Revenirea la Free se face tot manual și nu rambursează tranzacția. Drepturile Admin sunt rezervate identității autentificate de nginx.

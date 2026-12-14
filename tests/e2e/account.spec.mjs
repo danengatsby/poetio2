@@ -121,14 +121,77 @@ test('registration links only to the configured Stripe page, keeping the recover
     await expect(page.locator('.reader-account form')).toContainText('50 RON');
     await credentials(page, 'Nume' + crypto.randomUUID().slice(0, 8), password, true);
     const pay = page.getByRole('link', { name: 'Plătește 50 RON' });
-    await expect(pay).toHaveAttribute('href', link);
+    await expect(pay).toBeVisible();
+    const { reader } = await (await page.request.get('/api/account')).json();
+    expect(reader.role).toBe('free');
+    expect(reader.reference).toMatch(/^[a-f0-9-]{36}$/);
+    const checkout = link + '?client_reference_id=' + reader.reference;
+    await expect(pay).toHaveAttribute('href', checkout);
     await expect(pay).toHaveAttribute('rel', 'noopener noreferrer');
     await page.context().route('https://buy.stripe.com/**', r => r.fulfill({ body: 'Stripe fixture' }));
     const [popup] = await Promise.all([page.waitForEvent('popup'), pay.click()]);
-    await expect(popup).toHaveURL(link);
+    await expect(popup).toHaveURL(checkout);
     await popup.close();
     await expect(page.locator('.reader-code')).toBeVisible();
   } finally {
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBe(true);
+  }
+});
+test('only the configured owner can confirm a payment and return a reader to Free', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const username = 'Reader_' + crypto.randomUUID().slice(0, 8);
+  await page.goto('/cont?mode=register&lang=ro');
+  await credentials(page, username, password, true);
+  await expect(page.locator('.reader-role strong')).toHaveText('Free');
+  const me = await (await page.request.get('/api/account')).json();
+  const reference = me.reader.reference;
+  const api = '/api/admin/readers';
+  const headers = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
+  const data = { id: reference, role: 'paid', paidAt: null };
+  expect((await page.request.get(api)).status()).toBe(401);
+  expect((await page.request.put(api, { headers: { Origin: baseURL }, data })).status()).toBe(401);
+  expect(
+    (await page.request.put(api, { headers: { ...headers, 'x-poetio-owner': 'someone@example.test' }, data })).status(),
+  ).toBe(403);
+  expect(
+    (await page.request.put(api, { headers: { ...headers, Origin: 'https://outside.test' }, data })).status(),
+  ).toBe(403);
+  expect((await page.request.put(api, { headers, data: { ...data, role: 'admin' } })).status()).toBe(400);
+  const admin = await browser.newPage({
+    baseURL,
+    extraHTTPHeaders: { 'x-poetio-owner': OWNER_EMAIL },
+    viewport: { width: 360, height: 800 },
+  });
+  try {
+    await admin.goto('/admin/conturi');
+    await expect(admin.locator('.admin-heading')).toContainText('Admin · ' + OWNER_EMAIL);
+    await admin.getByRole('searchbox').fill(reference);
+    await admin.getByRole('button', { name: 'Caută' }).click();
+    const row = admin.locator('.shop-admin-card').filter({ hasText: username });
+    await expect(row).toContainText('Ana Maria');
+    await expect(admin.locator('.shop-admin-card')).toHaveCount(1);
+    await row.getByText('Activează Paid').click();
+    await row.getByText('Confirmă plata').click();
+    await expect(row.locator('.shop-admin-badge')).toHaveText('Paid');
+    expect((await page.request.put(api, { headers, data })).status()).toBe(409);
+    await page.reload();
+    await expect(page.locator('.reader-role strong')).toHaveText('Paid');
+    await expect(page.getByText('Plata a fost confirmată.')).toBeVisible();
+    await expect(page.locator('.registration-options')).toHaveCount(0);
+    expect((await page.request.get(api)).status()).toBe(401);
+    await page.getByRole('button', { name: 'Contul meu' }).click();
+    await page.getByRole('button', { name: 'Deconectare' }).click();
+    await credentials(page, username, password);
+    await expect(page.locator('.reader-role strong')).toHaveText('Paid');
+    await row.getByText('Treci la Free').click();
+    await row.getByText('Confirmă schimbarea').click();
+    await expect(row.locator('.shop-admin-badge')).toHaveText('Free');
+    await page.reload();
+    await expect(page.locator('.reader-role strong')).toHaveText('Free');
+  } finally {
+    await admin.close();
   }
 });

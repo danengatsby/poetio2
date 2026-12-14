@@ -1,4 +1,4 @@
-import { registrationFee } from '@/lib/reader';
+import { registrationFee, type Reader } from '@/lib/reader';
 import type { readerCopy } from './copy';
 import { ExternalLink } from 'lucide-react';
 
@@ -6,23 +6,32 @@ export default function PaymentOptions({
   t,
   url,
   onFree,
-  signedIn,
+  reader,
   onRegister,
 }: {
   t: ReturnType<typeof readerCopy>;
   url: string;
   onFree: () => void;
-  signedIn: boolean;
+  reader: Reader | null;
   onRegister: () => void;
 }) {
+  if (reader?.role === 'paid')
+    return (
+      <>
+        <p>{t.paid}</p>
+        <button type="button" className="primary-button" onClick={onFree}>
+          {t.account}
+        </button>
+      </>
+    );
   return (
     <>
-      <p>{signedIn ? t.active : t.preview}</p>
+      <p>{reader ? t.active : t.preview}</p>
       <div className="registration-options">
         <section>
           <h2>{t.free}</h2>
           <strong>0 RON</strong>
-          {signedIn && (
+          {reader && (
             <button type="button" className="primary-button" onClick={onFree}>
               {t.proceed}
             </button>
@@ -35,15 +44,29 @@ export default function PaymentOptions({
           {!url ? (
             <small>{t.unavailable}</small>
           ) : (
-            signedIn && (
-              <a className="secondary-button" href={url} target="_blank" rel="noopener noreferrer">
+            reader && (
+              <a
+                className="secondary-button"
+                href={url + `?client_reference_id=${reader.reference}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {t.pay} <ExternalLink size={16} aria-hidden="true" />
               </a>
             )
           )}
         </section>
       </div>
-      {!signedIn && (
+      {reader && url && (
+        <p className="payment-note">
+          <small>
+            {t.verification}
+            <br />
+            {t.reference} · <code>{reader.reference}</code>
+          </small>
+        </p>
+      )}
+      {!reader && (
         <button type="button" className="primary-button" onClick={onRegister}>
           {t.register}
         </button>
