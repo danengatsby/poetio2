@@ -20,6 +20,7 @@ export default function CollectionMenu({
     l = filters.language;
   const all = { ...filters, playlist: undefined, theme: '', topic: '', translation: 'all' as const, q: '' };
   const dialog = useRef<HTMLDialogElement>(null);
+  const [showRelated, setShowRelated] = useState(false);
   const [saved, setSaved] = useState(false);
   const favorites = useFavorites();
   const titles = explore.titles.filter(item => !saved || favorites.includes(item.id));
@@ -179,18 +180,40 @@ export default function CollectionMenu({
         </a>
       )}
       {related.length > 0 && (
-        <div className="related-results">
-          {related.map(item => (
-            <a href={withSiteLanguage(item.path, l)} key={item.path}>
-              {item.kind === 'book'
-                ? pick(l, 'Carte', 'Book', 'Livre', 'Buch', 'Libro', 'Libro')
-                : item.kind === 'author'
-                  ? pick(l, 'Autor', 'Author', 'Auteur', 'Autor', 'Autor', 'Autore')
-                  : 'Video'}{' '}
-              · {item.title}
-            </a>
-          ))}
-        </div>
+        <>
+          {collection.total > 0 && (
+            <button
+              type="button"
+              className="more-sections"
+              aria-expanded={showRelated}
+              aria-controls="other-results"
+              onClick={() => setShowRelated(v => !v)}
+            >
+              {pick(
+                l,
+                'Alte secțiuni',
+                'Other sections',
+                'Autres rubriques',
+                'Andere Bereiche',
+                'Otras secciones',
+                'Altre sezioni',
+              )}{' '}
+              ({related.length}) {showRelated ? '↑' : '↓'}
+            </button>
+          )}
+          <div className="related-results" id="other-results">
+            {related.map(item => (
+              <a href={withSiteLanguage(item.path, l)} key={item.path}>
+                {item.kind === 'book'
+                  ? pick(l, 'Carte', 'Book', 'Livre', 'Buch', 'Libro', 'Libro')
+                  : item.kind === 'author'
+                    ? pick(l, 'Autor', 'Author', 'Auteur', 'Autor', 'Autor', 'Autore')
+                    : 'Video'}{' '}
+                · {item.title}
+              </a>
+            ))}
+          </div>
+        </>
       )}
     </>
   );

@@ -110,7 +110,11 @@ export default function Showcase({
     if (matchMedia('(max-width:760px)').matches) setReading(true);
     requestAnimationFrame(() => {
       const article = document.getElementById('selected-poem');
-      if (article && matchMedia('(max-width:760px)').matches) article.focus({ preventScroll: true });
+      if (article && matchMedia('(max-width:760px)').matches) {
+        article.focus({ preventScroll: true });
+        document.getElementById('collection-reader')?.scrollIntoView({ block: 'start' });
+        return;
+      }
       if (article && article.getBoundingClientRect().top < 0) article.scrollIntoView({ block: 'start' });
     });
   }
@@ -204,7 +208,18 @@ export default function Showcase({
                 )}
               </div>
               {filtered && selected && reading && (
-                <button type="button" className="secondary-button results-toggle" onClick={() => setReading(false)}>
+                <button
+                  type="button"
+                  className="secondary-button results-toggle"
+                  onClick={() => {
+                    setReading(false);
+                    requestAnimationFrame(() => {
+                      const active = document.querySelector<HTMLElement>('.collection-titles [aria-current]');
+                      active?.focus({ preventScroll: true });
+                      active?.scrollIntoView({ block: 'nearest' });
+                    });
+                  }}
+                >
                   {pick(language, 'Rezultate', 'Results', 'Résultats', 'Ergebnisse', 'Resultados', 'Risultati')} (
                   {total}) ↓
                 </button>
@@ -301,6 +316,20 @@ export default function Showcase({
                       {selected.theme}
                     </a>
                   )}
+                  {jump && (
+                    <a className="verse-jump" href="#verse-match">
+                      {pick(
+                        language,
+                        'Mergi la vers',
+                        'Go to verse',
+                        'Aller au vers',
+                        'Zum Vers',
+                        'Ir al verso',
+                        'Vai al verso',
+                      )}{' '}
+                      ↓
+                    </a>
+                  )}
                   {selected.language !== language && (
                     <span>{selected.source_language === 'ro' ? copy.originalRomanian : copy.originalEnglish}</span>
                   )}
@@ -310,7 +339,14 @@ export default function Showcase({
                   <a
                     className="parallel-entry"
                     href={
-                      poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected))) + '#parallel'
+                      poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected))) +
+                      '&parallel=' +
+                      (selected.language === selected.source_language
+                        ? selected.source_language === 'ro'
+                          ? 'en-US'
+                          : 'ro'
+                        : selected.source_language) +
+                      '#parallel'
                     }
                   >
                     {pick(
@@ -363,20 +399,6 @@ export default function Showcase({
                       <Verses text={selected.match.excerpt} query={filters.q} />
                     </div>
                   </aside>
-                )}
-                {jump && (
-                  <a className="verse-jump" href="#verse-match">
-                    {pick(
-                      language,
-                      'Mergi la vers',
-                      'Go to verse',
-                      'Aller au vers',
-                      'Zum Vers',
-                      'Ir al verso',
-                      'Vai al verso',
-                    )}{' '}
-                    ↓
-                  </a>
                 )}
                 <p
                   className="collection-verses poem-reading-text"

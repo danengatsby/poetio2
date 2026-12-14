@@ -458,3 +458,51 @@
     padding-bottom: 5rem;
   }
 }
+.more-sections {
+  display: none;
+}
+.collection-byline {
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .collection-sidebar[data-filtered='true'] .collection-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.6rem;
+  }
+  .collection-controls > * {
+    grid-column: 1/-1;
+  }
+  .collection-controls .collection-results {
+    grid-column: 1;
+    margin: 0;
+  }
+  .collection-controls .collection-results + .collection-reset {
+    grid-column: 2;
+    font-size: 0.86rem;
+  }
+  .collection-controls .more-sections {
+    display: block;
+    min-height: 44px;
+    background: transparent;
+    color: var(--blue);
+    font: 500 0.9rem var(--sans);
+    text-align: left;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .more-sections[aria-expanded='false'] + .related-results {
+    display: none;
+  }
+  .collection-sidebar[data-filtered='true'][data-reading='true'] .collection-controls > :not(.playlist-heading) {
+    display: none;
+  }
+  .collection-byline .verse-jump {
+    font-size: 0.84rem;
+  }
+  .collection-detail .reading-tools {
+    margin-top: 0;
+  }
+}

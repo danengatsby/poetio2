@@ -133,3 +133,14 @@ test('a translated verse leads directly to the highlighted full translation', as
   await page.locator('.verse-excerpt a').click();
   await expect(page.locator('.collection-verses #verse-match')).toHaveText('without a map');
 });
+
+test('phone search keeps the poem visible and opens two languages from one link', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/?lang=ro&q=labirintul');
+  await expect(page.locator('.collection-verses')).toBeInViewport();
+  await page.locator('.collection-titles a').first().click();
+  await expect(page.locator('.results-toggle')).toBeVisible();
+  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(450);
+  await page.locator('.parallel-entry').click();
+  await expect(page.locator('.parallel-text [lang="en-US"]')).toContainText('labyrinth');
+});
