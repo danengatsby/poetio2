@@ -9,6 +9,14 @@ import { isSiteLanguage } from '../lib/site-language';
 export function contentKind(value: unknown): asserts value is ContentKind {
   if (value !== 'poem' && value !== 'video' && value !== 'book') throw new AppError(400, 'Categoria este nevalidă.');
 }
+function currentVideoThemes(value: string | null | undefined) {
+  try {
+    const themes: unknown = JSON.parse(value || '[]');
+    return Array.isArray(themes) ? themes.filter((theme): theme is string => typeof theme === 'string').join(', ') : '';
+  } catch {
+    return '';
+  }
+}
 export function draftSnapshot(kind: ContentKind, value: unknown): EditorSnapshot {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AppError(400, 'Schița lipsește.');
   const data = { ...(value as Record<string, unknown>) };
@@ -162,14 +170,35 @@ export async function recoveryItem(db: Database, kind: ContentKind, source: stri
     .bind(id, kind)
     .first<{ snapshot: string; entity_id: string }>();
   if (!row) throw new AppError(404, 'Versiunea nu mai există.');
-  const current = await db
-    .prepare(`SELECT revision FROM ${kind === 'poem' ? 'poems' : kind === 'book' ? 'books' : 'videos'} WHERE id=?`)
-    .bind(row.entity_id)
-    .first<{ revision: number }>();
+  let current: { revision: number } | null;
+  let currentVideo: { revision: number; themes: string; content_language: string; audio_language: string } | null = null;
+  if (kind === 'video') {
+    currentVideo = await db
+      .prepare('SELECT revision, themes, content_language, audio_language FROM videos WHERE id=?')
+      .bind(row.entity_id)
+      .first<{ revision: number; themes: string; content_language: string; audio_language: string }>();
+    current = currentVideo;
+  } else {
+    current = await db
+      .prepare(`SELECT revision FROM ${kind === 'poem' ? 'poems' : 'books'} WHERE id=?`)
+      .bind(row.entity_id)
+      .first<{ revision: number }>();
+  }
   const saved = JSON.parse(row.snapshot);
   return {
     snapshot: {
       ...saved,
+      ...(kind === 'video'
+        ? {
+            themes: Array.isArray(saved.themes)
+              ? saved.themes.filter((theme: unknown): theme is string => typeof theme === 'string').join(', ')
+              : typeof saved.themes === 'string'
+                ? saved.themes
+                : currentVideoThemes(currentVideo?.themes),
+            content_language: saved.content_language ?? currentVideo?.content_language ?? 'ro',
+            audio_language: saved.audio_language ?? currentVideo?.audio_language ?? 'ro',
+          }
+        : {}),
       ...(kind === 'poem' ? { baseRevision: saved.revision, wasNew: saved.isNew === true } : {}),
       id: !current && row.entity_id.startsWith('original-') ? crypto.randomUUID() : row.entity_id,
       revision: current?.revision ?? 1,

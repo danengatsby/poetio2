@@ -1,3 +1,8 @@
+-- Keep the editorial-history triggers from recording schema backfills as edits.
+DROP TRIGGER history_video_insert;
+DROP TRIGGER history_video_update;
+DROP TRIGGER history_video_delete;
+
 ALTER TABLE videos ADD COLUMN themes TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE videos ADD COLUMN content_language TEXT NOT NULL DEFAULT 'ro';
 ALTER TABLE videos ADD COLUMN audio_language TEXT NOT NULL DEFAULT 'ro';
@@ -22,3 +27,34 @@ UPDATE videos SET themes='["iubire","speranță","visuri"]' WHERE id='31bae3f1-7
 UPDATE videos SET themes='["iubire","dor","speranță"]' WHERE id='08941238-98d2-471b-8ce1-7aabb90052fc' AND themes='[]';
 UPDATE videos SET themes='["mister","visuri"]' WHERE id='c6973116-1aa3-4f8c-b25a-8e8e8dc5ade8' AND themes='[]';
 UPDATE videos SET themes='["mister","visuri","speranță"]' WHERE id='fc66dab8-2089-4b6e-8f39-d0dc390fffe4' AND themes='[]';
+
+-- Future editorial snapshots include the new filter and language fields.
+CREATE TRIGGER history_video_insert AFTER INSERT ON videos BEGIN
+  INSERT INTO content_history (kind, entity_id, revision, event, title, snapshot, recorded_at)
+  VALUES ('video', NEW.id, NEW.revision, 'saved', NEW.title,
+    json_object('id', NEW.id, 'title', NEW.title, 'author', NEW.author, 'description', NEW.description,
+      'file_id', NEW.file_id, 'subtitle_text', NEW.subtitle_text, 'subtitle_language', NEW.subtitle_language,
+      'themes', json(NEW.themes), 'content_language', NEW.content_language, 'audio_language', NEW.audio_language,
+      'revision', NEW.revision, 'created_at', NEW.created_at, 'updated_at', NEW.updated_at),
+    CAST(strftime('%s','now') AS INTEGER)*1000);
+END;
+
+CREATE TRIGGER history_video_update AFTER UPDATE ON videos BEGIN
+  INSERT INTO content_history (kind, entity_id, revision, event, title, snapshot, recorded_at)
+  VALUES ('video', NEW.id, NEW.revision, 'saved', NEW.title,
+    json_object('id', NEW.id, 'title', NEW.title, 'author', NEW.author, 'description', NEW.description,
+      'file_id', NEW.file_id, 'subtitle_text', NEW.subtitle_text, 'subtitle_language', NEW.subtitle_language,
+      'themes', json(NEW.themes), 'content_language', NEW.content_language, 'audio_language', NEW.audio_language,
+      'revision', NEW.revision, 'created_at', NEW.created_at, 'updated_at', NEW.updated_at),
+    CAST(strftime('%s','now') AS INTEGER)*1000);
+END;
+
+CREATE TRIGGER history_video_delete AFTER DELETE ON videos BEGIN
+  INSERT INTO content_history (kind, entity_id, revision, event, title, snapshot, recorded_at)
+  VALUES ('video', OLD.id, OLD.revision, 'deleted', OLD.title,
+    json_object('id', OLD.id, 'title', OLD.title, 'author', OLD.author, 'description', OLD.description,
+      'file_id', OLD.file_id, 'subtitle_text', OLD.subtitle_text, 'subtitle_language', OLD.subtitle_language,
+      'themes', json(OLD.themes), 'content_language', OLD.content_language, 'audio_language', OLD.audio_language,
+      'revision', OLD.revision, 'created_at', OLD.created_at, 'updated_at', OLD.updated_at),
+    CAST(strftime('%s','now') AS INTEGER)*1000);
+END;
