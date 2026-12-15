@@ -2752,7 +2752,22 @@ test('real audio/video verification blocks uploads and legacy publication, prese
     const draftId = crypto.randomUUID();
     await editorial.saveDraft(db, 'video', draftId, { ...video, file_id: badVideo, isNew: false });
     const recovered = (await editorial.recoveryItem(db, 'video', 'drafts', draftId)).snapshot;
-    await assert.rejects(videos.updateVideo(db, videoId, 1, recovered, validator), { status: 422 });
+    await assert.rejects(
+      videos.updateVideo(
+        db,
+        videoId,
+        1,
+        {
+          ...recovered,
+          themes: recovered.themes
+            .split(',')
+            .map(theme => theme.trim())
+            .filter(Boolean),
+        },
+        validator,
+      ),
+      { status: 422 },
+    );
     const replaced = await videos.updateVideo(db, videoId, 1, { ...video, title: 'New valid title' }, validator);
     assert.equal(replaced.revision, 2);
     // Even a client that omits audio fields cannot retain an unchecked legacy reference.
