@@ -158,57 +158,6 @@
   max-width: 32rem;
   margin: 0 0 1rem;
 }
-.welcome {
-  padding-block: clamp(1.25rem, 3vw, 2.5rem);
-  border-bottom: 1px solid var(--line);
-}
-.welcome > div {
-  max-width: 62rem;
-  margin-inline: auto;
-}
-.welcome-kicker {
-  margin: 0 0 0.35rem;
-  color: var(--text-muted);
-  font: 0.83rem/1.4 var(--sans);
-}
-.welcome h2 {
-  margin: 0;
-  font: 400 clamp(1.45rem, 3vw, 2.2rem)/1.2 var(--serif);
-}
-.welcome > div > p:not(.welcome-kicker) {
-  margin: 0.5rem 0 0;
-  max-width: 44rem;
-  color: var(--text-muted);
-}
-.welcome-actions,
-.welcome-themes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.85rem;
-}
-.welcome-actions a {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding-inline: 0.9rem;
-  text-decoration: none;
-}
-.welcome-themes a {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 2rem;
-  padding: 0.3rem 0.75rem;
-  color: var(--blue);
-  font: 0.88rem/1.4 var(--sans);
-}
-.welcome-themes a:hover {
-  background: var(--tint);
-}
 .collection-filters {
   margin: 0 0 0.8rem;
 }
@@ -260,45 +209,6 @@
   display: none;
 }
 @media (max-width: 760px) {
-  .welcome-contextual {
-    display: none;
-  }
-  .welcome {
-    padding-block: 0.35rem;
-  }
-  .welcome-kicker {
-    display: none;
-  }
-  .welcome h2 {
-    font-size: 1.05rem;
-    line-height: 1.2;
-  }
-  .welcome > div > p:not(.welcome-kicker) {
-    margin-top: 0.2rem;
-    font-size: 0.84rem;
-    line-height: 1.3;
-  }
-  .welcome-actions,
-  .welcome-themes {
-    gap: 0.3rem;
-    margin-top: 0.3rem;
-  }
-  .welcome-actions a {
-    min-height: 36px;
-    padding-inline: 0.55rem;
-    font-size: 0.82rem;
-  }
-  .welcome-themes {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-block: 0.1rem;
-  }
-  .welcome-themes a {
-    flex: 0 0 auto;
-    min-height: 30px;
-    padding-inline: 0.55rem;
-    font-size: 0.78rem;
-  }
   .poem-quick-nav {
     display: flex;
     justify-content: space-between;

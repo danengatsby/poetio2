@@ -6,14 +6,11 @@ import { fixturePoems } from './fixture.mjs';
 const [meeting] = fixturePoems;
 const SITE = 'https://poetio.cloud';
 
-test('the landing page explains the collection, adds mobile shortcuts and filters original language', async ({
-  page,
-}) => {
+test('the poem page opens directly on the collection, with mobile shortcuts and filters', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?lang=ro');
-  await expect(page.getByRole('heading', { name: 'Cuvinte pentru clipele dintre' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Explorează poemele' })).toHaveAttribute('href', '#collection-controls');
-  await expect(page.getByRole('link', { name: 'Despre autor' })).toHaveAttribute('href', '/autor?lang=ro');
+  await expect(page.locator('.welcome')).toHaveCount(0);
+  await expect(page.locator('.collection-titles [aria-current]')).toBeVisible();
   await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Alte poeme/ })).toBeVisible();
   await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Poemul următor/ })).toBeVisible();
 
