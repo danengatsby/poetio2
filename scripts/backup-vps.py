@@ -139,7 +139,7 @@ class CollectionPage(HTMLParser):
         attrs = dict(attrs)
         if tag == 'a' and 'poem-card' in attrs.get('class', '').split() and attrs.get('data-poem-id'):
             self.ids.append(attrs['data-poem-id'])
-        if tag == 'a' and 'next' in attrs.get('rel', '').split():
+        if tag == 'a' and 'secondary-button' in attrs.get('class', '').split() and 'next' in attrs.get('rel', '').split():
             self.next = attrs.get('href')
 
 

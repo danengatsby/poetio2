@@ -17,7 +17,7 @@ spec.loader.exec_module(backup)
 
 class BackupTests(unittest.TestCase):
     def test_collection_restore_checks_every_page_and_rejects_missing_or_repeated_poems(self):
-        first = b'<a class="poem-card" data-poem-id="a"></a><a rel="next" href="/?page=2&amp;lang=ro#collection">Next</a>'
+        first = b'<a class="poem-card" data-poem-id="a"></a><a class="secondary-button" rel="next" href="/?page=2&amp;lang=ro#collection">Next</a>'
         last = b'<a class="poem-card" data-poem-id="b"></a>'
         def fetch(path):
             self.assertEqual(path, '/?page=2&lang=ro')
