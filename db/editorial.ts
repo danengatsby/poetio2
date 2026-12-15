@@ -171,7 +171,8 @@ export async function recoveryItem(db: Database, kind: ContentKind, source: stri
     .first<{ snapshot: string; entity_id: string }>();
   if (!row) throw new AppError(404, 'Versiunea nu mai există.');
   let current: { revision: number } | null;
-  let currentVideo: { revision: number; themes: string; content_language: string; audio_language: string } | null = null;
+  let currentVideo: { revision: number; themes: string; content_language: string; audio_language: string } | null =
+    null;
   if (kind === 'video') {
     currentVideo = await db
       .prepare('SELECT revision, themes, content_language, audio_language FROM videos WHERE id=?')
