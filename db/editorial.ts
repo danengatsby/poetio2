@@ -11,7 +11,12 @@ export function contentKind(value: unknown): asserts value is ContentKind {
 }
 export function draftSnapshot(kind: ContentKind, value: unknown): EditorSnapshot {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AppError(400, 'Schița lipsește.');
-  const data = value as Record<string, unknown>;
+  const data = { ...(value as Record<string, unknown>) };
+  if (kind === 'video' && Array.isArray(data.themes)) {
+    if (data.themes.length > 8 || data.themes.some(theme => typeof theme !== 'string' || theme.trim().length > 48))
+      throw new AppError(400, 'Temele schiței video sunt nevalide.');
+    data.themes = data.themes.join(', ');
+  }
   validateId(data.id);
   validateRevision(data.revision);
   if (kind !== 'poem' && !validImageId(data.id)) throw new AppError(400, 'Identificator nevalid.');

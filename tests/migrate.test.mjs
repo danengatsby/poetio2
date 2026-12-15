@@ -91,7 +91,7 @@ test('records an older schema and applies the remaining migrations', async t => 
 });
 
 test('removes pending email verification codes while applying the conversion tracking migration', async t => {
-  const file = legacyDatabase(t, latest);
+  const file = legacyDatabase(t, '0037_reader_conversion_events');
   const db = new DatabaseSync(file);
   db.prepare(
     "INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at) VALUES('reader','reader@example.test','reader@example.test','hash','hash',1)",
@@ -100,7 +100,7 @@ test('removes pending email verification codes while applying the conversion tra
   db.prepare("INSERT INTO reader_codes(id,reader_id,purpose,created) VALUES('reset','reader','reset',1)").run();
   db.close();
   const result = await migrate(file);
-  assert.deepEqual(result.applied, [latest]);
+  assert.ok(result.applied.includes('0037_reader_conversion_events'));
   assert.deepEqual(
     read(file, 'SELECT purpose FROM reader_codes ORDER BY purpose').map(row => row.purpose),
     ['reset'],
