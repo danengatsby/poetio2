@@ -173,6 +173,7 @@ export default function Showcase({
       <SiteHeader language={language} onLanguageChange={changeLanguage} />
       <main id="main" lang={language}>
         <section id="collection" className="collection shell" aria-label={copy.poems}>
+          <p className="collection-page-label">{copy.poems}</p>
           <div className="collection-reader" id="collection-reader">
             <aside className="collection-sidebar" data-filtered={filtered} data-reading={reading}>
               <div className="collection-controls" id="collection-controls">

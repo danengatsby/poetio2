@@ -10,6 +10,7 @@ test('the poem page opens directly on the collection, with mobile shortcuts and 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?lang=ro');
   await expect(page.locator('.welcome')).toHaveCount(0);
+  await expect(page.locator('.collection-page-label')).toHaveText('Poeme');
   await expect(page.locator('#selected-poem h1')).toBeVisible();
   await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Alte poeme/ })).toBeVisible();
   await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Poemul următor/ })).toBeVisible();
