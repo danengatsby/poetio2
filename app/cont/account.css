@@ -133,6 +133,48 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 0.9rem;
 }
+.account-plan-compare {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--tint);
+}
+.account-plan-compare section + section {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+.account-plan-compare strong {
+  display: block;
+  color: var(--blue);
+}
+.account-plan-compare p {
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+}
+.guest-favorites-import {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.guest-favorites-import label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.92rem;
+}
+.guest-favorites-import input {
+  flex: 0 0 1.1rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--blue);
+}
+.guest-favorites-import small {
+  margin-inline-start: 1.65rem;
+}
 .reader-name:has(+ p) {
   margin-bottom: 0.65rem;
 }

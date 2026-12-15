@@ -35,7 +35,11 @@ export default function VisitTracker() {
   return null;
 }
 
-export function trackReading(kind: 'select' | 'play' | 'playlist' | 'book', item: string, language: string) {
+export function trackReading(
+  kind: 'select' | 'play' | 'playlist' | 'book' | 'recommendation' | 'search_empty',
+  item: string,
+  language: string,
+) {
   try {
     if (localStorage.getItem(VISIT_IGNORE_KEY) === '1') return;
   } catch {}

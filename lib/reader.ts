@@ -8,8 +8,8 @@ export type AccountAction =
 // Apply only when setting a password. Existing passwords must still work at sign-in.
 export function validPassword(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 256) return false;
-  const password = value.normalize('NFC');
-  return /^[\p{L}\p{Nd}]{6,12}$/u.test(password) && /\p{L}/u.test(password) && /\p{Nd}/u.test(password);
+  const length = Array.from(value.normalize('NFC')).length;
+  return length >= 12 && length <= 128;
 }
 export const emailLimit = 254;
 export function readerEmail(input: unknown) {

@@ -10,6 +10,8 @@ export type CollectionFilters = {
   theme: string;
   topic?: string;
   playlist?: string;
+  sourceLanguage: PoemLanguage | 'all';
+  audioOnly: boolean;
   translation: 'all' | 'with' | 'without';
   language: SiteLanguage;
 };
@@ -49,6 +51,8 @@ export function collectionQuery(params: CollectionParams, fallback: SiteLanguage
     theme: params.topic === undefined ? Array.from(value('theme').trim().normalize('NFC')).slice(0, 80).join('') : '',
     topic: Array.from(value('topic').trim().normalize('NFC')).slice(0, 80).join(''),
     ...(playlists.some(p => p.id === value('lista')) ? { playlist: value('lista') } : {}),
+    sourceLanguage: ['ro', 'en-US'].includes(value('source')) ? (value('source') as PoemLanguage) : 'all',
+    audioOnly: value('audio') === '1',
     translation: translation === 'with' || translation === 'without' ? translation : 'all',
     language: siteLanguage(language, fallback),
   };
@@ -62,6 +66,8 @@ export function collectionPageHref(filters: CollectionFilters, page = 1, selecte
   if (filters.topic) query.set('topic', filters.topic);
   else if (filters.theme) query.set('theme', filters.theme);
   if (filters.translation !== 'all') query.set('translation', filters.translation);
+  if (filters.sourceLanguage !== 'all') query.set('source', filters.sourceLanguage);
+  if (filters.audioOnly) query.set('audio', '1');
   if (page > 1) query.set('page', String(page));
   if (selectedId) query.set('poem', selectedId);
   return '/?' + query.toString();
@@ -72,7 +78,14 @@ export function collectionHref(filters: CollectionFilters, page = 1, selectedId?
 }
 
 export function collectionReturnHref(value: string | undefined, language: SiteLanguage) {
-  const fallback = collectionHref({ q: '', theme: '', translation: 'all', language });
+  const fallback = collectionHref({
+    q: '',
+    theme: '',
+    translation: 'all',
+    sourceLanguage: 'all',
+    audioOnly: false,
+    language,
+  });
   if (!value || value.length > 2048) return fallback;
   try {
     const url = new URL(value, 'https://collection.invalid');

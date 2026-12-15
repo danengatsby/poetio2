@@ -6,8 +6,7 @@ import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, withSiteLanguage } from '@/lib/site-language';
 import { textMatch } from '@/lib/book-text';
 import './reading-tools.css';
-
-const key = 'poetio:favorites:v1';
+import { guestFavoritesKey as key } from './local-favorites';
 function snapshot() {
   try {
     return localStorage.getItem(key);

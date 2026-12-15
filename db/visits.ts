@@ -367,21 +367,34 @@ export async function recordReading(
   if (isBot(ua) || typeof item !== 'string' || item.length > 64 || !isSiteLanguage(language)) return false;
   if (kind === 'playlist') {
     if (!playlists.some(p => p.id === item)) return false;
-  } else if (kind !== 'select' && kind !== 'play' && kind !== 'book') return false;
+  } else if (kind === 'search_empty') {
+    if (item !== 'none') return false;
+  } else if (kind !== 'select' && kind !== 'play' && kind !== 'book' && kind !== 'recommendation') return false;
   const visitor = await sha256(ip.slice(0, 64) + '\n' + ua);
   const recent = await db
     .prepare('SELECT session_id FROM visits WHERE visitor=? AND created_at>? ORDER BY created_at DESC LIMIT 1')
     .bind(visitor, now - VISIT_SESSION_GAP_MS)
     .first<{ session_id: string }>();
   if (!recent) return false;
-  if (
-    kind !== 'playlist' &&
-    !(await db
-      .prepare('SELECT 1 FROM ' + (kind === 'book' ? 'books' : 'poems') + ' WHERE id=?')
-      .bind(item)
-      .first())
-  )
-    return false;
+  if (kind === 'select' || kind === 'play' || kind === 'book') {
+    if (
+      !(await db
+        .prepare('SELECT 1 FROM ' + (kind === 'book' ? 'books' : 'poems') + ' WHERE id=?')
+        .bind(item)
+        .first())
+    )
+      return false;
+  } else if (kind === 'recommendation') {
+    if (
+      !(await db
+        .prepare(
+          'SELECT 1 FROM poems WHERE id=? UNION ALL SELECT 1 FROM videos WHERE id=? UNION ALL SELECT 1 FROM books WHERE id=? LIMIT 1',
+        )
+        .bind(item, item, item)
+        .first())
+    )
+      return false;
+  }
   const result = await db
     .prepare(
       `INSERT INTO reading_events(created_at,session_id,kind,item,language) SELECT ?,?,?,?,?
@@ -396,10 +409,18 @@ async function editorialStats(db: Database, since: number, now: number) {
   const totals = await db
     .prepare(
       `SELECT count(*) FILTER(WHERE kind='select') AS selections,count(*) FILTER(WHERE kind='play') AS plays,
- count(*) FILTER(WHERE kind='playlist') AS lists,count(*) FILTER(WHERE kind='book') AS books FROM reading_events WHERE created_at BETWEEN ? AND ?`,
+ count(*) FILTER(WHERE kind='playlist') AS lists,count(*) FILTER(WHERE kind='book') AS books,
+ count(*) FILTER(WHERE kind='recommendation') AS recommendations,count(*) FILTER(WHERE kind='search_empty') AS searches_without_results FROM reading_events WHERE created_at BETWEEN ? AND ?`,
     )
     .bind(since, now)
-    .first<{ selections: number; plays: number; lists: number; books: number }>();
+    .first<{
+      selections: number;
+      plays: number;
+      lists: number;
+      books: number;
+      recommendations: number;
+      searches_without_results: number;
+    }>();
   const deep = await db
     .prepare(
       "SELECT count(*) AS sessions FROM (SELECT session_id FROM reading_events WHERE kind='select' AND created_at BETWEEN ? AND ? GROUP BY session_id HAVING count(distinct item)>1)",

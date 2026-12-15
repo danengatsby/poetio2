@@ -74,26 +74,11 @@ test('nginx sends the owner header from one variable, set only behind the admini
   assert.equal(protectedLocations, 6);
 });
 
-test('new reader passwords use 6 to 12 letters and decimal digits with both present', async () => {
+test('new reader passwords allow long passphrases and symbols', async () => {
   const { validPassword } = await tsImport('../lib/reader.ts', import.meta.url);
-  for (const value of ['Poezi1', 'Primăvară123', 'Șoapt1'.normalize('NFD'), '12345a', 'Cântec42'])
+  for (const value of ['poezie-lungă-2026!', 'Primăvară cu lumină', 'Șoaptă-lungă-2027!', '123456789012'])
     assert.equal(validPassword(value), true);
-  for (const value of [
-    null,
-    123456,
-    '',
-    'abcd1',
-    'Primăvară1234',
-    'litere',
-    '123456',
-    'test 1',
-    'test!1',
-    'test_1',
-    'test1🙂',
-    'POEM12\n',
-    '\tPOEM12',
-    'POEM12\0',
-  ])
+  for (const value of [null, 123456, '', 'short-pass', 'x'.repeat(129), 'POEM12\0'])
     assert.equal(validPassword(value), false);
 });
 
@@ -135,9 +120,14 @@ test('reader emails are unique, sessions expire and password changes revoke ever
     db.close();
     rmSync(directory, { recursive: true, force: true });
   });
+  await db
+    .prepare(
+      "INSERT INTO poems(id,title,author,content,source_language,created_at,updated_at) VALUES('fav-poem','Favorit','Poet','Text','ro',1,1)",
+    )
+    .run();
   const email = 'Ana.Poezie+test@Example.test',
-    password = 'Șoapt1',
-    next = 'Primăvară123';
+    password = 'Șoaptă-lungă-2026!',
+    next = 'Primăvară cu lumină 2027!';
   const act = (action, fields = {}, cookie = null) =>
     accountAction(
       db,
@@ -147,6 +137,7 @@ test('reader emails are unique, sessions expire and password changes revoke ever
         password,
         ...(action === 'register' && { familyName: '  O’Neill-Șerban ', givenName: ' Ana   Maria ' }),
         ...fields,
+        ...(action === 'register' && { repeatEmail: fields.repeatEmail ?? fields.email ?? email }),
       },
       cookie,
       '192.0.2.42',
@@ -160,15 +151,22 @@ test('reader emails are unique, sessions expire and password changes revoke ever
     await assert.rejects(act('register', fields), { status: 400, message: 'personal' });
   await assert.rejects(act('register', { password: 'parola' }), { status: 400, message: 'weak' });
   await assert.rejects(act('register', { email: 'unNume' }), { status: 400, message: 'email' });
+  await assert.rejects(act('register', { repeatEmail: 'alt@example.test' }), { status: 400, message: 'emailMismatch' });
   process.env.POETIO_OWNER_EMAIL = 'owner@example.test';
   try {
     await assert.rejects(act('register', { email: 'OWNER@example.test' }), { status: 409, message: 'taken' });
   } finally {
     delete process.env.POETIO_OWNER_EMAIL;
   }
-  const signup = await act('register', { role: 'admin', paid_at: Date.now(), email: ' ' + email + ' ' });
+  const signup = await act('register', {
+    role: 'admin',
+    paid_at: Date.now(),
+    email: ' ' + email + ' ',
+    favoritesToImport: ['fav-poem', 'not-a-poem'],
+  });
   assert.equal(signup.reader.email, email);
   assert.equal(signup.reader.role, 'free');
+  assert.deepEqual(signup.reader.favorites, ['fav-poem']);
   const person = await db.prepare('select family_name,given_name from readers').first();
   assert.equal(person.family_name, 'O’Neill-Șerban');
   assert.equal(person.given_name, 'Ana Maria');
@@ -185,7 +183,7 @@ test('reader emails are unique, sessions expire and password changes revoke ever
     status: 401,
   });
   await assert.rejects(act('change', { current: 'wrong', password: next }, first), { status: 401 });
-  await assert.rejects(act('change', { current: password, password: '123456' }, first), {
+  await assert.rejects(act('change', { current: password, password: 'short-pass' }, first), {
     status: 400,
     message: 'weak',
   });
@@ -198,7 +196,7 @@ test('reader emails are unique, sessions expire and password changes revoke ever
   await db.prepare('UPDATE reader_sessions SET expires_at=0').run();
   assert.equal(await currentReader(db, third), null);
   await assert.rejects(act('delete', { password: next }, third), { status: 401 });
-  await assert.rejects(act('recover', { code: changed.recovery, password: 'Primăvară1234' }), {
+  await assert.rejects(act('recover', { code: changed.recovery, password: 'short-pass' }), {
     status: 400,
     message: 'weak',
   });

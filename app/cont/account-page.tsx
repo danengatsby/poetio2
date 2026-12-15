@@ -8,6 +8,8 @@ import SiteHeader from '../site-header';
 import LegalLinks from '../legal-links';
 import { readerCopy } from './copy';
 import { MemberTools, accountRequest } from './member-tools';
+import { removeGuestFavorites, MAX_IMPORTED_FAVORITES } from '../local-favorites';
+import { useFavorites } from '../reading-tools';
 import type { membership } from '@/db/membership';
 import './account.css';
 
@@ -27,6 +29,7 @@ export default function AccountPage({
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const { reader, update } = useReader();
+  const guestFavorites = useFavorites();
   const [mode, setMode] = useState<Mode>(reader ? 'profile' : initialMode);
   const [revision, reload] = useState(0);
   const refreshMember = () => reload(n => n + 1);
@@ -78,6 +81,7 @@ export default function AccountPage({
   }, [mode, reference, role, update, revision, member?.state]);
   const [busy, setBusy] = useState(false);
   const [visible, show] = useState(false);
+  const [importFavorites, setImportFavorites] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<'signedOut' | 'removed'>();
   const [code, setCode] = useState('');
@@ -149,12 +153,15 @@ export default function AccountPage({
     const form = event.currentTarget;
     const fields = new FormData(form);
     const email = reader?.email ?? readerEmail(fields.get('email'));
+    const repeatEmail = readerEmail(fields.get('repeatEmail'));
     const newEmail = readerEmail(fields.get('newEmail'));
     const password = String(fields.get('password') ?? '');
     const familyName = personalName(fields.get('familyName'));
     const givenName = personalName(fields.get('givenName'));
     if (mode === 'register' && (!familyName || !givenName)) return setError(t.errors.personal);
     if (!email) return setError(t.errors.email);
+    if (mode === 'register' && email.toLowerCase() !== repeatEmail.toLowerCase())
+      return setError(t.errors.emailMismatch);
     if (mode === 'changeemail' && !newEmail) return setError(t.errors.email);
     if (mode === 'changeemail' && newEmail.toLowerCase() !== readerEmail(fields.get('repeatEmail')).toLowerCase())
       return setError(t.errors.emailMismatch);
@@ -166,13 +173,20 @@ export default function AccountPage({
     try {
       const result = await sendAccount(mode === 'profile' ? 'logout' : mode, {
         email,
-        ...(mode === 'register' && { familyName, givenName }),
+        ...(mode === 'register' && {
+          familyName,
+          givenName,
+          repeatEmail,
+          ...(importFavorites ? { favoritesToImport: guestFavorites.slice(0, MAX_IMPORTED_FAVORITES) } : {}),
+        }),
         ...(mode === 'changeemail' && { newEmail }),
         password,
         current: fields.get('current'),
         code: fields.get('code'),
       });
       form.reset();
+      if (mode === 'register' && importFavorites && result.reader?.favorites.length)
+        removeGuestFavorites(result.reader.favorites);
       update(result.reader);
       setCode(result.recovery || '');
       move(result.reader ? 'profile' : 'login');
@@ -365,9 +379,34 @@ export default function AccountPage({
                       {field('familyName', t.familyName, 'family-name')}
                       {field('givenName', t.givenName, 'given-name')}
                     </div>
+                    <div className="account-plan-compare" aria-label={t.planCompare}>
+                      <section>
+                        <strong>{t.freePlan}</strong>
+                        <p>{t.freeFeatures}</p>
+                      </section>
+                      <section>
+                        <strong>{t.paidPlan} · 50 RON</strong>
+                        <p>{t.paidOffer}</p>
+                        <p>{t.benefits}</p>
+                        <small>{t.paidScope}</small>
+                      </section>
+                    </div>
+                    {!reader && guestFavorites.length > 0 && (
+                      <div className="guest-favorites-import">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={importFavorites}
+                            onChange={event => setImportFavorites(event.target.checked)}
+                          />
+                          {t.importPrompt(Math.min(guestFavorites.length, MAX_IMPORTED_FAVORITES))}
+                        </label>
+                      </div>
+                    )}
                   </>
                 )}
                 {!reader && field('email', t.email, 'email')}
+                {mode === 'register' && field('repeatEmail', t.repeatEmail, 'off')}
                 {mode === 'changeemail' && (
                   <>
                     {field('newEmail', t.newEmail, 'email')}
@@ -437,7 +476,7 @@ export default function AccountPage({
           {mode === 'profile' && reader?.role === 'paid' && (
             <MemberTools key={reader.reference} id={reader.reference} t={t} />
           )}
-          <small>{t.note}</small>
+          <small>{mode === 'register' && guestFavorites.length > 0 && importFavorites ? t.importDone : t.note}</small>
           {(mode === 'login' || mode === 'profile') && (
             <p className="admin-login">
               <a href="/admin/conturi">{roleLabel.admin}</a>

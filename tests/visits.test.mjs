@@ -297,11 +297,35 @@ test('reading events require a recent visit and only count mature order requests
   assert.equal(await read('iubire', 'Googlebot'), false);
   assert.equal(await read('iubire'), true);
   await db
+    .prepare(
+      "INSERT INTO poems(id,title,author,content,source_language,created_at,updated_at) VALUES('read-poem','Poem','Poet','Text','ro',1,1)",
+    )
+    .run();
+  assert.equal(
+    await visits.recordReading(db, { kind: 'search_empty', item: 'none', language: 'ro' }, '81.2.69.142', CHROME, NOON),
+    true,
+  );
+  assert.equal(
+    await visits.recordReading(
+      db,
+      { kind: 'recommendation', item: 'read-poem', language: 'ro' },
+      '81.2.69.142',
+      CHROME,
+      NOON,
+    ),
+    true,
+  );
+  assert.deepEqual((await db.prepare("SELECT kind,item FROM reading_events WHERE kind='search_empty'").all()).results, [
+    { kind: 'search_empty', item: 'none' },
+  ]);
+  await db
     .prepare('INSERT INTO checkout_counts VALUES(1,?,1),(2,?,0),(3,?,0)')
     .bind(NOON - DAY - 1, NOON - DAY - 2, NOON - 10)
     .run();
   const stats = await visits.visitStats(db, { days: 1, now: NOON });
   assert.equal(stats.editorial.lists, 1);
+  assert.equal(stats.editorial.recommendations, 1);
+  assert.equal(stats.editorial.searches_without_results, 1);
   assert.equal(stats.editorial.requests, 2);
   assert.equal(stats.editorial.converted, 1);
   assert.equal(stats.totals.views, 1);

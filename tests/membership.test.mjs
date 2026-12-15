@@ -35,7 +35,14 @@ test('email recovery codes, Paid entitlements, exclusive library and personal pl
   process.env.POETIO_EMAIL_CODE_KEY = randomBytes(32).toString('hex');
   const signup = await accountAction(
     db,
-    { action: 'register', familyName: 'Cititor', givenName: 'Ana', email: 'member@example.test', password: 'Versuri9' },
+    {
+      action: 'register',
+      familyName: 'Cititor',
+      givenName: 'Ana',
+      email: 'member@example.test',
+      repeatEmail: 'member@example.test',
+      password: 'Versuri-lungi-2026!',
+    },
     null,
     '192.0.2.1',
   );
@@ -83,7 +90,7 @@ test('email recovery codes, Paid entitlements, exclusive library and personal pl
   const code = emailCode(codes.at(-1).id);
   await accountAction(
     db,
-    { action: 'recover', email: 'member@example.test', code, password: 'Schimba9' },
+    { action: 'recover', email: 'member@example.test', code, password: 'Schimbare-lungă-2027!' },
     null,
     '192.0.2.1',
   );

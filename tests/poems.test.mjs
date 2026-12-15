@@ -2446,6 +2446,29 @@ test('collection preserves Unicode verses and bounds input lengths and URL param
   }
 });
 
+test('collection filters by original language and available audio and preserves them in links', async () => {
+  const { db, ids } = await collectionFixture();
+  try {
+    const audio = 'filter-audio';
+    await db
+      .prepare('INSERT INTO poem_audio VALUES(?,?,?,?,?,?,?,?)')
+      .bind(audio, 'filter.ogg', 'filter.ogg', 'audio/ogg', 10, 'a'.repeat(64), 'owner@example.test', 1)
+      .run();
+    await db.prepare('UPDATE poems SET source_language=?,audio_en_id=? WHERE id=?').bind('en-US', audio, ids[0]).run();
+    assert.equal((await listPoemCards(db, { source: 'en-US' })).total, 1);
+    assert.equal((await listPoemCards(db, { source: 'ro' })).total, 26);
+    assert.equal((await listPoemCards(db, { audio: '1' })).total, 1);
+    const parsed = collectionQuery({ lang: 'ro', source: 'en-US', audio: '1' });
+    assert.equal(parsed.filters.sourceLanguage, 'en-US');
+    assert.equal(parsed.filters.audioOnly, true);
+    const url = new URL(collectionHref(parsed.filters), 'https://poetio.test');
+    assert.equal(url.searchParams.get('source'), 'en-US');
+    assert.equal(url.searchParams.get('audio'), '1');
+  } finally {
+    db.close();
+  }
+});
+
 test('translation provenance binds source and translated text, with exact API normalization', async () => {
   const pair = {
     ...input,

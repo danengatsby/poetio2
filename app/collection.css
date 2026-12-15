@@ -158,6 +158,133 @@
   max-width: 32rem;
   margin: 0 0 1rem;
 }
+.welcome {
+  padding-block: clamp(1.25rem, 3vw, 2.5rem);
+  border-bottom: 1px solid var(--line);
+}
+.welcome > div {
+  max-width: 62rem;
+  margin-inline: auto;
+}
+.welcome-kicker {
+  margin: 0 0 0.35rem;
+  color: var(--text-muted);
+  font: 0.83rem/1.4 var(--sans);
+}
+.welcome h2 {
+  margin: 0;
+  font: 400 clamp(1.45rem, 3vw, 2.2rem)/1.2 var(--serif);
+}
+.welcome > div > p:not(.welcome-kicker) {
+  margin: 0.5rem 0 0;
+  max-width: 44rem;
+  color: var(--text-muted);
+}
+.welcome-actions,
+.welcome-themes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+.welcome-actions a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.9rem;
+  text-decoration: none;
+}
+.welcome-themes a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  padding: 0.3rem 0.75rem;
+  color: var(--blue);
+  font: 0.88rem/1.4 var(--sans);
+}
+.welcome-themes a:hover {
+  background: var(--tint);
+}
+.collection-filters {
+  margin: 0 0 0.8rem;
+}
+.collection-filters summary {
+  color: var(--blue);
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font: 500 0.9rem/1.4 var(--sans);
+}
+.collection-filters form {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.65rem;
+  background: var(--tint);
+  border-radius: 5px;
+}
+.collection-filters label {
+  display: grid;
+  gap: 0.25rem;
+  font: 0.85rem/1.4 var(--sans);
+}
+.collection-filters select {
+  min-height: 42px;
+  max-width: 100%;
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.collection-filters .audio-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 42px;
+}
+.collection-filters .audio-filter input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--blue);
+}
+.collection-filters button {
+  min-height: 44px;
+  cursor: pointer;
+}
+.poem-quick-nav {
+  display: none;
+}
+@media (max-width: 760px) {
+  .welcome {
+    padding-block: 0.8rem;
+  }
+  .welcome-themes {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block: 0.2rem;
+  }
+  .welcome-themes a {
+    flex: 0 0 auto;
+  }
+  .poem-quick-nav {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block: 0.5rem;
+    font: 0.85rem/1.4 var(--sans);
+  }
+  .poem-quick-nav a {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--blue);
+  }
+}
 .collection-search input {
   flex: 1;
   min-width: 0;

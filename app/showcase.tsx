@@ -2,7 +2,7 @@
 // GET navigation keeps the reading selection in the URL.
 import RelatedLinks from '@/app/related-links';
 import type { Suggestion } from '@/db/related-reading';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { collectionHref, collectionPageHref, POEM_PAGE_SIZE, type PoemCollection } from '@/lib/poem-collection';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, rememberSiteLanguage, siteCopy, withSiteLanguage } from '@/lib/site-language';
@@ -46,9 +46,24 @@ export default function Showcase({
   const language = filters.language,
     copy = siteCopy[language];
   const filtered = Boolean(
-    filters.playlist || filters.q || filters.theme || filters.topic || filters.translation !== 'all',
+    filters.playlist ||
+    filters.q ||
+    filters.theme ||
+    filters.topic ||
+    filters.translation !== 'all' ||
+    filters.sourceLanguage !== 'all' ||
+    filters.audioOnly,
   );
-  const reset = collectionHref({ ...filters, playlist: undefined, q: '', theme: '', topic: '', translation: 'all' });
+  const reset = collectionHref({
+    ...filters,
+    playlist: undefined,
+    q: '',
+    theme: '',
+    topic: '',
+    translation: 'all',
+    sourceLanguage: 'all',
+    audioOnly: false,
+  });
   const searchLabel = pick(
     language,
     'Caută în Poetio',
@@ -62,6 +77,7 @@ export default function Showcase({
   const [reading, setReading] = useState(false);
   const [continuous, setContinuous] = useState(!!playlist);
   const [playId, setPlayId] = useState<string>();
+  const lastEmptySearch = useRef('');
   const [selectedId, setSelectedId] = useState(initialPoem);
   // ?poem= holds the poem's title address; older links hold its id. Both name the same poem.
   const selected = poems.find(poem => namesPoem(selectedId, poem.id)) ?? poems[0];
@@ -86,6 +102,13 @@ export default function Showcase({
     if (selected && selectedId) document.title = selected.title + ' — ' + selected.author + ' · Poetio';
     else if (!selectedId) document.title = siteIntro[language].title;
   }, [selected, selectedId, language]);
+  useEffect(() => {
+    if (!filters.q || total !== 0) return;
+    const key = `${language}:${filters.q}`;
+    if (lastEmptySearch.current === key) return;
+    lastEmptySearch.current = key;
+    trackReading('search_empty', 'none', language);
+  }, [filters.q, language, total]);
   useEffect(() => {
     if (!current) return;
     const active = document.querySelector<HTMLElement>('.collection-titles [aria-current]');
@@ -149,10 +172,83 @@ export default function Showcase({
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} />
       <main id="main" lang={language}>
+        <section className="welcome shell" aria-labelledby="welcome-title" lang={language}>
+          <div>
+            <p className="welcome-kicker">Poetio · {copy.note}</p>
+            <h2 id="welcome-title">{copy.tagline}</h2>
+            <p>
+              {pick(
+                language,
+                'Poezie de citit și ascultat, video și cărți. Interfața este disponibilă în șase limbi.',
+                'Poetry to read and hear, videos and books. The interface is available in six languages.',
+                'Des poèmes à lire et à écouter, des vidéos et des livres. L’interface est disponible en six langues.',
+                'Gedichte zum Lesen und Hören, Videos und Bücher. Die Oberfläche ist in sechs Sprachen verfügbar.',
+                'Poesía para leer y escuchar, vídeos y libros. La interfaz está disponible en seis idiomas.',
+                'Poesie da leggere e ascoltare, video e libri. L’interfaccia è disponibile in sei lingue.',
+              )}
+            </p>
+            <nav className="welcome-actions" aria-label={copy.navigation}>
+              <a className="primary-button" href="#collection-controls">
+                {pick(
+                  language,
+                  'Explorează poemele',
+                  'Explore poems',
+                  'Découvrir les poèmes',
+                  'Gedichte entdecken',
+                  'Explorar poemas',
+                  'Scopri le poesie',
+                )}
+              </a>
+              <a className="secondary-button" href={withSiteLanguage('/autor', language)}>
+                {pick(
+                  language,
+                  'Despre autor',
+                  'About the author',
+                  'À propos de l’auteur',
+                  'Über den Autor',
+                  'Sobre el autor',
+                  'Sull’autore',
+                )}
+              </a>
+            </nav>
+            {(collection.themes.length > 0 || playlists.length > 0) && (
+              <div
+                className="welcome-themes"
+                aria-label={pick(
+                  language,
+                  'Colecții tematice',
+                  'Themed collections',
+                  'Collections thématiques',
+                  'Themensammlungen',
+                  'Colecciones temáticas',
+                  'Raccolte tematiche',
+                )}
+              >
+                {collection.themes.slice(0, 3).map(theme => (
+                  <a
+                    key={theme.key}
+                    href={collectionHref({ ...filters, q: '', topic: theme.key, theme: '', playlist: undefined })}
+                  >
+                    {theme.label}
+                  </a>
+                ))}
+                {playlists.slice(0, 2).map(item => (
+                  <a
+                    key={item.id}
+                    href={collectionHref({ ...filters, q: '', topic: '', theme: '', playlist: item.id })}
+                    onClick={() => trackReading('playlist', item.id, language)}
+                  >
+                    ♫ {item.label(language)}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
         <section id="collection" className="collection shell" aria-label={copy.poems}>
           <div className="collection-reader" id="collection-reader">
             <aside className="collection-sidebar" data-filtered={filtered} data-reading={reading}>
-              <div className="collection-controls">
+              <div className="collection-controls" id="collection-controls">
                 <form
                   className="collection-search"
                   action="/#collection"
@@ -174,6 +270,126 @@ export default function Showcase({
                     {pick(language, 'Caută', 'Search', 'Rechercher', 'Suchen', 'Buscar', 'Cerca')}
                   </button>
                 </form>
+                <details className="collection-filters">
+                  <summary>
+                    {pick(
+                      language,
+                      'Filtrează poeme',
+                      'Filter poems',
+                      'Filtrer les poèmes',
+                      'Gedichte filtern',
+                      'Filtrar poemas',
+                      'Filtra poesie',
+                    )}
+                  </summary>
+                  <form action="/" method="get">
+                    <input type="hidden" name="lang" value={language} />
+                    {filters.q && <input type="hidden" name="q" value={filters.q} />}
+                    <label>
+                      {pick(language, 'Temă', 'Theme', 'Thème', 'Thema', 'Tema', 'Tema')}
+                      <select name="theme" defaultValue={filters.theme}>
+                        <option value="">
+                          {pick(
+                            language,
+                            'Toate temele',
+                            'All themes',
+                            'Tous les thèmes',
+                            'Alle Themen',
+                            'Todos los temas',
+                            'Tutti i temi',
+                          )}
+                        </option>
+                        {collection.themes.map(theme => (
+                          <option key={theme.key} value={theme.label}>
+                            {theme.label} ({theme.count})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {pick(
+                        language,
+                        'Limba originală',
+                        'Original language',
+                        'Langue originale',
+                        'Originalsprache',
+                        'Idioma original',
+                        'Lingua originale',
+                      )}
+                      <select name="source" defaultValue={filters.sourceLanguage}>
+                        <option value="all">
+                          {pick(language, 'Oricare', 'Any', 'Toutes', 'Alle', 'Cualquiera', 'Qualsiasi')}
+                        </option>
+                        {(['ro', 'en-US'] as const).map(item => (
+                          <option key={item} value={item}>
+                            {new Intl.DisplayNames([language], { type: 'language' }).of(item)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {pick(
+                        language,
+                        'Traducere',
+                        'Translation',
+                        'Traduction',
+                        'Übersetzung',
+                        'Traducción',
+                        'Traduzione',
+                      )}
+                      <select name="translation" defaultValue={filters.translation}>
+                        <option value="all">
+                          {pick(language, 'Oricare', 'Any', 'Toutes', 'Alle', 'Cualquiera', 'Qualsiasi')}
+                        </option>
+                        <option value="with">
+                          {pick(
+                            language,
+                            'Cu traducere',
+                            'With translation',
+                            'Avec traduction',
+                            'Mit Übersetzung',
+                            'Con traducción',
+                            'Con traduzione',
+                          )}
+                        </option>
+                        <option value="without">
+                          {pick(
+                            language,
+                            'Fără traducere',
+                            'Without translation',
+                            'Sans traduction',
+                            'Ohne Übersetzung',
+                            'Sin traducción',
+                            'Senza traduzione',
+                          )}
+                        </option>
+                      </select>
+                    </label>
+                    <label className="audio-filter">
+                      <input type="checkbox" name="audio" value="1" defaultChecked={filters.audioOnly} />
+                      {pick(
+                        language,
+                        'Doar cu înregistrare audio',
+                        'Audio recordings only',
+                        'Avec enregistrement audio',
+                        'Nur mit Audioaufnahme',
+                        'Solo con audio',
+                        'Solo con audio',
+                      )}
+                    </label>
+                    <button className="secondary-button" type="submit">
+                      {pick(
+                        language,
+                        'Aplică filtrele',
+                        'Apply filters',
+                        'Appliquer',
+                        'Filter anwenden',
+                        'Aplicar filtros',
+                        'Applica filtri',
+                      )}
+                    </button>
+                  </form>
+                </details>
                 <CollectionMenu collection={collection} explore={explore} selectedId={selected?.id} />
                 {playlist && selected && (
                   <strong className="playlist-heading">
@@ -334,6 +550,53 @@ export default function Showcase({
                     <span>{selected.source_language === 'ro' ? copy.originalRomanian : copy.originalEnglish}</span>
                   )}
                 </div>
+                <nav
+                  className="poem-quick-nav"
+                  aria-label={pick(
+                    language,
+                    'Navigare în colecție',
+                    'Collection navigation',
+                    'Navigation dans la collection',
+                    'Sammlungsnavigation',
+                    'Navegación de la colección',
+                    'Navigazione della raccolta',
+                  )}
+                >
+                  <a href="#collection-controls">
+                    ←{' '}
+                    {pick(
+                      language,
+                      'Alte poeme',
+                      'More poems',
+                      'Autres poèmes',
+                      'Weitere Gedichte',
+                      'Más poemas',
+                      'Altre poesie',
+                    )}
+                  </a>
+                  {next && (
+                    <a
+                      href={collectionHref(filters, page, poemRef(next))}
+                      onClick={event => {
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                          return;
+                        event.preventDefault();
+                        choose(next.id, event.currentTarget.href);
+                      }}
+                    >
+                      {pick(
+                        language,
+                        'Poemul următor',
+                        'Next poem',
+                        'Poème suivant',
+                        'Nächstes Gedicht',
+                        'Poema siguiente',
+                        'Poesia successiva',
+                      )}{' '}
+                      →
+                    </a>
+                  )}
+                </nav>
                 <ReadingTools poem={selected} language={language} />
                 {selected.has_translation && (
                   <a

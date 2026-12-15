@@ -1,8 +1,8 @@
 import { test, expect } from './test.mjs';
 import { fixturePoems, fixtureShop, OWNER_EMAIL } from './fixture.mjs';
 
-const password = 'Poezi7';
-const newer = 'Primăvară123';
+const password = 'Poezie-lungă-2026!';
+const newer = 'Primăvară cu lumină 2027!';
 const credentials = async (page, email, secret, repeat = false) => {
   const form = page.locator('.reader-account form');
   if (await form.locator('[name=familyName]').count()) {
@@ -11,15 +11,12 @@ const credentials = async (page, email, secret, repeat = false) => {
     await form.getByLabel('Prenume', { exact: true }).fill('Ana Maria');
   }
   await form.locator('[name=email]').fill(email);
+  if (await form.locator('[name=repeatEmail]').count()) await form.locator('[name=repeatEmail]').fill(email);
   await form.locator('[name=password]').fill(secret);
   if (repeat) await form.locator('[name=repeat]').fill(secret);
   await form.locator('[type=submit]').click();
 };
-test('phone signup, isolated guest favourites, second device login and sign out', async ({
-  page,
-  browser,
-  baseURL,
-}) => {
+test('phone signup imports guest favourites, second device login and sign out', async ({ page, browser, baseURL }) => {
   const email = 'Books+test_' + crypto.randomUUID().slice(0, 8) + '@example.test';
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto('/?lang=ro');
@@ -29,18 +26,27 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await page.locator('.account-modes button').last().click();
   await expect(page).toHaveURL(/mode=register/);
   await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('type', 'email');
+  await expect(page.getByLabel('Repetă adresa de email')).toHaveAttribute('type', 'email');
+  await expect(page.locator('.account-plan-compare')).toContainText('comentarii');
   await expect(page.locator('[name=username]')).toHaveCount(0);
   await credentials(page, 'incomplete@local', password, true);
   await expect(page.locator('.reader-account').getByRole('alert')).toContainText('email validă');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  for (const invalid of ['abc12', 'abcdef', '123456', 'abc12!', 'abc 12', 'Primăvară1234']) {
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Repetă adresa de email').fill('different@example.test');
+  await page.locator('[name=password]').fill(password);
+  await page.locator('[name=repeat]').fill(password);
+  await page.getByRole('button', { name: 'Creează cont', exact: true }).last().click();
+  await expect(page.locator('.reader-account').getByRole('alert')).toContainText('nu coincid');
+  for (const invalid of ['abc12', 'abcdef', '123456', 'abc12!', 'abc 12', 'x'.repeat(129)]) {
     await credentials(page, email, invalid, true);
-    await expect(page.locator('.reader-account').getByRole('alert')).toContainText('6–12');
+    await expect(page.locator('.reader-account').getByRole('alert')).toContainText('12–128');
     await expect(page.locator('input[name=password]')).toHaveValue(invalid);
   }
   await credentials(page, email, password, true);
   await expect(page).toHaveURL(/\/cont\?lang=ro$/);
   await expect(page.locator('.reader-role')).toContainText('Free');
+  await expect(page.locator('.reader-account')).toContainText('Poeme salvate în cont · 1');
   await expect(page.locator('[name=otp]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.locator('.reader-name')).toHaveText(email);
@@ -55,7 +61,7 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code')).toHaveCount(0);
   await page.goto('/?lang=ro');
-  await expect(poem.getByRole('button', { name: 'Salvează', exact: true })).toBeVisible();
+  await expect(poem.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
   await page.goto('/?lang=ro&q=labirintul');
   await poem.getByRole('button', { name: 'Salvează', exact: true }).click();
   await expect(poem.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
@@ -66,7 +72,8 @@ test('phone signup, isolated guest favourites, second device login and sign out'
     await expect(other.locator('.reader-name')).toHaveText(email);
     await other.goto('/?lang=ro');
     await other.getByRole('button', { name: /Favorite/ }).click();
-    await expect(other.getByRole('dialog').getByRole('link')).toHaveText(fixturePoems[0].title);
+    await expect(other.getByRole('dialog')).toContainText(fixturePoems[0].title);
+    await expect(other.getByRole('dialog').getByRole('link')).toHaveCount(2);
     await other.keyboard.press('Escape');
     await other.locator('.site-options summary').click();
     await expect(other.locator('.admin-entry')).toHaveCount(0);
@@ -77,7 +84,7 @@ test('phone signup, isolated guest favourites, second device login and sign out'
   await page.getByRole('button', { name: 'Deconectare' }).click();
   await expect(page.locator('.reader-name')).toHaveCount(0);
   await page.goto('/?lang=ro');
-  await expect(poem.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
+  await expect(poem.getByRole('button', { name: 'Salvează', exact: true })).toBeVisible();
 });
 test('recovery rotates credentials and the account can be deleted', async ({ page }) => {
   const name = 'reader_' + crypto.randomUUID().slice(0, 8) + '@example.test';

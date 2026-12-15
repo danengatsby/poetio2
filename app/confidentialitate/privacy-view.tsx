@@ -8,12 +8,12 @@ import ShopFrame, { useShopLanguage } from '../shop-frame';
 // The privacy notice (GDPR art. 13). It describes what the site actually stores; keep it in step
 // with lib/visits.ts (retention), the nginx log rotation (14 days) and the backup retention.
 const UPDATED = {
-  ro: '14 decembrie 2026',
-  en: '14 December 2026',
-  fr: '14 décembre 2026',
-  de: '14. Dezember 2026',
-  es: '14 de diciembre de 2026',
-  it: '14 dicembre 2026',
+  ro: '15 decembrie 2026',
+  en: '15 December 2026',
+  fr: '15 décembre 2026',
+  de: '15. Dezember 2026',
+  es: '15 de diciembre de 2026',
+  it: '15 dicembre 2026',
 };
 const LOG_DAYS = 14;
 const BACKUP_DAYS = 30;
@@ -78,13 +78,14 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Contul de cititor este opțional. Pentru înscriere și sincronizare păstrăm numele, prenumele, adresa de
                 email, data înscrierii, amprentele criptografice ale parolei și codului de recuperare, poemele favorite
-                și data salvării lor până la ștergerea contului. Pentru confirmarea emailului și recuperarea parolei
-                trimitem coduri de unică folosință, valabile 15 minute, și păstrăm numai o referință criptografică
-                temporară. Pentru listele audio păstrăm numele și identificatorii audio. Folosim un cookie de sesiune
-                necesar, valabil cel mult 7 zile. Poți șterge contul din pagina Cont de cititor. Dacă alegi plata
-                opțională, introduci datele de plată direct pe pagina Stripe. Trimitem către Stripe referința contului
-                pentru a identifica plata. Pentru istoric și confirmarea prin email păstrăm suma, moneda, data și
-                identificatorii Stripe. La ștergerea contului eliminăm legătura dintre acesta și plăți.
+                și data salvării lor până la ștergerea contului. La înscriere introduci adresa de email de două ori; nu
+                trimitem coduri pentru verificarea adresei. Pentru recuperarea parolei, trimitem un cod de unică
+                folosință, valabil 15 minute, și păstrăm temporar doar referința lui criptografică. Pentru listele audio
+                păstrăm numele și identificatorii audio. Folosim un cookie de sesiune necesar, valabil cel mult 7 zile.
+                Poți șterge contul din pagina Cont de cititor. Dacă alegi plata opțională, introduci datele de plată
+                direct pe pagina Stripe. Trimitem către Stripe referința contului pentru a identifica plata. Pentru
+                istoric și confirmarea prin email păstrăm suma, moneda, data și identificatorii Stripe. La ștergerea
+                contului eliminăm legătura dintre acesta și plăți.
               </li>
               <li id="vizite">
                 <strong>Statistica vizitelor.</strong> La fiecare pagină deschisă păstrăm adresa IP, pagina, ora,
@@ -92,13 +93,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 abuzuri. Temeiul este interesul nostru legitim (lit. f). Nu folosim cookie-uri pentru asta. Adresa IP și
                 identificatorul comun între sesiuni și descrierea brută a browserului se șterg după{' '}
                 {VISIT_IP_RETENTION_DAYS} de zile; păstrăm sesiunile, paginile și orele, locul aproximativ, sursa, limba
-                și categoriile de dispozitiv, sistem și browser. Timp de 90 de zile asociem sesiunii selecțiile de
-                poeme, pornirile audio, listele alese și recomandările de cărți accesate. Numărăm separat cererile de
-                comandă și confirmările, fără date de contact, timp de 91 de zile.
+                și categoriile de dispozitiv, sistem și browser. Timp de 90 de zile asociem unei sesiuni de vizită
+                selecțiile de poeme, pornirile audio, listele alese, recomandările deschise și faptul că o căutare nu a
+                găsit rezultate. Nu păstrăm textul căutării și nu legăm aceste evenimente de email sau cont. Numărăm
+                separat cererile de comandă și confirmările, fără date de contact, timp de 91 de zile.
               </li>
               <li>
-                <strong>Jurnalele serverului.</strong> Adresa IP, adresa paginii cerute, ora și browserul, pentru
-                securitate și depanare (interes legitim, lit. f). Se șterg automat după {LOG_DAYS} zile.
+                <strong>Jurnalele serverului.</strong> Adresa IP, adresa paginii cerute (inclusiv parametrii URL), ora
+                și browserul, pentru securitate și depanare (interes legitim, lit. f). Aceste jurnale pot include textul
+                căutării din URL și se șterg automat după {LOG_DAYS} zile.
               </li>
               <li>
                 <strong>Copiile de siguranță.</strong> Conțin datele de mai sus, sunt criptate și se șterg automat după
@@ -175,15 +178,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Le compte lecteur est facultatif. Pour l’inscription et la synchronisation, nous conservons vos nom et
                 prénom, votre adresse e-mail, la date d’inscription, les empreintes du mot de passe et du code de
-                récupération, les favoris et leur date d’ajout jusqu’à la suppression du compte. Pour confirmer l’e-mail
-                et récupérer le mot de passe, nous envoyons des codes à usage unique valables 15 minutes et conservons
-                uniquement une référence cryptographique temporaire. Pour les playlists audio, nous conservons leurs
-                noms et identifiants audio. Le cookie de session nécessaire dure au maximum 7 jours. Vous pouvez
-                supprimer le compte depuis votre espace lecteur. Si vous choisissez le paiement facultatif, vous
-                saisissez vos informations de paiement directement sur Stripe. Nous envoyons la référence du compte à
-                Stripe pour identifier le paiement. Pour l’historique et la confirmation par email, nous conservons le
-                montant, la devise, la date et les identifiants Stripe. La suppression du compte le dissocie des
-                paiements.
+                récupération, les favoris et leur date d’ajout jusqu’à la suppression du compte. Vous saisissez votre
+                adresse e-mail deux fois à l’inscription ; nous ne la vérifions pas par code. Pour réinitialiser le mot
+                de passe, nous envoyons un code à usage unique valable 15 minutes et conservons temporairement sa
+                référence cryptographique. Pour les playlists audio, nous conservons leurs noms et identifiants audio.
+                Le cookie de session nécessaire dure au maximum 7 jours. Vous pouvez supprimer le compte depuis votre
+                espace lecteur. Si vous choisissez le paiement facultatif, vous saisissez vos informations de paiement
+                directement sur Stripe. Nous envoyons la référence du compte à Stripe pour identifier le paiement. Pour
+                l’historique et la confirmation par email, nous conservons le montant, la devise, la date et les
+                identifiants Stripe. La suppression du compte le dissocie des paiements.
               </li>
               <li id="vizite">
                 <strong>Statistiques de visite.</strong> Pour chaque page ouverte, nous conservons l’adresse IP, la
@@ -192,14 +195,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 cookie n’est utilisé pour cela. L’adresse IP et les données du navigateur sont supprimées après{' '}
                 {VISIT_IP_RETENTION_DAYS}&nbsp;jours&nbsp;; restent les sessions, les pages et horaires, le lieu
                 approximatif, la source, la langue et les catégories d’appareil, de système et de navigateur. Pendant 90
-                jours, nous associons à la session les poèmes et listes choisis, les écoutes et les clics sur les livres
-                recommandés. Nous comptons séparément les demandes de commande et les confirmations sans coordonnées
-                pendant 91 jours.
+                jours, nous associons à une session de visite les poèmes et listes choisis, les écoutes, les
+                recommandations ouvertes et le fait qu’une recherche n’a donné aucun résultat. Nous ne conservons pas le
+                texte recherché et ne relions pas ces événements à l’e-mail ou au compte. Nous comptons séparément les
+                demandes de commande et les confirmations sans coordonnées pendant 91 jours.
               </li>
               <li>
-                <strong>Journaux du serveur.</strong> Adresse IP, adresse demandée, heure et navigateur, pour la
-                sécurité et le dépannage (intérêt légitime, point f). Supprimés automatiquement après {LOG_DAYS}
-                &nbsp;jours.
+                <strong>Journaux du serveur.</strong> Adresse IP, adresse demandée (y compris les paramètres URL), heure
+                et navigateur, pour la sécurité et le dépannage (intérêt légitime, point f). Ils peuvent contenir le
+                texte recherché dans l’URL et sont supprimés automatiquement après {LOG_DAYS}&nbsp;jours.
               </li>
               <li>
                 <strong>Sauvegardes.</strong> Elles contiennent les données ci-dessus, sont chiffrées et sont supprimées
@@ -279,13 +283,14 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Das Leserkonto ist freiwillig. Für Anmeldung und Synchronisierung speichern wir Vorname, Nachname,
                 E-Mail-Adresse, Registrierungsdatum, Prüfsummen von Passwort und Wiederherstellungscode sowie Favoriten
-                mit Speicherdatum bis zur Kontolöschung. Zur Bestätigung der E-Mail und zur Wiederherstellung des
-                Passworts senden wir einmalige, 15 Minuten gültige Codes und speichern nur eine temporäre
-                kryptografische Referenz. Für Audio-Playlists speichern wir deren Namen und Audio-IDs. Der notwendige
-                Sitzungscookie gilt höchstens 7 Tage. Das Konto kann im Leserkonto gelöscht werden. Bei der optionalen
-                Zahlung gibst du deine Zahlungsdaten direkt bei Stripe ein. Wir übermitteln Stripe die Kontoreferenz zur
-                Zuordnung der Zahlung. Für den Verlauf und die Bestätigung per E-Mail speichern wir Betrag, Währung,
-                Datum und Stripe-IDs. Beim Löschen des Kontos entfernen wir die Verknüpfung zu den Zahlungen.
+                mit Speicherdatum bis zur Kontolöschung. Bei der Anmeldung geben Sie Ihre E-Mail-Adresse zweimal ein;
+                wir bestätigen sie nicht per Code. Zum Zurücksetzen des Passworts senden wir einen einmaligen, 15
+                Minuten gültigen Code und speichern vorübergehend nur dessen kryptografische Referenz. Für
+                Audio-Playlists speichern wir deren Namen und Audio-IDs. Der notwendige Sitzungscookie gilt höchstens 7
+                Tage. Das Konto kann im Leserkonto gelöscht werden. Bei der optionalen Zahlung gibst du deine
+                Zahlungsdaten direkt bei Stripe ein. Wir übermitteln Stripe die Kontoreferenz zur Zuordnung der Zahlung.
+                Für den Verlauf und die Bestätigung per E-Mail speichern wir Betrag, Währung, Datum und Stripe-IDs. Beim
+                Löschen des Kontos entfernen wir die Verknüpfung zu den Zahlungen.
               </li>
               <li id="vizite">
                 <strong>Besuchsstatistik.</strong> Für jede geöffnete Seite speichern wir die IP-Adresse, die Seite, die
@@ -293,13 +298,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 um die Website vor Missbrauch zu schützen. Rechtsgrundlage ist unser berechtigtes Interesse (lit. f).
                 Dafür werden keine Cookies verwendet. IP-Adresse und Browserdaten werden nach {VISIT_IP_RETENTION_DAYS}{' '}
                 Tagen gelöscht; erhalten bleiben Sitzungen, Seiten, Zeiten, ungefähre Orte, Herkunft, Sprache sowie
-                Geräte-, System- und Browserkategorien. Gedichtauswahl, Wiedergaben, Listenwahl und Klicks auf
-                Buchempfehlungen speichern wir 90 Tage pro Sitzung. Bestellanfragen und Bestätigungen zählen wir
-                getrennt ohne Kontaktdaten für 91 Tage.
+                Geräte-, System- und Browserkategorien. Gedichtauswahl, Wiedergaben, Listenwahl, geöffnete Empfehlungen
+                und erfolglose Suchanfragen speichern wir 90 Tage pro Besuchssitzung. Den Suchtext speichern wir nicht
+                und verknüpfen diese Ereignisse nicht mit E-Mail-Adresse oder Konto. Bestellanfragen und Bestätigungen
+                zählen wir getrennt ohne Kontaktdaten für 91 Tage.
               </li>
               <li>
-                <strong>Serverprotokolle.</strong> IP-Adresse, aufgerufene Adresse, Uhrzeit und Browser, für Sicherheit
-                und Fehlersuche (berechtigtes Interesse, lit. f). Sie werden nach {LOG_DAYS} Tagen automatisch gelöscht.
+                <strong>Serverprotokolle.</strong> IP-Adresse, aufgerufene Adresse (einschließlich URL-Parameter),
+                Uhrzeit und Browser, für Sicherheit und Fehlersuche (berechtigtes Interesse, lit. f). Sie können den
+                Suchtext in der URL enthalten und werden nach {LOG_DAYS} Tagen automatisch gelöscht.
               </li>
               <li>
                 <strong>Sicherungskopien.</strong> Sie enthalten die oben genannten Daten, sind verschlüsselt und werden
@@ -380,14 +387,14 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 La cuenta es opcional. Para el registro y la sincronización, guardamos nombre, apellidos, correo
                 electrónico, la fecha de registro, las huellas criptográficas de la contraseña y del código de
-                recuperación, y los favoritos con sus fechas hasta que elimines la cuenta. Para confirmar el correo y
-                recuperar la contraseña enviamos códigos de un solo uso, válidos durante 15 minutos, y guardamos
-                únicamente una referencia criptográfica temporal. Para las listas de audio guardamos sus nombres e
-                identificadores de audio. La cookie de sesión necesaria dura hasta 7 días. Puedes eliminar la cuenta
-                desde tu perfil. Si eliges el pago opcional, introduces los datos de pago directamente en Stripe.
-                Enviamos la referencia de la cuenta a Stripe para identificar el pago. Para el historial y la
-                confirmación por correo guardamos el importe, la moneda, la fecha y los identificadores de Stripe. Al
-                borrar la cuenta eliminamos su vínculo con los pagos.
+                recuperación, y los favoritos con sus fechas hasta que elimines la cuenta. Introduces dos veces el
+                correo al registrarte; no lo verificamos mediante un código. Para restablecer la contraseña enviamos un
+                código de un solo uso, válido durante 15 minutos, y guardamos temporalmente su referencia criptográfica.
+                Para las listas de audio guardamos sus nombres e identificadores de audio. La cookie de sesión necesaria
+                dura hasta 7 días. Puedes eliminar la cuenta desde tu perfil. Si eliges el pago opcional, introduces los
+                datos de pago directamente en Stripe. Enviamos la referencia de la cuenta a Stripe para identificar el
+                pago. Para el historial y la confirmación por correo guardamos el importe, la moneda, la fecha y los
+                identificadores de Stripe. Al borrar la cuenta eliminamos su vínculo con los pagos.
               </li>
               <li id="vizite">
                 <strong>Estadísticas de visitas.</strong> Por cada página abierta guardamos la dirección IP, la página,
@@ -395,14 +402,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 sitio de abusos. La base jurídica es nuestro interés legítimo (letra f). No se usan cookies para ello.
                 La dirección IP y los datos del navegador se borran a los {VISIT_IP_RETENTION_DAYS} días; se conservan
                 sesiones, páginas, horas, ubicación aproximada, origen, idioma y categorías de dispositivo, sistema y
-                navegador. Durante 90 días asociamos a la sesión los poemas y listas elegidos, las reproducciones y los
-                clics en libros recomendados. Contamos aparte las solicitudes de pedido y confirmaciones sin datos de
-                contacto durante 91 días.
+                navegador. Durante 90 días asociamos a una sesión de visita los poemas y listas elegidos, las
+                reproducciones, las recomendaciones abiertas y las búsquedas sin resultados. No guardamos el texto de
+                búsqueda ni vinculamos esos eventos al correo o a la cuenta. Contamos aparte las solicitudes de pedido y
+                confirmaciones sin datos de contacto durante 91 días.
               </li>
               <li>
-                <strong>Registros del servidor.</strong> Dirección IP, dirección solicitada, hora y navegador, por
-                seguridad y para resolver problemas (interés legítimo, letra f). Se borran automáticamente a los{' '}
-                {LOG_DAYS} días.
+                <strong>Registros del servidor.</strong> Dirección IP, dirección solicitada (incluidos los parámetros de
+                URL), hora y navegador, por seguridad y para resolver problemas (interés legítimo, letra f). Pueden
+                incluir el texto buscado en la URL y se borran automáticamente a los {LOG_DAYS} días.
               </li>
               <li>
                 <strong>Copias de seguridad.</strong> Contienen los datos anteriores, están cifradas y se borran
@@ -479,13 +487,14 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 L’account è facoltativo. Per la registrazione e la sincronizzazione conserviamo nome, cognome, indirizzo
                 email, data di iscrizione, impronte crittografiche della password e del codice di recupero, preferiti e
-                date di salvataggio fino alla cancellazione. Per confermare l’email e recuperare la password inviamo
-                codici monouso validi 15 minuti e conserviamo solo un riferimento crittografico temporaneo. Per le
-                playlist audio conserviamo nomi e identificativi audio. Il cookie di sessione necessario dura fino a 7
-                giorni. Puoi eliminare l’account dalla tua pagina. Se scegli il pagamento facoltativo, inserisci i dati
-                di pagamento direttamente su Stripe. Inviamo a Stripe il riferimento dell’account per identificare il
-                pagamento. Per la cronologia e la conferma via email conserviamo importo, valuta, data e identificativi
-                Stripe. Quando elimini l’account, rimuoviamo il collegamento ai pagamenti.
+                date di salvataggio fino alla cancellazione. Inserisci l’email due volte durante la registrazione; non
+                la verifichiamo con un codice. Per reimpostare la password inviamo un codice monouso valido 15 minuti e
+                conserviamo temporaneamente il suo riferimento crittografico. Per le playlist audio conserviamo nomi e
+                identificativi audio. Il cookie di sessione necessario dura fino a 7 giorni. Puoi eliminare l’account
+                dalla tua pagina. Se scegli il pagamento facoltativo, inserisci i dati di pagamento direttamente su
+                Stripe. Inviamo a Stripe il riferimento dell’account per identificare il pagamento. Per la cronologia e
+                la conferma via email conserviamo importo, valuta, data e identificativi Stripe. Quando elimini
+                l’account, rimuoviamo il collegamento ai pagamenti.
               </li>
               <li id="vizite">
                 <strong>Statistiche delle visite.</strong> Per ogni pagina aperta conserviamo l’indirizzo IP, la pagina,
@@ -493,14 +502,15 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 proteggere il sito dagli abusi. La base giuridica è il nostro legittimo interesse (lettera f). Non
                 usiamo cookie per questo. L’indirizzo IP e i dati del browser vengono cancellati dopo{' '}
                 {VISIT_IP_RETENTION_DAYS} giorni; restano sessioni, pagine, orari, località approssimativa, provenienza,
-                lingua e categorie di dispositivo, sistema e browser. Per 90 giorni associamo alla sessione le poesie e
-                le liste scelte, gli ascolti e i clic sui libri consigliati. Contiamo separatamente le richieste di
-                ordine e le conferme senza dati di contatto per 91 giorni.
+                lingua e categorie di dispositivo, sistema e browser. Per 90 giorni associamo a una sessione di visita
+                le poesie e le liste scelte, gli ascolti, i consigli aperti e le ricerche senza risultati. Non
+                conserviamo il testo cercato e non colleghiamo questi eventi all’email o all’account. Contiamo
+                separatamente le richieste di ordine e le conferme senza dati di contatto per 91 giorni.
               </li>
               <li>
-                <strong>Registri del server.</strong> Indirizzo IP, indirizzo richiesto, ora e browser, per la sicurezza
-                e la risoluzione dei problemi (legittimo interesse, lettera f). Vengono cancellati automaticamente dopo{' '}
-                {LOG_DAYS} giorni.
+                <strong>Registri del server.</strong> Indirizzo IP, indirizzo richiesto (inclusi i parametri URL), ora e
+                browser, per la sicurezza e la risoluzione dei problemi (legittimo interesse, lettera f). Possono
+                includere il testo cercato nell’URL e vengono cancellati automaticamente dopo {LOG_DAYS} giorni.
               </li>
               <li>
                 <strong>Copie di sicurezza.</strong> Contengono i dati indicati sopra, sono cifrate e vengono cancellate
@@ -576,13 +586,13 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
               <li id="cont">
                 Reader accounts are optional. To register you and sync your library, we keep your first and last names,
                 email address, registration date, password and recovery code hashes, saved poems and save dates until
-                you delete your account. To verify your email or reset your password, we send one-time codes valid for
-                15 minutes and keep only a temporary cryptographic reference. For personal audio playlists, we keep
-                playlist names and audio IDs. The necessary session cookie lasts up to 7 days. You can delete your
-                account on the reader account page. If you choose to pay, you enter payment details directly on Stripe.
-                We send Stripe your account reference to match the payment. For payment history and email confirmation,
-                we store the amount, currency, date and Stripe identifiers. Deleting your account removes the link
-                between your account and the payments.
+                you delete your account. You enter your email address twice when signing up; we do not verify it with a
+                code. To reset your password, we send a one-time code valid for 15 minutes and temporarily keep only its
+                cryptographic reference. For personal audio playlists, we keep playlist names and audio IDs. The
+                necessary session cookie lasts up to 7 days. You can delete your account on the reader account page. If
+                you choose to pay, you enter payment details directly on Stripe. We send Stripe your account reference
+                to match the payment. For payment history and email confirmation, we store the amount, currency, date
+                and Stripe identifiers. Deleting your account removes the link between your account and the payments.
               </li>
               <li id="vizite">
                 <strong>Visit statistics.</strong> For each page you open we keep your IP address, the page, the time,
@@ -590,12 +600,14 @@ export default function PrivacyView({ initialLanguage, shop }: { initialLanguage
                 from abuse. The legal basis is our legitimate interest (f). No cookies are used for this. The IP address
                 and raw browser strings are deleted after {VISIT_IP_RETENTION_DAYS} days; we retain sessions, pages,
                 times, approximate location, source, language and device, OS and browser categories. For 90 days we
-                associate poem and playlist selections, audio starts and clicks on book recommendations with the
-                session. We count order requests and confirmations separately without contact details for 91 days.
+                associate poem and playlist selections, audio starts, opened recommendations and searches with no
+                results with a visit session. We do not keep search text or link these events to an email address or
+                account. We count order requests and confirmations separately without contact details for 91 days.
               </li>
               <li>
-                <strong>Server logs.</strong> IP address, requested address, time and browser, for security and
-                troubleshooting (legitimate interest, f). Deleted automatically after {LOG_DAYS} days.
+                <strong>Server logs.</strong> IP address, requested address (including URL parameters), time and
+                browser, for security and troubleshooting (legitimate interest, f). They may include the search text in
+                the URL and are deleted automatically after {LOG_DAYS} days.
               </li>
               <li>
                 <strong>Backups.</strong> They contain the data above, are encrypted and are deleted automatically after

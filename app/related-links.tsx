@@ -38,6 +38,7 @@ export default function RelatedLinks({
           key={item.kind}
           href={withSiteLanguage(item.path, language)}
           onClick={() => {
+            trackReading('recommendation', item.id, language);
             if (item.kind === 'book') trackReading('book', item.id, language);
             if (item.kind === 'poem') trackReading('select', item.id, language);
           }}

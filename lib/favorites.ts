@@ -1,0 +1,1 @@
+export const MAX_IMPORTED_FAVORITES = 40;

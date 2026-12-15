@@ -463,6 +463,8 @@ export default function VisitsAdmin() {
                       ['Vizite cu mai multe poeme selectate', stats.editorial.deep],
                       ['Porniri audio', stats.editorial.plays],
                       ['Liste alese', stats.editorial.lists],
+                      ['Recomandări deschise', stats.editorial.recommendations],
+                      ['Căutări fără rezultate', stats.editorial.searches_without_results],
                       ['Recomandări de carte accesate', stats.editorial.books],
                       ['Cereri de comandă', stats.editorial.requests],
                       ['Comenzi plasate', stats.editorial.converted],

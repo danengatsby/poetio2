@@ -76,7 +76,8 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
         familyName: 'Poet',
         givenName: 'Ana',
         email,
-        password: 'Versuri9',
+        repeatEmail: email,
+        password: 'Versuri-lungi-2026!',
       },
     });
     expect(registration.status()).toBe(200);

@@ -4,6 +4,7 @@ import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from 'no
 import { AppError, isOwnerEmail } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
 import { personalName, readerEmail, validPassword, type Reader } from '../lib/reader';
+import { MAX_IMPORTED_FAVORITES } from '../lib/favorites';
 import type { Database } from './poems';
 
 const lifetime = 7 * 86400;
@@ -142,6 +143,10 @@ export async function accountAction(
   if (!limitedByIp.allows(addr) || !limitedByEmail.allows(key)) throw slow();
   limitedByIp.record(addr);
   if (!email) throw new AppError(400, 'email');
+  if (action === 'register' && readerEmail(data.repeatEmail).toLowerCase() !== key)
+    throw new AppError(400, 'emailMismatch');
+  if (action === 'register' && data.favoritesToImport !== undefined && !Array.isArray(data.favoritesToImport))
+    throw new AppError(400, 'invalid');
   if (typeof password !== 'string' || !password || password.length > 256) throw invalid();
   if (action !== 'login' && action !== 'delete' && action !== 'changeemail' && !validPassword(password))
     throw new AppError(400, 'weak');
@@ -158,8 +163,23 @@ export async function accountAction(
     registration.record(addr);
     const stored = await encode(password);
     if (isOwnerEmail(email)) throw new AppError(409, 'taken');
+    const requestedFavorites =
+      data.favoritesToImport === undefined ? [] : [...new Set(data.favoritesToImport as string[])];
+    if (
+      requestedFavorites.length > MAX_IMPORTED_FAVORITES ||
+      requestedFavorites.some(id => typeof id !== 'string' || id.length > 64)
+    )
+      throw new AppError(400, 'invalid');
+    const validFavorites = requestedFavorites.length
+      ? (
+          await db
+            .prepare(`SELECT id FROM poems WHERE id IN (${requestedFavorites.map(() => '?').join(',')})`)
+            .bind(...requestedFavorites)
+            .all<{ id: string }>()
+        ).results.map(row => row.id)
+      : [];
     const id = randomUUID();
-    const result = (await db.batch([
+    const statements = [
       db
         .prepare(
           'INSERT INTO readers(id,username,name_key,family_name,given_name,password_hash,recovery_hash,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING',
@@ -171,9 +191,17 @@ export async function accountAction(
         )
         .bind(tokenHash, deadline, id),
       conversionEvent(db, 'signup', now, true),
-    ])) as Write[];
+      ...validFavorites.map(poemId =>
+        db
+          .prepare(
+            'INSERT INTO reader_favorites(reader_id,poem_id,saved_at) VALUES(?,?,?) ON CONFLICT(reader_id,poem_id) DO NOTHING',
+          )
+          .bind(id, poemId, now),
+      ),
+    ];
+    const result = (await db.batch(statements)) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
-    return { reader: { email, favorites: [], role: 'free', reference: id }, token, recovery };
+    return { reader: { email, favorites: validFavorites, role: 'free', reference: id }, token, recovery };
   }
   const row = await db
     .prepare('SELECT id,username AS email,paid_at,password_hash,recovery_hash FROM readers WHERE name_key=?')

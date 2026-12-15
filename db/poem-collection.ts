@@ -137,6 +137,13 @@ export async function listPoemCards(
   }
   const { available, display, locale } = poemColumns(filters.language);
   if (filters.translation !== 'all') conditions.push(filters.translation === 'with' ? available : `NOT ${available}`);
+  if (filters.sourceLanguage !== 'all') {
+    conditions.push('source_language = ?');
+    bindings.push(filters.sourceLanguage);
+  }
+  if (filters.audioOnly) {
+    conditions.push(`(${AUDIO_FIELDS.map(field => `poems.${field} IS NOT NULL`).join(' OR ')})`);
+  }
   const playlist = playlists.find(item => item.id === filters.playlist);
   if (playlist) {
     const lang = filters.language;

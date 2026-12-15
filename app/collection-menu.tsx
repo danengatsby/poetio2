@@ -19,7 +19,16 @@ export default function CollectionMenu({
 }) {
   const { filters } = collection,
     l = filters.language;
-  const all = { ...filters, playlist: undefined, theme: '', topic: '', translation: 'all' as const, q: '' };
+  const all = {
+    ...filters,
+    playlist: undefined,
+    theme: '',
+    topic: '',
+    translation: 'all' as const,
+    sourceLanguage: 'all' as const,
+    audioOnly: false,
+    q: '',
+  };
   const dialog = useRef<HTMLDialogElement>(null);
   const [showRelated, setShowRelated] = useState(false);
   const [saved, setSaved] = useState(false);
