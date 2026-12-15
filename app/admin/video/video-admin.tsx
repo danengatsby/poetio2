@@ -576,7 +576,9 @@ export default function VideoAdmin({
                     Limba subtitrării
                     <select
                       value={draft.subtitle_language}
-                      onChange={e => setDraft({ ...draft, subtitle_language: e.target.value })}
+                      onChange={e =>
+                        setDraft({ ...draft, subtitle_language: e.target.value as Video['subtitle_language'] })
+                      }
                     >
                       {SITE_LANGUAGES.map(lang => (
                         <option key={lang} value={lang}>
