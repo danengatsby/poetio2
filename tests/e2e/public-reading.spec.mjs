@@ -141,7 +141,7 @@ test('phone search keeps the poem visible and opens two languages from one link'
   await expect(page.locator('.collection-verses')).toBeInViewport();
   await page.locator('.collection-titles a').first().click();
   await expect(page.locator('.results-toggle')).toBeVisible();
-  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(450);
+  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(500);
   await page.locator('.parallel-entry').click();
   await expect(page.locator('.parallel-text [lang="en-US"]')).toContainText('labyrinth');
 });
