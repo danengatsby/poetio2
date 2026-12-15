@@ -260,16 +260,44 @@
   display: none;
 }
 @media (max-width: 760px) {
+  .welcome-contextual {
+    display: none;
+  }
   .welcome {
-    padding-block: 0.8rem;
+    padding-block: 0.35rem;
+  }
+  .welcome-kicker {
+    display: none;
+  }
+  .welcome h2 {
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+  .welcome > div > p:not(.welcome-kicker) {
+    margin-top: 0.2rem;
+    font-size: 0.84rem;
+    line-height: 1.3;
+  }
+  .welcome-actions,
+  .welcome-themes {
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+  }
+  .welcome-actions a {
+    min-height: 36px;
+    padding-inline: 0.55rem;
+    font-size: 0.82rem;
   }
   .welcome-themes {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding-block: 0.2rem;
+    padding-block: 0.1rem;
   }
   .welcome-themes a {
     flex: 0 0 auto;
+    min-height: 30px;
+    padding-inline: 0.55rem;
+    font-size: 0.78rem;
   }
   .poem-quick-nav {
     display: flex;

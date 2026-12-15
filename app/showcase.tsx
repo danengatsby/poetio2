@@ -172,7 +172,20 @@ export default function Showcase({
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} />
       <main id="main" lang={language}>
-        <section className="welcome shell" aria-labelledby="welcome-title" lang={language}>
+        <section
+          className={`welcome shell${
+            filters.q ||
+            filters.topic ||
+            filters.theme ||
+            filters.playlist ||
+            filters.audioOnly ||
+            filters.sourceLanguage !== 'all'
+              ? ' welcome-contextual'
+              : ''
+          }`}
+          aria-labelledby="welcome-title"
+          lang={language}
+        >
           <div>
             <p className="welcome-kicker">Poetio · {copy.note}</p>
             <h2 id="welcome-title">{copy.tagline}</h2>
