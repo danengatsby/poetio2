@@ -6,6 +6,17 @@
   border-radius: 6px;
   background: var(--tint);
 }
+.site-language-menu::before {
+  content: attr(data-scope-label);
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.55rem;
+  color: var(--text-muted);
+  font: 600 0.7rem/1.2 var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 .site-language-menu button {
   min-height: 44px;
   padding: 0.5rem 0.8rem;
@@ -24,13 +35,14 @@
   outline-offset: 2px;
 }
 .site-language-menu.reader-language-menu {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(2.75rem, 100%), 1fr));
-  width: min(100%, 17.25rem);
+  display: flex;
+  flex-wrap: wrap;
+  width: min(100%, 22rem);
   margin-bottom: 0.75rem;
   scroll-margin-top: 1rem;
 }
 .reader-language-menu button {
+  flex: 1;
   padding-inline: 0.25rem;
 }
 .original-language-note {

@@ -1,3 +1,5 @@
+import type { SiteLanguage } from './poem-types';
+
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 export const VIDEO_ACCEPT = '.mp4,.webm,video/mp4,video/webm';
 export type Video = {
@@ -5,9 +7,12 @@ export type Video = {
   title: string;
   author: string;
   description: string;
+  content_language: SiteLanguage;
+  audio_language: SiteLanguage;
+  themes: string[];
   file_id: string;
   subtitle_text: string;
-  subtitle_language: string;
+  subtitle_language: SiteLanguage;
   revision: number;
   created_at: number;
   updated_at: number;
@@ -15,7 +20,15 @@ export type Video = {
 export type VideoWithCommentCount = Video & { comment_count: number; has_subtitles: number; duration?: number };
 export type VideoInput = Pick<
   Video,
-  'title' | 'author' | 'description' | 'file_id' | 'subtitle_text' | 'subtitle_language'
+  | 'title'
+  | 'author'
+  | 'description'
+  | 'content_language'
+  | 'audio_language'
+  | 'themes'
+  | 'file_id'
+  | 'subtitle_text'
+  | 'subtitle_language'
 >;
 export const pilotSubtitles = {
   // The video's own id stays the same when its file is replaced in the admin.

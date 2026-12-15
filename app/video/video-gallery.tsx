@@ -16,6 +16,8 @@ import VideoPlayer from './video-player';
 import VideoCover from './video-cover';
 import { ReaderComments } from '../poem-comments';
 import { commentCountLabel } from '@/lib/poem-comments';
+import { foldSearch } from '@/lib/search-normalization';
+import { languageName, videoLanguageSummary, videoThemeLabel } from '@/lib/video-metadata';
 import './video.css';
 import LegalLinks from '../legal-links';
 
@@ -33,6 +35,10 @@ export default function VideoGallery({
   const [language, setLanguage] = useState(initialLanguage);
   const router = useRouter();
   const [active, setActive] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [themeFilter, setThemeFilter] = useState('all');
+  const [subtitleFilter, setSubtitleFilter] = useState('all');
+  const [durationFilter, setDurationFilter] = useState('all');
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const trigger = useRef<HTMLButtonElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -40,6 +46,40 @@ export default function VideoGallery({
   const copy = siteCopy[language];
   const current = active === null ? null : videos[active];
   const currentId = current?.id;
+  const filteredVideos = videos
+    .map((video, index) => ({ video, index }))
+    .filter(({ video }) => {
+      const search = foldSearch(query.trim());
+      const searchable = foldSearch(
+        `${video.title} ${catalogSummary(video, language)} ${video.description} ${video.author || ''}`,
+      );
+      if (search && !searchable.includes(search)) return false;
+      if (themeFilter !== 'all' && !video.themes.some(theme => foldSearch(theme) === foldSearch(themeFilter)))
+        return false;
+      if (subtitleFilter === 'none' && video.has_subtitles) return false;
+      if (subtitleFilter !== 'all' && subtitleFilter !== 'none') {
+        if (!video.has_subtitles || video.subtitle_language !== subtitleFilter) return false;
+      }
+      if (durationFilter === 'short' && !(video.duration && video.duration <= 120)) return false;
+      if (durationFilter === 'medium' && !(video.duration && video.duration > 120 && video.duration <= 240))
+        return false;
+      if (durationFilter === 'long' && !(video.duration && video.duration > 240)) return false;
+      return true;
+    });
+  const availableSubtitleLanguages = [
+    ...new Set(videos.filter(video => video.has_subtitles).map(video => video.subtitle_language)),
+  ].sort();
+  const availableThemes = [...new Set(videos.flatMap(video => video.themes))].sort((a, b) =>
+    videoThemeLabel(a, language).localeCompare(videoThemeLabel(b, language), language),
+  );
+  const filtersActive = Boolean(query || themeFilter !== 'all' || subtitleFilter !== 'all' || durationFilter !== 'all');
+  const currentVisibleIndex = filteredVideos.findIndex(item => item.index === active);
+  const resetFilters = () => {
+    setQuery('');
+    setThemeFilter('all');
+    setSubtitleFilter('all');
+    setDurationFilter('all');
+  };
   const updateCommentCount = useCallback(
     (total: number) => {
       if (!currentId) return;
@@ -52,13 +92,24 @@ export default function VideoGallery({
     const count = commentCounts[video.id] ?? video.comment_count;
     return count > 0 ? commentCountLabel(count, language) : null;
   };
+  const videoCount = pick(
+    language,
+    `${videos.length} ${videos.length === 1 ? 'videoclip' : 'videoclipuri'}`,
+    `${videos.length} ${videos.length === 1 ? 'video' : 'videos'}`,
+    `${videos.length} ${videos.length === 1 ? 'vidéo' : 'vidéos'}`,
+    `${videos.length} ${videos.length === 1 ? 'Video' : 'Videos'}`,
+    `${videos.length} ${videos.length === 1 ? 'vídeo' : 'vídeos'}`,
+    `${videos.length} video`,
+  );
   function changeLanguage(value: SiteLanguage) {
     setLanguage(value);
     rememberSiteLanguage(value);
     router.refresh();
   }
   function navigate(delta: number) {
-    setActive(value => Math.max(0, Math.min(videos.length - 1, (value ?? 0) + delta)));
+    const position = currentVisibleIndex < 0 ? 0 : currentVisibleIndex;
+    const next = filteredVideos[Math.max(0, Math.min(filteredVideos.length - 1, position + delta))];
+    if (next) setActive(next.index);
     if (reader.current) reader.current.scrollTop = 0;
     requestAnimationFrame(() => title.current?.focus());
   }
@@ -91,7 +142,8 @@ export default function VideoGallery({
               )}
             </p>
             <h1>
-              Video<span className="count">({String(videos.length).padStart(2, '0')})</span>
+              {pick(language, 'Video', 'Video', 'Vidéos', 'Videos', 'Vídeos', 'Video')}
+              <span className="section-count-badge">{videoCount}</span>
             </h1>
           </div>
           <p>
@@ -106,6 +158,184 @@ export default function VideoGallery({
             )}
           </p>
         </div>
+        {!failed && videos.length > 0 && (
+          <section
+            className="video-filters"
+            aria-label={pick(
+              language,
+              'Filtre video',
+              'Video filters',
+              'Filtres vidéo',
+              'Videofilter',
+              'Filtros de vídeo',
+              'Filtri video',
+            )}
+          >
+            <label>
+              <span>
+                {pick(
+                  language,
+                  'Titlu, autor sau text',
+                  'Title, author or text',
+                  'Titre, auteur ou texte',
+                  'Titel, Autor oder Text',
+                  'Título, autor o texto',
+                  'Titolo, autore o testo',
+                )}
+              </span>
+              <input
+                type="search"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                placeholder={pick(
+                  language,
+                  'Caută în catalog…',
+                  'Search the catalog…',
+                  'Rechercher dans le catalogue…',
+                  'Im Katalog suchen…',
+                  'Buscar en el catálogo…',
+                  'Cerca nel catalogo…',
+                )}
+              />
+            </label>
+            <label>
+              <span>{pick(language, 'Temă', 'Theme', 'Thème', 'Thema', 'Tema', 'Tema')}</span>
+              <select value={themeFilter} onChange={event => setThemeFilter(event.target.value)}>
+                <option value="all">
+                  {pick(
+                    language,
+                    'Toate temele',
+                    'All themes',
+                    'Tous les thèmes',
+                    'Alle Themen',
+                    'Todos los temas',
+                    'Tutti i temi',
+                  )}
+                </option>
+                {availableThemes.map(theme => (
+                  <option key={theme} value={theme}>
+                    {videoThemeLabel(theme, language)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>
+                {pick(
+                  language,
+                  'Limba subtitrării',
+                  'Subtitle language',
+                  'Langue des sous-titres',
+                  'Untertitelsprache',
+                  'Idioma de los subtítulos',
+                  'Lingua dei sottotitoli',
+                )}
+              </span>
+              <select value={subtitleFilter} onChange={event => setSubtitleFilter(event.target.value)}>
+                <option value="all">
+                  {pick(
+                    language,
+                    'Toate limbile',
+                    'All languages',
+                    'Toutes les langues',
+                    'Alle Sprachen',
+                    'Todos los idiomas',
+                    'Tutte le lingue',
+                  )}
+                </option>
+                <option value="none">
+                  {pick(
+                    language,
+                    'Fără subtitrare',
+                    'No subtitles',
+                    'Sans sous-titres',
+                    'Ohne Untertitel',
+                    'Sin subtítulos',
+                    'Senza sottotitoli',
+                  )}
+                </option>
+                {availableSubtitleLanguages.map(code => (
+                  <option key={code} value={code}>
+                    {new Intl.DisplayNames([language], { type: 'language' }).of(code) || code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{pick(language, 'Durată', 'Duration', 'Durée', 'Dauer', 'Duración', 'Durata')}</span>
+              <select value={durationFilter} onChange={event => setDurationFilter(event.target.value)}>
+                <option value="all">
+                  {pick(
+                    language,
+                    'Orice durată',
+                    'Any duration',
+                    'Toutes les durées',
+                    'Jede Dauer',
+                    'Cualquier duración',
+                    'Qualsiasi durata',
+                  )}
+                </option>
+                <option value="short">
+                  {pick(
+                    language,
+                    'Sub 2 minute',
+                    'Under 2 minutes',
+                    'Moins de 2 minutes',
+                    'Unter 2 Minuten',
+                    'Menos de 2 minutos',
+                    'Meno di 2 minuti',
+                  )}
+                </option>
+                <option value="medium">
+                  {pick(
+                    language,
+                    '2–4 minute',
+                    '2–4 minutes',
+                    '2–4 minutes',
+                    '2–4 Minuten',
+                    '2–4 minutos',
+                    '2–4 minuti',
+                  )}
+                </option>
+                <option value="long">
+                  {pick(
+                    language,
+                    'Peste 4 minute',
+                    'Over 4 minutes',
+                    'Plus de 4 minutes',
+                    'Über 4 Minuten',
+                    'Más de 4 minutos',
+                    'Più di 4 minuti',
+                  )}
+                </option>
+              </select>
+            </label>
+            {filtersActive && (
+              <button type="button" className="video-filter-reset" onClick={resetFilters}>
+                {pick(
+                  language,
+                  'Șterge filtrele',
+                  'Clear filters',
+                  'Effacer les filtres',
+                  'Filter löschen',
+                  'Borrar filtros',
+                  'Azzera filtri',
+                )}
+              </button>
+            )}
+            <p className="video-filter-results" role="status" aria-live="polite">
+              {pick(
+                language,
+                `${filteredVideos.length} din ${videos.length} videoclipuri`,
+                `${filteredVideos.length} of ${videos.length} videos`,
+                `${filteredVideos.length} sur ${videos.length} vidéos`,
+                `${filteredVideos.length} von ${videos.length} Videos`,
+                `${filteredVideos.length} de ${videos.length} vídeos`,
+                `${filteredVideos.length} di ${videos.length} video`,
+              )}
+            </p>
+          </section>
+        )}
         {failed ? (
           <div className="collection-empty" role="alert">
             <p>
@@ -123,9 +353,9 @@ export default function VideoGallery({
               {copy.retry}
             </a>
           </div>
-        ) : videos.length ? (
+        ) : filteredVideos.length ? (
           <div className="poem-grid video-grid">
-            {videos.map((video, index) => (
+            {filteredVideos.map(({ video, index }, displayIndex) => (
               <div key={video.id} className="collection-item">
                 <button
                   className="poem-card video-card"
@@ -137,16 +367,37 @@ export default function VideoGallery({
                 >
                   <VideoCover key={video.file_id} fileId={video.file_id} />
                   <span className="card-meta">
-                    <span>{String(index + 1).padStart(2, '0')}</span>
+                    <span>{String(displayIndex + 1).padStart(2, '0')}</span>
                     <span>
                       {clockTime(video.duration || 0)}{' '}
                       {video.has_subtitles
-                        ? 'CC · ' + video.subtitle_language.toUpperCase()
+                        ? pick(
+                            language,
+                            'Subtitrare · ',
+                            'Subtitles · ',
+                            'Sous-titres · ',
+                            'Untertitel · ',
+                            'Subtítulos · ',
+                            'Sottotitoli · ',
+                          ) + languageName(video.subtitle_language, language)
                         : pick(language, 'Video', 'Video', 'Vidéo', 'Video', 'Vídeo', 'Video')}
                     </span>
                   </span>
-                  <h2>{video.title}</h2>
-                  <p>
+                  <span className="video-language-meta">
+                    {videoLanguageSummary(video, language, Boolean(video.has_subtitles))}
+                  </span>
+                  {video.themes.length > 0 && (
+                    <span className="video-theme-tags">
+                      <span className="sr-only">
+                        {pick(language, 'Teme:', 'Themes:', 'Thèmes :', 'Themen:', 'Temas:', 'Temi:')}
+                      </span>
+                      {video.themes.map(theme => (
+                        <span key={theme}>{videoThemeLabel(theme, language)}</span>
+                      ))}
+                    </span>
+                  )}
+                  <h2 lang={video.content_language}>{video.title}</h2>
+                  <p lang={catalogSummary(video, language) ? language : video.content_language}>
                     {catalogSummary(video, language) ||
                       video.description ||
                       pick(
@@ -180,6 +431,31 @@ export default function VideoGallery({
                 </a>
               </div>
             ))}
+          </div>
+        ) : videos.length > 0 ? (
+          <div className="collection-empty">
+            <p>
+              {pick(
+                language,
+                'Niciun video nu corespunde căutării sau filtrelor.',
+                'No videos match this search or these filters.',
+                'Aucune vidéo ne correspond à la recherche ou aux filtres.',
+                'Keine Videos passen zu Suche oder Filtern.',
+                'Ningún vídeo coincide con la búsqueda o los filtros.',
+                'Nessun video corrisponde alla ricerca o ai filtri.',
+              )}
+            </p>
+            <button type="button" className="secondary-button" onClick={resetFilters}>
+              {pick(
+                language,
+                'Șterge filtrele',
+                'Clear filters',
+                'Effacer les filtres',
+                'Filter löschen',
+                'Borrar filtros',
+                'Azzera filtri',
+              )}
+            </button>
           </div>
         ) : (
           <div className="collection-empty">
@@ -262,10 +538,13 @@ export default function VideoGallery({
                 </DialogClose>
               </div>
               <article className="video-article">
-                <DialogTitle ref={title} tabIndex={-1} className="reader-title">
+                <DialogTitle ref={title} tabIndex={-1} className="reader-title" lang={current.content_language}>
                   {current.title}
                 </DialogTitle>
                 {current.author && <p className="reader-author">{current.author}</p>}
+                <p className="video-language-meta">
+                  {videoLanguageSummary(current, language, Boolean(current.has_subtitles))}
+                </p>
                 <VideoPlayer
                   key={`${current.id}:${current.file_id}`}
                   src={`/api/video-files/${current.file_id}`}
@@ -274,15 +553,19 @@ export default function VideoGallery({
                   poster={videoPosterPath(current.file_id)}
                   title={current.title}
                   language={language}
+                  audioLanguage={current.audio_language}
                 />
                 <div className="reader-navigation">
-                  <button disabled={active === 0} onClick={() => navigate(-1)}>
+                  <button disabled={currentVisibleIndex <= 0} onClick={() => navigate(-1)}>
                     {copy.previous}
                   </button>
                   <span aria-live="polite">
-                    {(active ?? 0) + 1} / {videos.length}
+                    {(currentVisibleIndex < 0 ? 0 : currentVisibleIndex) + 1} / {filteredVideos.length}
                   </span>
-                  <button disabled={active === videos.length - 1} onClick={() => navigate(1)}>
+                  <button
+                    disabled={currentVisibleIndex < 0 || currentVisibleIndex === filteredVideos.length - 1}
+                    onClick={() => navigate(1)}
+                  >
                     {pick(
                       language,
                       'Următorul →',
@@ -294,7 +577,10 @@ export default function VideoGallery({
                     )}
                   </button>
                 </div>
-                <DialogDescription className="video-description">
+                <DialogDescription
+                  className="video-description"
+                  lang={catalogSummary(current, language) ? language : current.content_language}
+                >
                   {catalogSummary(current, language) ||
                     current.description ||
                     pick(
@@ -307,6 +593,12 @@ export default function VideoGallery({
                       'Un video della collezione Poetio.',
                     )}
                 </DialogDescription>
+                {current.themes.length > 0 && (
+                  <p className="video-detail-themes">
+                    <strong>{pick(language, 'Teme', 'Themes', 'Thèmes', 'Themen', 'Temas', 'Temi')}:</strong>{' '}
+                    {current.themes.map(theme => videoThemeLabel(theme, language)).join(' · ')}
+                  </p>
+                )}
               </article>
               <a className="content-page-link" href={withSiteLanguage(contentPath('video', current.id), language)}>
                 {pick(

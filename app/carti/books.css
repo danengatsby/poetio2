@@ -610,14 +610,20 @@
 }
 .library-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
   margin-bottom: 1rem;
 }
 .library-actions .book-read-link {
   white-space: normal;
-  text-decoration: underline;
+  text-decoration: none;
   overflow-wrap: anywhere;
+  width: 100%;
+  text-align: center;
+}
+.library-actions .book-read-link:hover {
+  text-decoration: none;
 }
 
 /* Phones: the header already names the site, so the banner stays on the home page only. */

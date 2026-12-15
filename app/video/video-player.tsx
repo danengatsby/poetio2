@@ -11,6 +11,7 @@ export default function VideoPlayer({
   poster,
   subtitleSrc,
   subtitleLanguage = 'ro',
+  audioLanguage = 'ro',
   previewText,
 }: {
   src: string;
@@ -20,6 +21,7 @@ export default function VideoPlayer({
   poster?: string;
   subtitleSrc?: string;
   subtitleLanguage?: string;
+  audioLanguage?: SiteLanguage;
   previewText?: string;
 }) {
   const element = useRef<HTMLVideoElement>(null);
@@ -84,6 +86,7 @@ export default function VideoPlayer({
         controls
         playsInline
         preload="metadata"
+        lang={audioLanguage}
         aria-label={title}
         onError={() => setFailed(true)}
         onLoadedMetadata={event => {

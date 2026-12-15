@@ -5,7 +5,14 @@ type Data = {
   stats: { readers: number; paid: number; customers: number };
   sums: { gross: number; refunds: number; alerts: number };
   funnel: Record<
-    'signup' | 'checkout_started' | 'checkout_abandoned' | 'payment_confirmed' | 'payment_refunded',
+    | 'comment_gate'
+    | 'signup_start'
+    | 'signup'
+    | 'paid_start'
+    | 'checkout_started'
+    | 'checkout_abandoned'
+    | 'payment_confirmed'
+    | 'payment_refunded',
     { total: number; last30: number }
   >;
   pending: { email: string; state: string; created: number }[];
@@ -75,15 +82,20 @@ export default function MembershipAdmin({ refresh }: { refresh: () => void }) {
           <details>
             <summary>Conversie în ultimele 30 de zile</summary>
             <p>
-              Înscrieri {data.funnel.signup.last30} → checkout-uri pornite {data.funnel.checkout_started.last30} → Paid{' '}
-              {data.funnel.payment_confirmed.last30}
+              Sesiuni cu poarta de comentarii afișată {data.funnel.comment_gate.last30} → clickuri pentru cont Free{' '}
+              {data.funnel.signup_start.last30} → înscrieri {data.funnel.signup.last30}
+            </p>
+            <p>
+              Clickuri pentru activarea Paid {data.funnel.paid_start.last30} → checkout-uri pornite{' '}
+              {data.funnel.checkout_started.last30} → Paid {data.funnel.payment_confirmed.last30}
             </p>
             <p>
               Checkout-uri abandonate sau eșuate {data.funnel.checkout_abandoned.last30} · plăți rambursate, parțial sau
               integral {data.funnel.payment_refunded.last30}
             </p>
             <small>
-              Evenimente fără email sau identificator de cont; istoricul începe odată cu activarea măsurării.
+              Acțiunile din conținut sunt numărate per sesiune; înscrierile și plățile sunt agregate separat, fără
+              asociere prin email sau cont. Istoricul începe odată cu activarea măsurării.
             </small>
           </details>
           <p>

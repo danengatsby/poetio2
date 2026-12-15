@@ -74,6 +74,9 @@
   outline: 2px solid var(--blue);
   outline-offset: 3px;
 }
+.site-language-mobile {
+  display: none;
+}
 
 @media (max-width: 1250px) {
   .public-header {
@@ -109,24 +112,6 @@
     padding: 0.4rem 0.5rem;
   }
 }
-/* Five languages do not fit beside the wordmark on a phone: they get a row of their own. */
-@media (max-width: 500px) {
-  .public-header {
-    grid-template-columns: 1fr auto;
-  }
-  .public-header > .header-account {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .public-header > .site-language-menu {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: start;
-  }
-  .public-header .header-nav {
-    grid-row: 3;
-  }
-}
 @media (max-width: 360px) {
   .public-header {
     column-gap: 0.4rem;
@@ -150,11 +135,7 @@
   }
 }
 
-/* Phones: one compact language menu beside the wordmark, so the header takes two rows
-   (wordmark, language, options; then the sections). Wider screens keep the buttons. */
-.site-language-select {
-  display: none;
-}
+/* Phones: one compact language menu beside the wordmark; wider screens keep the buttons. */
 @media (max-width: 760px) {
   .public-header {
     grid-template-columns: 1fr auto auto;
@@ -162,10 +143,19 @@
   .public-header > .site-language-menu {
     display: none;
   }
-  .public-header > .site-language-select {
-    display: block;
+  .public-header > .site-language-mobile {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
     grid-column: 2;
     grid-row: 1;
+    color: var(--text-muted);
+    font: 600 0.7rem/1.2 var(--sans);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .site-language-mobile select {
     min-height: 44px;
     padding: 0.4rem 0.5rem;
     border: 1px solid var(--line);
@@ -174,7 +164,7 @@
     color: var(--secondary-foreground);
     font: 400 0.875rem/1.4 var(--sans);
   }
-  .public-header > .site-language-select:focus-visible {
+  .site-language-mobile select:focus-visible {
     outline: 2px solid var(--blue);
     outline-offset: 2px;
   }
@@ -257,12 +247,19 @@
   gap: 0.2rem;
 }
 .reader-entry {
-  display: inline-grid;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   place-items: center;
   min-height: 44px;
-  min-width: 44px;
-  border-radius: 50%;
+  padding-inline: 0.55rem;
+  border-radius: 6px;
   color: var(--blue);
+}
+.reader-entry-label {
+  color: var(--secondary-foreground);
+  font: 500 0.875rem/1.2 var(--sans);
 }
 .reader-entry:hover {
   background: var(--tint);
@@ -273,5 +270,10 @@
   }
   .header-account {
     gap: 0;
+  }
+}
+@media (max-width: 360px) {
+  .reader-entry-label {
+    display: none;
   }
 }

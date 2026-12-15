@@ -5,6 +5,7 @@ import { MAX_VIDEO_BYTES, VIDEO_ACCEPT, videoFileType, type Video } from '@/lib/
 import { SITE_LANGUAGES } from '@/lib/site-language';
 import RecoveryTools from '../recovery-tools';
 import type { EditorSnapshot } from '@/lib/editorial';
+import { standardVideoThemes, videoThemeLabel } from '@/lib/video-metadata';
 import ThemeToggle from '../../theme-toggle';
 import VideoReading from '../../video/video-reading';
 import ReaderPreview from '../reader-preview';
@@ -12,13 +13,34 @@ import '../../video/video.css';
 
 type Draft = Pick<
   Video,
-  'id' | 'title' | 'author' | 'description' | 'file_id' | 'revision' | 'subtitle_text' | 'subtitle_language'
-> & { isNew: boolean };
+  | 'id'
+  | 'title'
+  | 'author'
+  | 'description'
+  | 'content_language'
+  | 'audio_language'
+  | 'file_id'
+  | 'revision'
+  | 'subtitle_text'
+  | 'subtitle_language'
+> & { themes: string; isNew: boolean };
+const draftThemes = (value: string) => {
+  const themes = value
+    .split(',')
+    .map(theme => theme.trim())
+    .filter(Boolean);
+  return themes.filter(
+    (theme, index) => themes.findIndex(item => item.toLocaleLowerCase() === theme.toLocaleLowerCase()) === index,
+  );
+};
 const fromVideo = (video: Video): Draft => ({
   id: video.id,
   title: video.title,
   author: video.author,
   description: video.description,
+  content_language: video.content_language,
+  audio_language: video.audio_language,
+  themes: video.themes.join(', '),
   file_id: video.file_id,
   subtitle_text: video.subtitle_text,
   subtitle_language: video.subtitle_language,
@@ -30,6 +52,9 @@ const blank = (): Draft => ({
   title: '',
   author: '',
   description: '',
+  content_language: 'ro',
+  audio_language: 'ro',
+  themes: '',
   file_id: '',
   subtitle_text: '',
   subtitle_language: 'ro',
@@ -90,6 +115,10 @@ export default function VideoAdmin({
   const input = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLInputElement>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline) || selected !== null || missingFile;
+  const existingThemes = [...new Set([...standardVideoThemes, ...videos.flatMap(video => video.themes)])].sort((a, b) =>
+    a.localeCompare(b, 'ro'),
+  );
+  const selectedThemes = draft ? draftThemes(draft.themes) : [];
   const needsFile = missingFile && !selected;
   const recoveryDraft = useMemo(
     () => (draft && selected && uploadedId ? { ...draft, file_id: uploadedId } : draft),
@@ -114,6 +143,19 @@ export default function VideoAdmin({
   function report(error: unknown) {
     setError(error instanceof Error ? error.message : 'Operația nu a reușit. Reîncearcă.');
     setAuthRequired(error instanceof RequestError && error.status === 401);
+  }
+  function toggleTheme(theme: string) {
+    if (!draft) return;
+    const themes = draftThemes(draft.themes);
+    const existing = themes.findIndex(item => item.toLocaleLowerCase() === theme.toLocaleLowerCase());
+    if (existing >= 0) themes.splice(existing, 1);
+    else if (themes.length >= 8) {
+      setError('Poți folosi cel mult 8 teme pentru un video.');
+      return;
+    } else themes.push(theme);
+    setDraft({ ...draft, themes: themes.join(', ') });
+    setError('');
+    setSuccess('');
   }
   function replace(value: Draft | null) {
     setDraft(value);
@@ -227,7 +269,11 @@ export default function VideoAdmin({
       setProgress(null);
       const data = await request(draft.isNew ? '/api/videos' : `/api/videos/${draft.id}`, {
         method: draft.isNew ? 'POST' : 'PUT',
-        body: JSON.stringify({ ...draft, file_id: fileId }),
+        body: JSON.stringify({
+          ...draft,
+          themes: draftThemes(draft.themes),
+          file_id: fileId,
+        }),
       });
       const saved = data.video as Video;
       setVideos(current =>
@@ -457,6 +503,76 @@ export default function VideoAdmin({
                     />
                   </label>
                   <label>
+                    Limba titlului și descrierii
+                    <select
+                      value={draft.content_language}
+                      onChange={event => {
+                        setDraft({ ...draft, content_language: event.target.value as Video['content_language'] });
+                        setSuccess('');
+                      }}
+                    >
+                      {SITE_LANGUAGES.map(lang => (
+                        <option key={lang} value={lang}>
+                          {new Intl.DisplayNames(['ro'], { type: 'language' }).of(lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Limba audio
+                    <select
+                      value={draft.audio_language}
+                      onChange={event => {
+                        setDraft({ ...draft, audio_language: event.target.value as Video['audio_language'] });
+                        setSuccess('');
+                      }}
+                    >
+                      {SITE_LANGUAGES.map(lang => (
+                        <option key={lang} value={lang}>
+                          {new Intl.DisplayNames(['ro'], { type: 'language' }).of(lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Teme editoriale <span className="optional-label">(opțional)</span>
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      value={draft.themes}
+                      placeholder="iubire, amintiri, mister"
+                      onChange={event => {
+                        setDraft({ ...draft, themes: event.target.value });
+                        setSuccess('');
+                      }}
+                    />
+                  </label>
+                  <small>
+                    Separă temele prin virgule, maximum 8. Temele editoriale standard se afișează traduse pe pagina
+                    Video.
+                  </small>
+                  {existingThemes.length > 0 && (
+                    <div className="video-admin-theme-options" role="group" aria-label="Teme deja folosite">
+                      <span>Alege o temă:</span>
+                      {existingThemes.map(theme => {
+                        const pressed = selectedThemes.some(
+                          item => item.toLocaleLowerCase() === theme.toLocaleLowerCase(),
+                        );
+                        return (
+                          <button
+                            key={theme}
+                            type="button"
+                            aria-pressed={pressed}
+                            className={pressed ? 'video-admin-theme-option selected' : 'video-admin-theme-option'}
+                            onClick={() => toggleTheme(theme)}
+                          >
+                            {videoThemeLabel(theme, 'ro')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <label>
                     Limba subtitrării
                     <select
                       value={draft.subtitle_language}
@@ -586,6 +702,10 @@ export default function VideoAdmin({
                 {language => (
                   <VideoReading
                     video={draft}
+                    themes={draft.themes
+                      .split(',')
+                      .map(theme => theme.trim())
+                      .filter(Boolean)}
                     src={
                       selected?.url || (!needsFile && draft.file_id ? `/api/video-files/${draft.file_id}` : undefined)
                     }

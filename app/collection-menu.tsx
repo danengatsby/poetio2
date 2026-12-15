@@ -1,4 +1,5 @@
 'use client';
+import { ListMusic } from 'lucide-react';
 import { useReader } from './reader-account';
 import { trackReading } from './visit-tracker';
 import { useRef, useState } from 'react';
@@ -44,16 +45,16 @@ export default function CollectionMenu({
     'Todos los poemas',
     'Tutte le poesie',
   );
-  const favoriteLabel = pick(l, 'Favorite', 'Favorites', 'Favoris', 'Favoriten', 'Favoritos', 'Preferiti');
-  const daily = pick(
+  const browseLabel = pick(
     l,
-    'Poemul zilei',
-    'Poem of the day',
-    'Poème du jour',
-    'Gedicht des Tages',
-    'Poema del día',
-    'Poesia del giorno',
+    `Răsfoiește ${explore.titles.length} de poeme`,
+    `Browse ${explore.titles.length} poems`,
+    `Parcourir les ${explore.titles.length} poèmes`,
+    `${explore.titles.length} Gedichte ansehen`,
+    `Explora ${explore.titles.length} poemas`,
+    `Sfoglia ${explore.titles.length} poesie`,
   );
+  const favoriteLabel = pick(l, 'Favorite', 'Favorites', 'Favoris', 'Favoriten', 'Favoritos', 'Preferiti');
   function open(onlySaved: boolean, audio = false) {
     setSaved(onlySaved);
     dialog.current?.showModal();
@@ -78,8 +79,8 @@ export default function CollectionMenu({
   return (
     <>
       <div className="reader-shortcuts">
-        <button type="button" onClick={() => open(false)}>
-          {titleLabel} ({explore.titles.length})
+        <button type="button" className="browse-poems" onClick={() => open(false)}>
+          {browseLabel}
         </button>
         <button type="button" onClick={() => open(true)}>
           {favoriteLabel}
@@ -98,13 +99,9 @@ export default function CollectionMenu({
           )}
           onClick={() => open(false, true)}
         >
-          ♫
+          <ListMusic size={16} aria-hidden="true" />
+          {pick(l, 'Liste audio', 'Playlists', 'Listes audio', 'Playlists', 'Listas de audio', 'Playlist')}
         </button>
-        {explore.daily && (
-          <a href={collectionHref(all, 1, poemRef(explore.daily))} title={explore.daily.title}>
-            {daily}
-          </a>
-        )}
       </div>
       <dialog ref={dialog} className="reader-dialog" aria-label={saved ? favoriteLabel : titleLabel}>
         <div className="dialog-top">
@@ -137,7 +134,7 @@ export default function CollectionMenu({
                   onClick={() => trackReading('playlist', item.id, l)}
                   href={collectionHref({ ...all, playlist: item.id })}
                 >
-                  ♫ {item.label(l)}
+                  {item.label(l)}
                 </a>
               ))}
             </div>

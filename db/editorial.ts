@@ -5,6 +5,7 @@ import { validateId, validateRevision, type Database } from './poems';
 import type { ContentKind, EditorSnapshot } from '../lib/editorial';
 import { parseTranslationProvenance } from '../lib/translation-provenance';
 import { MAX_PURCHASE_URL } from '../lib/book-types';
+import { isSiteLanguage } from '../lib/site-language';
 export function contentKind(value: unknown): asserts value is ContentKind {
   if (value !== 'poem' && value !== 'video' && value !== 'book') throw new AppError(400, 'Categoria este nevalidă.');
 }
@@ -40,7 +41,16 @@ export function draftSnapshot(kind: ContentKind, value: unknown): EditorSnapshot
           it_content: 30000,
         }
       : kind === 'video'
-        ? { title: 180, author: 120, description: 5000, subtitle_language: 8, subtitle_text: 60000 }
+        ? {
+            title: 180,
+            author: 120,
+            description: 5000,
+            content_language: 8,
+            audio_language: 8,
+            themes: 500,
+            subtitle_language: 8,
+            subtitle_text: 60000,
+          }
         : { title: 180, author: 120, description: 5000 };
   for (const [key, limit] of Object.entries(limits)) {
     if (data[key] !== undefined && data[key] !== null && (typeof data[key] !== 'string' || data[key].length > limit))
@@ -72,7 +82,14 @@ export function draftSnapshot(kind: ContentKind, value: unknown): EditorSnapshot
       result[key] = version;
     }
   }
-  if (kind === 'video' && !result.subtitle_language) result.subtitle_language = 'ro';
+  if (kind === 'video') {
+    for (const field of ['content_language', 'audio_language', 'subtitle_language']) {
+      const language = result[field];
+      if (!language) result[field] = 'ro';
+      else if (typeof language !== 'string' || !isSiteLanguage(language))
+        throw new AppError(400, 'Limba din schița video este nevalidă.');
+    }
+  }
   result.pendingFiles = data.pendingFiles === true;
   if (kind === 'poem' && data.pendingPoemFiles !== undefined) {
     const fields = data.pendingPoemFiles;

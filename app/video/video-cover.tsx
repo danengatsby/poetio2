@@ -86,6 +86,7 @@ export default function VideoCover({ fileId }: { fileId: string }) {
           }}
         />
       )}
+      <span className="video-cover-watermark">Poetio ✳</span>
       <span className="video-play">
         <Play size={30} />
       </span>

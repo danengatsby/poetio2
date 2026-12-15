@@ -140,6 +140,9 @@ export const videos = sqliteTable(
     title: text('title').notNull(),
     author: text('author').notNull().default(''),
     description: text('description').notNull().default(''),
+    contentLanguage: text('content_language').notNull().default('ro'),
+    audioLanguage: text('audio_language').notNull().default('ro'),
+    themes: text('themes').notNull().default('[]'),
     subtitleText: text('subtitle_text').notNull().default(''),
     subtitleLanguage: text('subtitle_language').notNull().default('ro'),
     fileId: text('file_id')

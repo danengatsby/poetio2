@@ -24,10 +24,25 @@ export function validateVideo(value: unknown): VideoInput {
   const subtitle_text = data.subtitle_text == null ? '' : read('subtitle_text', 60000, 'Subtitrare');
   const subtitle_language = data.subtitle_language ?? 'ro';
   if (!isSiteLanguage(subtitle_language)) throw new AppError(400, 'Limba subtitrării este nevalidă.');
+  const content_language = data.content_language ?? 'ro';
+  if (!isSiteLanguage(content_language)) throw new AppError(400, 'Limba titlului și descrierii este nevalidă.');
+  const audio_language = data.audio_language ?? 'ro';
+  if (!isSiteLanguage(audio_language)) throw new AppError(400, 'Limba audio este nevalidă.');
   if (subtitle_text) validateCues(subtitle_text);
+  const rawThemes = data.themes ?? [];
+  if (
+    !Array.isArray(rawThemes) ||
+    rawThemes.length > 8 ||
+    rawThemes.some(theme => typeof theme !== 'string' || theme.trim().length > 48)
+  )
+    throw new AppError(400, 'Folosește cel mult 8 teme, fiecare de maximum 48 de caractere.');
+  const themes = [...new Set(rawThemes.map(theme => theme.trim()).filter(Boolean))];
   return {
     subtitle_text,
     subtitle_language,
+    content_language,
+    audio_language,
+    themes,
     title: read('title', 180, 'Titlu', true),
     author: read('author', 120, 'Autor'),
     description: read('description', 5000, 'Descriere'),
@@ -67,18 +82,33 @@ async function requireFile(db: Database, id: string, validator?: MediaValidator)
   await requireReadyMedia(file, 'video', validator);
 }
 export async function listVideos(db: Database, includeText = true): Promise<VideoWithCommentCount[]> {
-  return (
+  const rows = (
     await db
       .prepare(
-        `SELECT id,title,author,description,file_id,revision,created_at,updated_at,subtitle_language,
+        `SELECT id,title,author,description,content_language,audio_language,themes,file_id,revision,created_at,updated_at,subtitle_language,
     length(subtitle_text)>0 AS has_subtitles, ${includeText ? 'subtitle_text' : "'' AS subtitle_text"}, (SELECT COUNT(*) FROM video_comments WHERE video_id = videos.id AND status = 'approved') AS comment_count
     FROM videos ORDER BY created_at DESC, id DESC`,
       )
-      .all<VideoWithCommentCount>()
+      .all<Omit<VideoWithCommentCount, 'themes'> & { themes: string }>()
   ).results;
+  return rows.map(video => ({ ...video, themes: parseThemes(video.themes) }));
 }
-export function getVideo(db: Database, id: string) {
-  return db.prepare('SELECT * FROM videos WHERE id = ?').bind(id).first<Video>();
+function parseThemes(value: string | null | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value || '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter((theme): theme is string => typeof theme === 'string').slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
+export async function getVideo(db: Database, id: string): Promise<Video | null> {
+  const video = await db
+    .prepare('SELECT * FROM videos WHERE id = ?')
+    .bind(id)
+    .first<Omit<Video, 'themes'> & { themes: string }>();
+  return video ? { ...video, themes: parseThemes(video.themes) } : null;
 }
 const matches = (video: Video, input: VideoInput) =>
   video.title === input.title &&
@@ -86,7 +116,10 @@ const matches = (video: Video, input: VideoInput) =>
   video.description === input.description &&
   video.file_id === input.file_id &&
   video.subtitle_text === input.subtitle_text &&
-  video.subtitle_language === input.subtitle_language;
+  video.subtitle_language === input.subtitle_language &&
+  video.content_language === input.content_language &&
+  video.audio_language === input.audio_language &&
+  JSON.stringify(video.themes) === JSON.stringify(input.themes);
 
 export async function createVideo(db: Database, id: string, value: unknown, validator?: MediaValidator) {
   validateVideoId(id);
@@ -95,13 +128,16 @@ export async function createVideo(db: Database, id: string, value: unknown, vali
   const now = Date.now();
   await db
     .prepare(
-      'INSERT INTO videos (id, title, author, description, file_id, subtitle_text, subtitle_language, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING',
+      'INSERT INTO videos (id, title, author, description, content_language, audio_language, themes, file_id, subtitle_text, subtitle_language, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING',
     )
     .bind(
       id,
       input.title,
       input.author,
       input.description,
+      input.content_language,
+      input.audio_language,
+      JSON.stringify(input.themes),
       input.file_id,
       input.subtitle_text,
       input.subtitle_language,
@@ -126,18 +162,28 @@ export async function updateVideo(
   const previous = await getVideo(db, id);
   const input = validateVideo(
     value && typeof value === 'object'
-      ? { subtitle_text: previous?.subtitle_text, subtitle_language: previous?.subtitle_language, ...value }
+      ? {
+          subtitle_text: previous?.subtitle_text,
+          subtitle_language: previous?.subtitle_language,
+          content_language: previous?.content_language,
+          audio_language: previous?.audio_language,
+          themes: previous?.themes,
+          ...value,
+        }
       : value,
   );
   await requireFile(db, input.file_id, validator);
   const result = await db
     .prepare(
-      'UPDATE videos SET title = ?, author = ?, description = ?, file_id = ?, subtitle_text=?, subtitle_language=?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?',
+      'UPDATE videos SET title = ?, author = ?, description = ?, content_language=?, audio_language=?, themes=?, file_id = ?, subtitle_text=?, subtitle_language=?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?',
     )
     .bind(
       input.title,
       input.author,
       input.description,
+      input.content_language,
+      input.audio_language,
+      JSON.stringify(input.themes),
       input.file_id,
       input.subtitle_text,
       input.subtitle_language,

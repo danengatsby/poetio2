@@ -13,13 +13,30 @@ import LegalLinks from '../legal-links';
 export default function AuthorProfile({
   initialLanguage,
   choices,
+  featuredVideo,
+  featuredBook,
 }: {
   initialLanguage: SiteLanguage;
   choices: { path: string; title: string }[];
+  featuredVideo?: { id: string; title: string };
+  featuredBook?: { id: string; title: string };
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const router = useRouter();
   const copy = siteCopy[language];
+  const worksTitle = pick(
+    language,
+    'Lucrări de descoperit',
+    'Selected works',
+    'Œuvres à découvrir',
+    'Zum Entdecken',
+    'Obras por descubrir',
+    'Opere da scoprire',
+  );
+  const poemType = pick(language, 'Poem', 'Poem', 'Poème', 'Gedicht', 'Poema', 'Poesia');
+  const videoType = pick(language, 'Video', 'Video', 'Vidéo', 'Video', 'Vídeo', 'Video');
+  const bookType = pick(language, 'Carte', 'Book', 'Livre', 'Buch', 'Libro', 'Libro');
+  const openLabel = pick(language, 'Deschide', 'Open', 'Ouvrir', 'Öffnen', 'Abrir', 'Apri');
 
   function changeLanguage(value: SiteLanguage) {
     setLanguage(value);
@@ -32,12 +49,12 @@ export default function AuthorProfile({
       <a className="skip-link" href="#main">
         {pick(
           language,
-          'Mergi la biografie',
-          'Skip to biography',
-          'Aller à la biographie',
-          'Zur Biografie springen',
-          'Ir a la biografía',
-          'Vai alla biografia',
+          'Mergi la conținutul principal',
+          'Skip to main content',
+          'Aller au contenu principal',
+          'Zum Hauptinhalt springen',
+          'Ir al contenido principal',
+          'Vai al contenuto principale',
         )}
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} authorPage />
@@ -56,22 +73,56 @@ export default function AuthorProfile({
               'Dan Enache scrive di amore, memoria e sogni. Leggi o ascolta una poesia oppure apri un libro.',
             )}
           </p>
-          <div className="author-links">
-            <a href={withSiteLanguage('/#collection', language)}>{copy.poems}</a>
-            <a href={withSiteLanguage('/video', language)}>Video</a>
-            <a href={withSiteLanguage('/carti', language)}>
-              {pick(language, 'Cărți', 'Books', 'Livres', 'Bücher', 'Libros', 'Libri')}
+        </section>
+        <section className="author-work-section shell" aria-labelledby="author-work-title">
+          <h2 id="author-work-title">{worksTitle}</h2>
+          <div className="author-work-grid">
+            {choices.map(item => (
+              <a className="author-work-card" key={item.path} href={withSiteLanguage(item.path, language)}>
+                <span className="author-work-kind">{poemType}</span>
+                <strong>{item.title}</strong>
+                <span className="author-work-open">{openLabel} ↗</span>
+              </a>
+            ))}
+            <a
+              className="author-work-card"
+              href={withSiteLanguage(featuredVideo ? `/video/${featuredVideo.id}` : '/video', language)}
+            >
+              <span className="author-work-kind">{videoType}</span>
+              <strong>
+                {featuredVideo?.title ||
+                  pick(
+                    language,
+                    'Poezie în mișcare',
+                    'Poetry in motion',
+                    'La poésie en mouvement',
+                    'Poesie in Bewegung',
+                    'Poesía en movimiento',
+                    'Poesia in movimento',
+                  )}
+              </strong>
+              <span className="author-work-open">{openLabel} ↗</span>
+            </a>
+            <a
+              className="author-work-card"
+              href={withSiteLanguage(featuredBook ? `/carti/${featuredBook.id}` : '/carti', language)}
+            >
+              <span className="author-work-kind">{bookType}</span>
+              <strong>
+                {featuredBook?.title ||
+                  pick(
+                    language,
+                    'Volume de citit fără grabă',
+                    'Books to read slowly',
+                    'Des livres à lire à votre rythme',
+                    'Bücher zum Lesen in Ruhe',
+                    'Libros para leer sin prisa',
+                    'Libri da leggere con calma',
+                  )}
+              </strong>
+              <span className="author-work-open">{openLabel} ↗</span>
             </a>
           </div>
-          {choices.length > 0 && (
-            <div className="author-choices">
-              {choices.map(item => (
-                <a key={item.path} href={withSiteLanguage(item.path, language)}>
-                  {item.title} →
-                </a>
-              ))}
-            </div>
-          )}
         </section>
         <AboutPoetio language={language} portrait={{ src: '/assets/dan-enache.jpg', width: 960, height: 960 }} />
         <div className="about-comments shell">

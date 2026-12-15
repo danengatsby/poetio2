@@ -23,6 +23,27 @@
   line-height: 1.6;
   color: var(--text-muted);
 }
+.comment-membership {
+  display: grid;
+  justify-items: start;
+  gap: 0.8rem;
+  max-width: 38rem;
+  margin-top: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--secondary-border);
+  border-radius: 6px;
+  background: var(--tint);
+}
+.comment-membership p {
+  margin: 0;
+  color: var(--secondary-foreground);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.comment-membership .primary-button {
+  min-height: 42px;
+  padding-block: 0.55rem;
+}
 .comments-intro {
   margin: 0 0 1.5rem;
 }

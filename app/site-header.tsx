@@ -113,32 +113,38 @@ export default function SiteHeader({
       </nav>
       <LanguageSelector language={language} onChange={onLanguageChange} compact />
       {/* Phones get one compact menu in place of the six buttons; CSS hides it on wider screens. */}
-      <select
-        className="site-language-select"
-        value={language}
-        aria-label={pick(
-          language,
-          'Limba site-ului',
-          'Site language',
-          'Langue du site',
-          'Sprache der Website',
-          'Idioma del sitio',
-          'Lingua del sito',
-        )}
-        onChange={event => {
-          const value = event.currentTarget.value as SiteLanguage;
-          if (SITE_LANGUAGES.includes(value)) onLanguageChange(value);
-        }}
-      >
-        {SITE_LANGUAGES.map(code => (
-          <option key={code} value={code} lang={code}>
-            {code.slice(0, 2).toUpperCase()}
-          </option>
-        ))}
-      </select>
+      <label className="site-language-mobile">
+        <span>{pick(language, 'Site', 'Site', 'Site', 'Website', 'Sitio', 'Sito')}</span>
+        <select
+          className="site-language-select"
+          value={language}
+          aria-label={pick(
+            language,
+            'Limba site-ului',
+            'Site language',
+            'Langue du site',
+            'Sprache der Website',
+            'Idioma del sitio',
+            'Lingua del sito',
+          )}
+          onChange={event => {
+            const value = event.currentTarget.value as SiteLanguage;
+            if (SITE_LANGUAGES.includes(value)) onLanguageChange(value);
+          }}
+        >
+          {SITE_LANGUAGES.map(code => (
+            <option key={code} value={code} lang={code}>
+              {code.slice(0, 2).toUpperCase()}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="header-account">
         <a href={accountUrl} className="reader-entry" aria-label={account} title={account}>
           {reader ? <CircleUserRound aria-hidden="true" size={22} /> : <UserRound aria-hidden="true" size={20} />}
+          <span className="reader-entry-label">
+            {pick(language, 'Cont', 'Account', 'Compte', 'Konto', 'Cuenta', 'Account')}
+          </span>
         </a>
         <details
           className="site-options"

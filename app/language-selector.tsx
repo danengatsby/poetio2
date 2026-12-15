@@ -15,6 +15,9 @@ export default function LanguageSelector({
   compact?: boolean;
   forPoem?: boolean;
 }) {
+  const scope = forPoem
+    ? pick(language, 'Poem', 'Poem', 'Poème', 'Gedicht', 'Poema', 'Poesia')
+    : pick(language, 'Site', 'Site', 'Site', 'Website', 'Sitio', 'Sito');
   return (
     <ToggleGroup
       type="single"
@@ -24,6 +27,7 @@ export default function LanguageSelector({
       }}
       id={forPoem ? 'poem-language' : undefined}
       className={forPoem ? 'site-language-menu reader-language-menu' : 'site-language-menu'}
+      data-scope-label={scope}
       aria-label={
         forPoem
           ? pick(

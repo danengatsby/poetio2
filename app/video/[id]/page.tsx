@@ -6,6 +6,7 @@ import { getVideo, validateVideoId } from '@/db/videos';
 import { hasVideoPosters } from '@/db/video-binding';
 import { videoPosterPath } from '@/lib/video-types';
 import { requestLanguage } from '@/lib/request-language';
+import { languageName, videoLanguageSummary } from '@/lib/video-metadata';
 import { contentMetadata, contentPath, excerpt, safeJsonLd, siteOrigin } from '@/lib/content-metadata';
 import ContentDetail from '../../content-detail';
 import { pick } from '@/lib/site-language';
@@ -26,13 +27,17 @@ async function read(props: Props) {
 }
 export async function generateMetadata(props: Props) {
   const { video, language } = await read(props);
+  const displayTitle =
+    video.content_language === language
+      ? video.title
+      : `${video.title} (${languageName(video.content_language, language)})`;
   return contentMetadata({
-    title: video.title,
+    title: displayTitle,
     author: video.author,
-    description: excerpt(
+    description: `${videoLanguageSummary(video, language, Boolean(video.subtitle_text))} · ${excerpt(
       video.description,
       `${video.title} — ${pick(language, 'Video din colecția Poetio.', 'Video from the Poetio collection.', 'Vidéo de la collection Poetio.', 'Video aus der Poetio-Sammlung.', 'Vídeo de la colección Poetio.', 'Video della collezione Poetio.')}`,
-    ),
+    )}`,
     // Title, description and recording are the original's in every site language, so the page keeps
     // one address (as a book does): ?lang= versions name it as canonical and list no hreflang versions,
     // and the sitemap lists it once (db/sitemap.ts).
@@ -56,6 +61,8 @@ export default async function VideoPage(props: Props) {
             '@type': 'VideoObject',
             name: video.title,
             description: excerpt(video.description, video.title),
+            inLanguage: video.content_language,
+            audioLanguage: video.audio_language,
             author: video.author ? { '@type': 'Person', name: video.author } : undefined,
             uploadDate: new Date(video.created_at).toISOString(),
             contentUrl: siteOrigin + `/api/video-files/${video.file_id}`,

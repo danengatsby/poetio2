@@ -164,6 +164,7 @@ export default function ContentDetail({
             video={video!}
             src={`/api/video-files/${video!.file_id}`}
             poster={videoPosterPath(video!.file_id)}
+            themes={video!.themes}
             language={language}
           >
             {share}

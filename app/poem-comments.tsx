@@ -8,6 +8,8 @@ import useCommentDraft from './use-comment-draft';
 import { useReader } from './reader-account';
 import { useAdminVisibility } from './admin-visibility';
 import { pick, withSiteLanguage } from '@/lib/site-language';
+import { registrationFee } from '@/lib/reader';
+import { trackReading } from './visit-tracker';
 
 const copy = {
   ro: {
@@ -193,6 +195,43 @@ function CommentForm({
   const [sendError, setSendError] = useState<'sendError' | 'slow' | null>(null);
   const [saved, setSaved] = useState(false);
   const pending = useRef(false);
+  const gateTracked = useRef(false);
+  const membershipMessage = pick(
+    language,
+    `Comentariile sunt incluse în Paid: ${registrationFee} o singură dată, fără reînnoire automată. Contul Free rămâne gratuit.`,
+    `Comments are included with Paid: ${registrationFee} once, with no automatic renewal. Free remains free.`,
+    `Les commentaires sont inclus avec Paid : ${registrationFee} une seule fois, sans renouvellement automatique. Free reste gratuit.`,
+    `Kommentare sind in Paid enthalten: ${registrationFee} einmalig, ohne automatische Verlängerung. Free bleibt kostenlos.`,
+    `Los comentarios están incluidos en Paid: ${registrationFee} una sola vez, sin renovación automática. Free sigue siendo gratis.`,
+    `I commenti sono inclusi in Paid: ${registrationFee} una sola volta, senza rinnovo automatico. Free resta gratuito.`,
+  );
+  const membershipAction =
+    reader?.role === 'free'
+      ? pick(
+          language,
+          `Activează Paid · ${registrationFee}`,
+          `Activate Paid · ${registrationFee}`,
+          `Activer Paid · ${registrationFee}`,
+          `Paid aktivieren · ${registrationFee}`,
+          `Activar Paid · ${registrationFee}`,
+          `Attiva Paid · ${registrationFee}`,
+        )
+      : pick(
+          language,
+          'Creează cont Free · gratuit',
+          'Create a free account',
+          'Créer un compte Free · gratuit',
+          'Free-Konto erstellen · kostenlos',
+          'Crear cuenta Free · gratis',
+          'Crea un account Free · gratuito',
+        );
+  useEffect(() => {
+    if (!member && !gateTracked.current) {
+      gateTracked.current = true;
+      trackReading('comment_gate', 'comment', language);
+    }
+  }, [member, language]);
+
   useEffect(() => {
     if (!sending && (recovery.available || (!name && !content))) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -313,7 +352,7 @@ function CommentForm({
     <section className="poem-comments" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{total ? commentCountLabel(total, language) : labels.title}</h2>
       {discussionFirst && discussion}
-      {discussionFirst && !writing && !name && !content ? (
+      {discussionFirst && member && !writing && !name && !content ? (
         <button
           type="button"
           className="secondary-button"
@@ -335,19 +374,16 @@ function CommentForm({
       ) : (
         <>
           {!member ? (
-            <p className="comment-note">
-              <a href={withSiteLanguage('/cont', language)}>
-                {pick(
-                  language,
-                  'Pentru a publica un comentariu ai nevoie de un cont Paid.',
-                  'Sign in with a Paid account to comment.',
-                  'Un compte Paid est nécessaire pour commenter.',
-                  'Zum Kommentieren brauchst du ein Paid-Konto.',
-                  'Necesitas una cuenta Paid para comentar.',
-                  'Serve un account Paid per commentare.',
-                )}
+            <div className="comment-membership">
+              <p>{membershipMessage}</p>
+              <a
+                className="primary-button"
+                href={withSiteLanguage(reader ? '/cont' : '/cont?mode=register', language)}
+                onClick={() => trackReading(reader ? 'paid_start' : 'signup_start', reader ? 'paid' : 'free', language)}
+              >
+                {membershipAction}
               </a>
-            </p>
+            </div>
           ) : (
             <>
               <p className="comments-intro">{intro ?? labels.intro}</p>

@@ -64,6 +64,25 @@ export default function Showcase({
     sourceLanguage: 'all',
     audioOnly: false,
   });
+  const discoveryFilters = {
+    ...filters,
+    playlist: undefined,
+    q: '',
+    theme: '',
+    topic: '',
+    translation: 'all' as const,
+    sourceLanguage: 'all' as const,
+    audioOnly: false,
+  };
+  const dailyHref = explore.daily ? collectionHref(discoveryFilters, 1, poemRef(explore.daily)) : undefined;
+  const audioHref = collectionHref({ ...discoveryFilters, audioOnly: true });
+  const moodShortcuts = [
+    pick(language, 'iubire', 'love', 'amour', 'Liebe', 'amor', 'amore'),
+    pick(language, 'dor', 'longing', 'nostalgie', 'Sehnsucht', 'añoranza', 'nostalgia'),
+    pick(language, 'visuri', 'dreams', 'rêves', 'Träume', 'sueños', 'sogni'),
+    pick(language, 'speranță', 'hope', 'espoir', 'Hoffnung', 'esperanza', 'speranza'),
+    pick(language, 'melancolie', 'melancholy', 'mélancolie', 'Melancholie', 'melancolía', 'malinconia'),
+  ].map(mood => ({ mood, href: collectionHref({ ...discoveryFilters, q: mood }) }));
   const searchLabel = pick(
     language,
     'Caută în Poetio',
@@ -174,6 +193,87 @@ export default function Showcase({
       <main id="main" lang={language}>
         <section id="collection" className="collection shell" aria-label={copy.poems}>
           <p className="collection-page-label">{copy.poems}</p>
+          {!filtered && (
+            <div className="collection-entry">
+              <p>
+                {pick(
+                  language,
+                  'Citește, ascultă sau găsește un poem după starea ta.',
+                  'Read, listen, or find a poem for your mood.',
+                  'Lisez, écoutez ou trouvez un poème selon votre humeur.',
+                  'Lies, hör zu oder finde ein Gedicht für deine Stimmung.',
+                  'Lee, escucha o encuentra un poema según tu ánimo.',
+                  'Leggi, ascolta o trova una poesia secondo il tuo umore.',
+                )}
+              </p>
+              <nav
+                aria-label={pick(
+                  language,
+                  'Alege de unde începi',
+                  'Choose where to start',
+                  'Choisissez par où commencer',
+                  'Wähle deinen Einstieg',
+                  'Elige por dónde empezar',
+                  'Scegli da dove iniziare',
+                )}
+              >
+                {dailyHref && (
+                  <a className="collection-entry-primary" href={dailyHref}>
+                    {pick(
+                      language,
+                      'Citește poemul zilei',
+                      'Read the poem of the day',
+                      'Lire le poème du jour',
+                      'Das Gedicht des Tages lesen',
+                      'Lee el poema del día',
+                      'Leggi la poesia del giorno',
+                    )}
+                  </a>
+                )}
+                <a href={audioHref}>
+                  {pick(
+                    language,
+                    'Poeme cu audio',
+                    'Poems with audio',
+                    'Poèmes en audio',
+                    'Gedichte zum Anhören',
+                    'Poemas con audio',
+                    'Poesie con audio',
+                  )}
+                </a>
+                <a href="#mood-shortcuts">
+                  {pick(
+                    language,
+                    'Răsfoiește după stare',
+                    'Browse by mood',
+                    'Parcourir par humeur',
+                    'Nach Stimmung stöbern',
+                    'Explora por estado de ánimo',
+                    'Sfoglia per stato d’animo',
+                  )}
+                </a>
+              </nav>
+              <nav
+                className="collection-mood-shortcuts"
+                id="mood-shortcuts"
+                aria-label={pick(
+                  language,
+                  'Poeme după stare',
+                  'Poems by mood',
+                  'Poèmes par humeur',
+                  'Gedichte nach Stimmung',
+                  'Poemas por estado de ánimo',
+                  'Poesie per stato d’animo',
+                )}
+              >
+                {moodShortcuts.map(({ mood, href }) => (
+                  <a key={mood} href={href}>
+                    {mood}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          )}
           <div className="collection-reader" id="collection-reader">
             <aside className="collection-sidebar" data-filtered={filtered} data-reading={reading}>
               <div className="collection-controls" id="collection-controls">

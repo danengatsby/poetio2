@@ -369,6 +369,12 @@ export async function recordReading(
     if (!playlists.some(p => p.id === item)) return false;
   } else if (kind === 'search_empty') {
     if (item !== 'none') return false;
+  } else if (kind === 'comment_gate') {
+    if (item !== 'comment') return false;
+  } else if (kind === 'signup_start') {
+    if (item !== 'free') return false;
+  } else if (kind === 'paid_start') {
+    if (item !== 'paid') return false;
   } else if (kind !== 'select' && kind !== 'play' && kind !== 'book' && kind !== 'recommendation') return false;
   const visitor = await sha256(ip.slice(0, 64) + '\n' + ua);
   const recent = await db

@@ -50,7 +50,7 @@
   --shop-on-yellow: #0f1111;
 }
 
-/* Yellow "Add to cart" and orange "Buy now", as on bookstore product pages. */
+/* The secondary and primary shop actions use the same visual language as the rest of Poetio. */
 .shop-button {
   display: flex;
   align-items: center;
@@ -59,24 +59,25 @@
   width: 100%;
   min-height: 44px;
   padding: 0.6rem 1.25rem;
-  border: 1px solid var(--shop-yellow-border);
-  border-radius: 999px;
-  background: var(--shop-yellow);
-  color: var(--shop-on-yellow);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
   font: 500 0.9375rem/1.3 var(--sans);
   text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
 .shop-button:hover {
-  background: var(--shop-yellow-hover);
+  background: var(--tint);
 }
 .shop-button-orange {
-  border-color: var(--shop-orange-border);
-  background: var(--shop-orange);
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--primary-foreground);
 }
 .shop-button-orange:hover {
-  background: var(--shop-orange-hover);
+  background: var(--primary-hover);
 }
 .shop-button:disabled,
 .shop-button[aria-disabled='true'] {

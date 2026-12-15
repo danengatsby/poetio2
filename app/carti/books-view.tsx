@@ -43,6 +43,15 @@ export default function BooksView({
   const [language, setLanguage] = useState(initialLanguage);
   const router = useRouter();
   const copy = siteCopy[language];
+  const bookCount = pick(
+    language,
+    `${books.length} ${books.length === 1 ? 'carte' : 'cărți'}`,
+    `${books.length} ${books.length === 1 ? 'book' : 'books'}`,
+    `${books.length} ${books.length === 1 ? 'livre' : 'livres'}`,
+    `${books.length} ${books.length === 1 ? 'Buch' : 'Bücher'}`,
+    `${books.length} ${books.length === 1 ? 'libro' : 'libros'}`,
+    `${books.length} ${books.length === 1 ? 'libro' : 'libri'}`,
+  );
   function changeLanguage(value: SiteLanguage) {
     setLanguage(value);
     rememberSiteLanguage(value);
@@ -118,7 +127,7 @@ export default function BooksView({
                 </p>
                 <h1>
                   {pick(language, 'Cărți', 'Books', 'Livres', 'Bücher', 'Libros', 'Libri')}
-                  <span className="count">({String(books.length).padStart(2, '0')})</span>
+                  <span className="section-count-badge">{bookCount}</span>
                 </h1>
               </div>
               <p>
@@ -179,10 +188,15 @@ export default function BooksView({
                       </a>
                     </h2>
                     <div className="library-actions">
-                      <ReadLink id={item.id} fileId={item.file_id} language={language} className="book-read-link" />
+                      <ReadLink
+                        id={item.id}
+                        fileId={item.file_id}
+                        language={language}
+                        className="book-read-link secondary-button"
+                      />
                       {item.offer && (
                         <a
-                          className="book-read-link"
+                          className="book-read-link primary-button"
                           href={withSiteLanguage(bookSalePath(item.id, item.offer.cover), language)}
                         >
                           {pick(

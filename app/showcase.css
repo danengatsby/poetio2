@@ -306,6 +306,20 @@ h1 em {
   margin: 0.35rem 0 0 0.8rem;
   color: var(--blue);
 }
+.section-count-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  margin-inline-start: 0.6rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--secondary-border);
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--secondary-foreground);
+  font: 500 0.75rem/1.2 var(--sans);
+  letter-spacing: 0;
+  vertical-align: middle;
+}
 .section-heading > p {
   font-family: var(--serif);
   font-size: 1rem;

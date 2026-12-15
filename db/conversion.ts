@@ -30,5 +30,19 @@ export async function conversionStats(db: Database) {
       },
     ),
   );
+  const interactions = (
+    await db
+      .prepare(
+        `SELECT kind,COUNT(DISTINCT session_id) AS total,
+         COUNT(DISTINCT CASE WHEN created_at>=? THEN session_id END) AS last30
+         FROM reading_events WHERE kind IN ('comment_gate','signup_start','paid_start') GROUP BY kind`,
+      )
+      .bind(since)
+      .all<{ kind: string; total: number; last30: number }>()
+  ).results;
+  for (const kind of ['comment_gate', 'signup_start', 'paid_start']) {
+    const row = interactions.find(item => item.kind === kind);
+    result[kind] = { total: row?.total || 0, last30: row?.last30 || 0 };
+  }
   return result;
 }
