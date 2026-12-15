@@ -415,7 +415,12 @@ export default function VideoAdmin({
             guard(() => {
               const current = videos.find(item => item.id === snapshot.id);
               const { pendingFiles, ...fields } = snapshot;
-              replace({ ...blank(), ...fields } as Draft);
+              const themes = Array.isArray(fields.themes)
+                ? fields.themes.filter((theme): theme is string => typeof theme === 'string').join(', ')
+                : typeof fields.themes === 'string'
+                  ? fields.themes
+                  : '';
+              replace({ ...blank(), ...fields, themes } as Draft);
               setMissingFile(pendingFiles === true);
               setBaseline(current ? fromVideo(current) : null);
             })

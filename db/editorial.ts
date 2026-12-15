@@ -12,7 +12,7 @@ export function contentKind(value: unknown): asserts value is ContentKind {
 function currentVideoThemes(value: string | null | undefined) {
   try {
     const themes: unknown = JSON.parse(value || '[]');
-    return Array.isArray(themes) ? themes.filter((theme): theme is string => typeof theme === 'string').join(', ') : '';
+    return Array.isArray(themes) ? themes.filter((theme): theme is string => typeof theme === 'string') : [];
   } catch {
     return '';
   }
@@ -192,7 +192,7 @@ export async function recoveryItem(db: Database, kind: ContentKind, source: stri
       ...(kind === 'video'
         ? {
             themes: Array.isArray(saved.themes)
-              ? saved.themes.filter((theme: unknown): theme is string => typeof theme === 'string').join(', ')
+              ? saved.themes.filter((theme: unknown): theme is string => typeof theme === 'string')
               : typeof saved.themes === 'string'
                 ? saved.themes
                 : currentVideoThemes(currentVideo?.themes),
