@@ -35,7 +35,7 @@ test('a new visitor can read, save, reopen, compare and export a poem on a phone
   await page.goto('/');
   const title = page.locator('#selected-poem-title');
   await expect(page.locator('.collection-verses')).toBeInViewport();
-  await page.getByRole('button', { name: /Toate poemele/ }).click();
+  await page.getByRole('button', { name: /Răsfoiește \d+ de poeme/ }).click();
   const list = page.getByRole('dialog');
   await expect(list).toBeVisible();
   await list.getByRole('link', { name: fixturePoems[0].title, exact: true }).click();
@@ -111,8 +111,13 @@ test('reading preferences, browser history and optional continuous audio', async
   await page.goBack();
   await expect(first).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('audio')).toHaveJSProperty('paused', true);
-  await page.getByRole('button', { name: 'Lasă un comentariu' }).click();
-  await expect(page.getByText(/Pentru a publica un comentariu/)).toBeVisible();
+  const membership = page.locator('.comment-membership');
+  await expect(membership).toContainText('50 RON o singură dată');
+  await expect(membership).toContainText('Contul Free rămâne gratuit.');
+  await expect(membership.getByRole('link', { name: 'Creează cont Free · gratuit' })).toBeVisible();
+  const paid = membership.getByRole('link', { name: 'Activează Paid · 50 RON' });
+  await expect(paid).toBeVisible();
+  await expect(paid).toHaveAttribute('href', /mode=register.*#paid-option/);
   await expect(page.getByLabel('Numele tău')).toHaveCount(0);
 });
 

@@ -146,7 +146,12 @@ test('a film keeps one address in every site language and in the sitemap', async
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${SITE}/video/${id}`);
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', `${SITE}/video/${id}`);
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', data.description);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      language
+        ? /Titre et description : roumain · Audio : roumain · Un film despre ploaie\./
+        : /Titlu și descriere: română · Audio: română · Un film despre ploaie\./,
+    );
   }
 
   const xml = await (await request.get('/sitemap.xml')).text();

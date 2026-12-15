@@ -23,7 +23,11 @@ test('a Spanish poem page shows the Spanish version', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('El encuentro en la arboleda');
   await expect(page.locator('.poem-reading-text')).toContainText('nos encontramos sin mapa.');
   await expect(page.locator('.poem-reading-text')).toHaveAttribute('lang', 'es');
-  await expect(page.getByRole('link', { name: 'Necesitas una cuenta Paid para comentar.' })).toBeVisible();
+  const membership = page.locator('.comment-membership');
+  await expect(membership).toContainText('50 RON una sola vez');
+  await expect(membership).toContainText('Free sigue siendo gratis.');
+  await expect(membership.getByRole('link', { name: 'Crear cuenta Free · gratis' })).toBeVisible();
+  await expect(membership.getByRole('link', { name: 'Activar Paid · 50 RON' })).toBeVisible();
   await expect(page.locator('link[rel="alternate"][hreflang="es"]')).toHaveCount(1);
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'es_ES');
 });

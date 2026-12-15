@@ -26,7 +26,11 @@ test('a German poem page shows the German version and German comments', async ({
   await expect(page.locator('.poem-reading-text')).toContainText('finden wir uns ohne Karte.');
   await expect(page.locator('.poem-reading-text')).toHaveAttribute('lang', 'de');
   await expect(page.getByRole('link', { name: '← Zurück zur Sammlung' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Zum Kommentieren brauchst du ein Paid-Konto.' })).toBeVisible();
+  const membership = page.locator('.comment-membership');
+  await expect(membership).toContainText('50 RON einmalig');
+  await expect(membership).toContainText('Free bleibt kostenlos.');
+  await expect(membership.getByRole('link', { name: 'Free-Konto erstellen · kostenlos' })).toBeVisible();
+  await expect(membership.getByRole('link', { name: 'Paid aktivieren · 50 RON' })).toBeVisible();
   await expect(page.locator('link[rel="alternate"][hreflang="de"]')).toHaveCount(1);
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'de_DE');
   // The French version is still there.

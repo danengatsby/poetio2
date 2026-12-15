@@ -205,26 +205,24 @@ function CommentForm({
     `Los comentarios están incluidos en Paid: ${registrationFee} una sola vez, sin renovación automática. Free sigue siendo gratis.`,
     `I commenti sono inclusi in Paid: ${registrationFee} una sola volta, senza rinnovo automatico. Free resta gratuito.`,
   );
-  const membershipAction =
-    reader?.role === 'free'
-      ? pick(
-          language,
-          `Activează Paid · ${registrationFee}`,
-          `Activate Paid · ${registrationFee}`,
-          `Activer Paid · ${registrationFee}`,
-          `Paid aktivieren · ${registrationFee}`,
-          `Activar Paid · ${registrationFee}`,
-          `Attiva Paid · ${registrationFee}`,
-        )
-      : pick(
-          language,
-          'Creează cont Free · gratuit',
-          'Create a free account',
-          'Créer un compte Free · gratuit',
-          'Free-Konto erstellen · kostenlos',
-          'Crear cuenta Free · gratis',
-          'Crea un account Free · gratuito',
-        );
+  const paidAction = pick(
+    language,
+    `Activează Paid · ${registrationFee}`,
+    `Activate Paid · ${registrationFee}`,
+    `Activer Paid · ${registrationFee}`,
+    `Paid aktivieren · ${registrationFee}`,
+    `Activar Paid · ${registrationFee}`,
+    `Attiva Paid · ${registrationFee}`,
+  );
+  const freeAction = pick(
+    language,
+    'Creează cont Free · gratuit',
+    'Create a free account',
+    'Créer un compte Free · gratuit',
+    'Free-Konto erstellen · kostenlos',
+    'Crear cuenta Free · gratis',
+    'Crea un account Free · gratuito',
+  );
   useEffect(() => {
     if (!member && !gateTracked.current) {
       gateTracked.current = true;
@@ -376,13 +374,34 @@ function CommentForm({
           {!member ? (
             <div className="comment-membership">
               <p>{membershipMessage}</p>
-              <a
-                className="primary-button"
-                href={withSiteLanguage(reader ? '/cont' : '/cont?mode=register', language)}
-                onClick={() => trackReading(reader ? 'paid_start' : 'signup_start', reader ? 'paid' : 'free', language)}
-              >
-                {membershipAction}
-              </a>
+              <div className="comment-membership-actions">
+                {reader?.role === 'free' ? (
+                  <a
+                    className="primary-button"
+                    href={withSiteLanguage('/cont#paid-option', language)}
+                    onClick={() => trackReading('paid_start', 'paid', language)}
+                  >
+                    {paidAction}
+                  </a>
+                ) : (
+                  <>
+                    <a
+                      className="primary-button"
+                      href={withSiteLanguage('/cont?mode=register', language)}
+                      onClick={() => trackReading('signup_start', 'free', language)}
+                    >
+                      {freeAction}
+                    </a>
+                    <a
+                      className="secondary-button"
+                      href={withSiteLanguage('/cont?mode=register#paid-option', language)}
+                      onClick={() => trackReading('paid_start', 'paid', language)}
+                    >
+                      {paidAction}
+                    </a>
+                  </>
+                )}
+              </div>
             </div>
           ) : (
             <>

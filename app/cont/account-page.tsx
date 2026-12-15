@@ -317,20 +317,22 @@ export default function AccountPage({
                 {reader.role === 'free' && <p>{t.active}</p>}
                 {reader.role === 'free' && (
                   <>
-                    <p>{t.paidOffer}</p>
-                    <p>{t.benefits}</p>
-                    {paymentAvailable ? (
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => void payFromProfile()}
-                        disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
-                      >
-                        {t.payment}
-                      </button>
-                    ) : (
-                      <p role="status">{t.paymentUnavailable}</p>
-                    )}
+                    <div id="paid-option" className="account-paid-option">
+                      <p>{t.paidOffer}</p>
+                      <p>{t.benefits}</p>
+                      {paymentAvailable ? (
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => void payFromProfile()}
+                          disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
+                        >
+                          {t.payment}
+                        </button>
+                      ) : (
+                        <p role="status">{t.paymentUnavailable}</p>
+                      )}
+                    </div>
                   </>
                 )}
                 {reader.role === 'paid' && <p>{member?.gift ? t.gift : t.paid}</p>}
@@ -384,7 +386,7 @@ export default function AccountPage({
                         <strong>{t.freePlan}</strong>
                         <p>{t.freeFeatures}</p>
                       </section>
-                      <section>
+                      <section id="paid-option">
                         <strong>{t.paidPlan} · 50 RON</strong>
                         <p>{t.paidOffer}</p>
                         <p>{t.benefits}</p>
