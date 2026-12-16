@@ -1,94 +1,59 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- A private, revalidated still from the server, without an image proxy. */
+/* eslint-disable @next/next/no-img-element -- Private, revalidated poster endpoint without an image proxy. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import { videoPosterPath } from '@/lib/video-types';
+import { poetioToneFor } from '@/lib/poetio-artwork';
 
-export default function VideoCover({ fileId }: { fileId: string }) {
-  const element = useRef<HTMLVideoElement>(null);
+export default function VideoCover({ fileId, title, theme }: { fileId: string; title: string; theme: string }) {
+  const poster = videoPosterPath(fileId);
+  const image = useRef<HTMLImageElement>(null);
   const [ready, setReady] = useState(false);
-  // A generated still is a few dozen kilobytes; the film's own first frame
-  // costs far more. Fall back to the film only where no still is available.
-  const [fromFilm, setFromFilm] = useState(false);
-  // The still may finish, or fail, before React attaches its handlers.
-  const still = useCallback((image: HTMLImageElement | null) => {
-    if (!image?.complete) return;
-    if (image.naturalWidth > 0) setReady(true);
-    else setFromFilm(true);
-  }, []);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const video = element.current;
-    if (!fromFilm || !video) return;
-    // Fetch only covers near the viewport. A tiny seek also reveals the first
-    // frame in browsers that otherwise keep the video blank until playback.
-    const load = () => {
-      video.src = `/api/video-files/${fileId}#t=0.001`;
-      video.load();
-    };
-    const observer =
-      typeof IntersectionObserver === 'undefined'
-        ? null
-        : new IntersectionObserver(
-            entries => {
-              if (entries.some(entry => entry.isIntersecting)) {
-                load();
-                observer?.disconnect();
-              }
-            },
-            { rootMargin: '200px' },
-          );
-    if (observer) observer.observe(video);
-    else load();
-    return () => {
-      observer?.disconnect();
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    };
-  }, [fileId, fromFilm]);
+    const element = image.current;
+    if (!element?.complete) return;
+    if (element.naturalWidth > 0) setReady(true);
+    else setFailed(true);
+  }, [poster]);
 
   return (
-    <span className={`video-cover${ready ? ' video-cover-ready' : ''}`} aria-hidden="true">
-      <span className="video-cover-brand">
-        Poetio<span>✳</span>
+    <span
+      className={`video-cover${ready ? ' video-cover-ready' : ''}${failed ? ' video-cover-fallback' : ''}`}
+      data-tone={poetioToneFor(`${theme} ${title}`)}
+      aria-hidden="true"
+    >
+      {ready && <img className="video-cover-backdrop" src={poster} alt="" />}
+      <img
+        ref={image}
+        className="video-cover-frame"
+        src={poster}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onLoad={() => {
+          setFailed(false);
+          setReady(true);
+        }}
+        onError={() => {
+          setReady(false);
+          setFailed(true);
+        }}
+      />
+      <span className="video-cover-art">
+        <span className="video-cover-copy">
+          <span className="video-cover-brand">
+            Poetio<span>✳</span>
+          </span>
+          {theme && <span className="video-cover-theme">{theme}</span>}
+          <strong>{title}</strong>
+        </span>
       </span>
-      {fromFilm ? (
-        <video
-          ref={element}
-          className="video-cover-frame"
-          muted
-          playsInline
-          preload="metadata"
-          tabIndex={-1}
-          onLoadedMetadata={event => {
-            const video = event.currentTarget;
-            if (video.currentTime === 0)
-              video.currentTime = Number.isFinite(video.duration) ? Math.min(0.001, video.duration / 2) : 0.001;
-          }}
-          onLoadedData={() => setReady(true)}
-          onSeeked={() => setReady(true)}
-          onError={() => setReady(false)}
-        />
-      ) : (
-        <img
-          ref={still}
-          className="video-cover-frame"
-          src={videoPosterPath(fileId)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onLoad={() => setReady(true)}
-          onError={() => {
-            setReady(false);
-            setFromFilm(true);
-          }}
-        />
-      )}
-      <span className="video-cover-watermark">Poetio ✳</span>
+      {ready && <span className="video-cover-watermark">Poetio ✳</span>}
       <span className="video-play">
-        <Play size={30} />
+        <Play size={26} fill="currentColor" />
       </span>
     </span>
   );

@@ -17,9 +17,10 @@ import VideoCover from './video-cover';
 import { ReaderComments } from '../poem-comments';
 import { commentCountLabel } from '@/lib/poem-comments';
 import { foldSearch } from '@/lib/search-normalization';
-import { languageName, videoLanguageSummary, videoThemeLabel } from '@/lib/video-metadata';
+import { videoThemeLabel } from '@/lib/video-metadata';
 import './video.css';
 import LegalLinks from '../legal-links';
+import VideoLanguageBadges from './video-language-badges';
 
 export default function VideoGallery({
   videos,
@@ -39,6 +40,9 @@ export default function VideoGallery({
   const [themeFilter, setThemeFilter] = useState('all');
   const [subtitleFilter, setSubtitleFilter] = useState('all');
   const [durationFilter, setDurationFilter] = useState('all');
+  const filterKey = [query, themeFilter, subtitleFilter, durationFilter].join('\u0000');
+  const [visibleState, setVisibleState] = useState({ filterKey: '', count: 6 });
+  const visibleCount = visibleState.filterKey === filterKey ? visibleState.count : 6;
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const trigger = useRef<HTMLButtonElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -66,6 +70,7 @@ export default function VideoGallery({
       if (durationFilter === 'long' && !(video.duration && video.duration > 240)) return false;
       return true;
     });
+  const visibleVideos = filteredVideos.slice(0, visibleCount);
   const availableSubtitleLanguages = [
     ...new Set(videos.filter(video => video.has_subtitles).map(video => video.subtitle_language)),
   ].sort();
@@ -354,84 +359,93 @@ export default function VideoGallery({
             </a>
           </div>
         ) : filteredVideos.length ? (
-          <div className="poem-grid video-grid">
-            {filteredVideos.map(({ video, index }, displayIndex) => (
-              <div key={video.id} className="collection-item">
-                <button
-                  className="poem-card video-card"
-                  onClick={event => {
-                    trigger.current = event.currentTarget;
-                    setActive(index);
-                  }}
-                  aria-label={`${pick(language, 'Redă', 'Play', 'Lire', 'Abspielen', 'Reproducir', 'Riproduci')}: ${video.title}${countLabel(video) ? ` · ${countLabel(video)}` : ''}`}
-                >
-                  <VideoCover key={video.file_id} fileId={video.file_id} />
-                  <span className="card-meta">
-                    <span>{String(displayIndex + 1).padStart(2, '0')}</span>
-                    <span>
-                      {clockTime(video.duration || 0)}{' '}
-                      {video.has_subtitles
-                        ? pick(
-                            language,
-                            'Subtitrare · ',
-                            'Subtitles · ',
-                            'Sous-titres · ',
-                            'Untertitel · ',
-                            'Subtítulos · ',
-                            'Sottotitoli · ',
-                          ) + languageName(video.subtitle_language, language)
-                        : pick(language, 'Video', 'Video', 'Vidéo', 'Video', 'Vídeo', 'Video')}
+          <>
+            <div className="poem-grid video-grid">
+              {visibleVideos.map(({ video, index }, displayIndex) => (
+                <div key={video.id} className="collection-item">
+                  <button
+                    className="poem-card video-card"
+                    onClick={event => {
+                      trigger.current = event.currentTarget;
+                      setActive(index);
+                    }}
+                    aria-label={`${pick(language, 'Redă', 'Play', 'Lire', 'Abspielen', 'Reproducir', 'Riproduci')}: ${video.title}${countLabel(video) ? ` · ${countLabel(video)}` : ''}`}
+                  >
+                    <VideoCover
+                      key={video.file_id}
+                      fileId={video.file_id}
+                      title={video.title}
+                      theme={video.themes[0] ? videoThemeLabel(video.themes[0], language) : ''}
+                    />
+                    <span className="card-meta">
+                      <span>{String(displayIndex + 1).padStart(2, '0')}</span>
+                      <span>{clockTime(video.duration || 0)}</span>
                     </span>
-                  </span>
-                  <span className="video-language-meta">
-                    {videoLanguageSummary(video, language, Boolean(video.has_subtitles))}
-                  </span>
-                  {video.themes.length > 0 && (
-                    <span className="video-theme-tags">
-                      <span className="sr-only">
-                        {pick(language, 'Teme:', 'Themes:', 'Thèmes :', 'Themen:', 'Temas:', 'Temi:')}
+                    <VideoLanguageBadges video={video} language={language} hasSubtitles={video.has_subtitles > 0} />
+                    {video.themes.length > 0 && (
+                      <span className="video-theme-tags">
+                        <span className="sr-only">
+                          {pick(language, 'Teme:', 'Themes:', 'Thèmes :', 'Themen:', 'Temas:', 'Temi:')}
+                        </span>
+                        {video.themes.map(theme => (
+                          <span key={theme}>{videoThemeLabel(theme, language)}</span>
+                        ))}
                       </span>
-                      {video.themes.map(theme => (
-                        <span key={theme}>{videoThemeLabel(theme, language)}</span>
-                      ))}
+                    )}
+                    <h2 lang={video.content_language}>{video.title}</h2>
+                    <p lang={catalogSummary(video, language) ? language : video.content_language}>
+                      {catalogSummary(video, language) ||
+                        video.description ||
+                        pick(
+                          language,
+                          'Deschide pentru a viziona.',
+                          'Open to watch.',
+                          'Ouvrir pour regarder.',
+                          'Zum Ansehen öffnen.',
+                          'Abrir para ver.',
+                          'Apri per guardare.',
+                        )}
+                    </p>
+                    <span className="card-bottom">
+                      <span>
+                        {video.author || 'Poetio'}
+                        {countLabel(video) && <span className="card-comment-count">{countLabel(video)}</span>}
+                      </span>
+                      <span aria-hidden="true">↗</span>
                     </span>
-                  )}
-                  <h2 lang={video.content_language}>{video.title}</h2>
-                  <p lang={catalogSummary(video, language) ? language : video.content_language}>
-                    {catalogSummary(video, language) ||
-                      video.description ||
-                      pick(
-                        language,
-                        'Deschide pentru a viziona.',
-                        'Open to watch.',
-                        'Ouvrir pour regarder.',
-                        'Zum Ansehen öffnen.',
-                        'Abrir para ver.',
-                        'Apri per guardare.',
-                      )}
-                  </p>
-                  <span className="card-bottom">
-                    <span>
-                      {video.author || 'Poetio'}
-                      {countLabel(video) && <span className="card-comment-count">{countLabel(video)}</span>}
-                    </span>
-                    <span aria-hidden="true">↗</span>
-                  </span>
-                </button>
-                <a className="content-page-link" href={withSiteLanguage(contentPath('video', video.id), language)}>
-                  {pick(
-                    language,
-                    'Pagina videoului ↗',
-                    'Video page ↗',
-                    'Page de la vidéo ↗',
-                    'Videoseite ↗',
-                    'Página del vídeo ↗',
-                    'Pagina del video ↗',
-                  )}
-                </a>
-              </div>
-            ))}
-          </div>
+                  </button>
+                  <a className="content-page-link" href={withSiteLanguage(contentPath('video', video.id), language)}>
+                    {pick(
+                      language,
+                      'Pagina videoului ↗',
+                      'Video page ↗',
+                      'Page de la vidéo ↗',
+                      'Videoseite ↗',
+                      'Página del vídeo ↗',
+                      'Pagina del video ↗',
+                    )}
+                  </a>
+                </div>
+              ))}
+            </div>
+            {filteredVideos.length > visibleCount && (
+              <button
+                type="button"
+                className="video-load-more secondary-button"
+                onClick={() => setVisibleState({ filterKey, count: visibleCount + 6 })}
+              >
+                {pick(
+                  language,
+                  `Arată încă ${Math.min(6, filteredVideos.length - visibleCount)} videoclipuri`,
+                  `Show ${Math.min(6, filteredVideos.length - visibleCount)} more videos`,
+                  `Afficher ${Math.min(6, filteredVideos.length - visibleCount)} vidéos supplémentaires`,
+                  `${Math.min(6, filteredVideos.length - visibleCount)} weitere Videos anzeigen`,
+                  `Mostrar ${Math.min(6, filteredVideos.length - visibleCount)} vídeos más`,
+                  `Mostra altri ${Math.min(6, filteredVideos.length - visibleCount)} video`,
+                )}
+              </button>
+            )}
+          </>
         ) : videos.length > 0 ? (
           <div className="collection-empty">
             <p>
@@ -542,9 +556,7 @@ export default function VideoGallery({
                   {current.title}
                 </DialogTitle>
                 {current.author && <p className="reader-author">{current.author}</p>}
-                <p className="video-language-meta">
-                  {videoLanguageSummary(current, language, Boolean(current.has_subtitles))}
-                </p>
+                <VideoLanguageBadges video={current} language={language} hasSubtitles={current.has_subtitles > 0} />
                 <VideoPlayer
                   key={`${current.id}:${current.file_id}`}
                   src={`/api/video-files/${current.file_id}`}

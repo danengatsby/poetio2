@@ -46,7 +46,7 @@ export default async function AuthorPage() {
         poems
           .filter(poem => poem.author === 'Dan Enache')
           .slice(0, 3)
-          .map(({ path, title }) => ({ path, title })),
+          .map(({ path, title, theme }) => ({ path, title, theme })),
       )
       .catch(() => []),
     listVideos(db, false)
@@ -59,9 +59,32 @@ export default async function AuthorPage() {
   return (
     <AuthorProfile
       choices={choices}
-      featuredVideo={featuredVideo ? { id: featuredVideo.id, title: featuredVideo.title } : undefined}
-      featuredBook={featuredBook ? { id: featuredBook.id, title: featuredBook.title } : undefined}
+      featuredVideo={
+        featuredVideo
+          ? {
+              id: featuredVideo.id,
+              title: featuredVideo.title,
+              file_id: featuredVideo.file_id,
+              themes: featuredVideo.themes,
+              content_language: featuredVideo.content_language,
+            }
+          : undefined
+      }
+      featuredBook={
+        featuredBook
+          ? {
+              id: featuredBook.id,
+              title: featuredBook.title,
+              author: featuredBook.author,
+              image_id: featuredBook.image_id,
+              image_2_id: featuredBook.image_2_id,
+              price_1: featuredBook.price_1,
+              price_2: featuredBook.price_2,
+            }
+          : undefined
+      }
       initialLanguage={language}
+      portrait={{ src: '/assets/dan-enache.jpg', width: 960, height: 960 }}
     />
   );
 }

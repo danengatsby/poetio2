@@ -5,8 +5,8 @@
   --text-muted: var(--muted-foreground);
   --line: var(--border);
   --tint: var(--secondary);
-  --serif: Georgia, 'Times New Roman', serif;
-  --sans: Arial, Helvetica, sans-serif;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Times New Roman', serif;
+  --sans: 'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -75,6 +75,10 @@ button {
   justify-content: space-between;
   border-bottom: 1px solid var(--ink);
   gap: 2rem;
+}
+.public-header .wordmark {
+  color: var(--ink);
+  font-size: clamp(1.7rem, 2.3vw, 2.15rem);
 }
 .wordmark {
   display: inline-flex;
@@ -403,14 +407,38 @@ h1 em {
   transform: translate(2px, -2px);
 }
 .closing {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: clamp(14rem, 27vw, 23rem);
   padding-block: 5.5rem 5rem;
+  overflow: hidden;
   text-align: center;
+  isolation: isolate;
+  color: #fff;
+  background: #17243b;
+}
+.closing::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #10213c9c, #10213c43 50%, #10213c9c), linear-gradient(#10213c33, #10213c85);
+  content: '';
+}
+.closing-art {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 52%;
 }
 .closing > span {
-  color: var(--blue);
+  color: #f0d7a8;
   font-size: 2.4rem;
   display: block;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
 }
 .closing p {
   font-family: var(--serif);
@@ -418,9 +446,10 @@ h1 em {
   line-height: 1.15;
   letter-spacing: -0.045em;
   margin: 0;
+  text-shadow: 0 2px 14px #08152bb3;
 }
 .closing em {
-  color: var(--blue);
+  color: #f0d7a8;
 }
 .site-footer {
   border-top: 1px solid var(--ink);
@@ -721,7 +750,8 @@ dialog[open] {
     gap: 0.5rem;
   }
   .closing {
-    padding-block: 3.5rem;
+    min-height: 15rem;
+    padding: 3rem 1rem;
   }
   .site-footer {
     flex-wrap: wrap;

@@ -22,11 +22,11 @@
 
 :root {
   color-scheme: light;
-  --primary-hover: #1b2d8d;
+  --primary-hover: #1b2d59;
   --secondary-muted: #4f5b8e;
-  --secondary-border: #cdd2e5;
-  --selection-background: #d8ddff;
-  --selection-foreground: #112285;
+  --secondary-border: #d8d1c5;
+  --selection-background: #dce4ef;
+  --selection-foreground: #1b315c;
   --success-background: #e8f1ed;
   --success-border: #bed5c6;
   --success-foreground: #204d36;
@@ -34,24 +34,24 @@
   --error-border: #e7b9ac;
   --error-foreground: #87351d;
   --warning-foreground: #916100;
-  --background: #fcfcfa;
-  --foreground: #202421;
-  --card: #ffffff;
-  --card-foreground: #202421;
-  --popover: #fcfcfa;
-  --popover-foreground: #202421;
-  --primary: #243ebc;
+  --background: #fbf8f2;
+  --foreground: #24231f;
+  --card: #fffdf8;
+  --card-foreground: #24231f;
+  --popover: #fbf8f2;
+  --popover-foreground: #24231f;
+  --primary: #263d76;
   --primary-foreground: #ffffff;
-  --secondary: #eef0f9;
-  --secondary-foreground: #1c2b69;
-  --muted: #f1f3f7;
-  --muted-foreground: #666962;
-  --accent: #eef0f9;
-  --accent-foreground: #243ebc;
+  --secondary: #f0eee7;
+  --secondary-foreground: #263453;
+  --muted: #f2efe8;
+  --muted-foreground: #67645d;
+  --accent: #f0eee7;
+  --accent-foreground: #263d76;
   --destructive: #9b342f;
-  --border: #d9ddd6;
+  --border: #ded9ce;
   --input: #bfc5cd;
-  --ring: #243ebc;
+  --ring: #263d76;
   --chart-1: #f54900;
   --chart-2: #009689;
   --chart-3: #104e64;
@@ -104,7 +104,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans: 'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
 
@@ -153,5 +153,5 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
 }

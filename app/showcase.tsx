@@ -1,6 +1,7 @@
 'use client';
 // GET navigation keeps the reading selection in the URL.
 import RelatedLinks from '@/app/related-links';
+import Image from 'next/image';
 import type { Suggestion } from '@/db/related-reading';
 import { useEffect, useRef, useState } from 'react';
 import { collectionHref, collectionPageHref, POEM_PAGE_SIZE, type PoemCollection } from '@/lib/poem-collection';
@@ -15,6 +16,7 @@ import CollectionMenu from './collection-menu';
 import ReadingTools, { Verses } from './reading-tools';
 import { trackReading } from './visit-tracker';
 import { playlists, resultCount, type Discovery } from '@/lib/discovery';
+import { poetioArtworkFor } from '@/lib/poetio-artwork';
 import { foldSearch } from '@/lib/search-normalization';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
@@ -74,7 +76,6 @@ export default function Showcase({
     sourceLanguage: 'all' as const,
     audioOnly: false,
   };
-  const dailyHref = explore.daily ? collectionHref(discoveryFilters, 1, poemRef(explore.daily)) : undefined;
   const audioHref = collectionHref({ ...discoveryFilters, audioOnly: true });
   const moodShortcuts = [
     pick(language, 'iubire', 'love', 'amour', 'Liebe', 'amor', 'amore'),
@@ -112,6 +113,57 @@ export default function Showcase({
     return () => window.removeEventListener('popstate', restore);
   }, [initialPoem]);
   const current = selected?.id;
+  const excerpt = selected?.content
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .join('\n');
+  const selectedArtwork = selected ? poetioArtworkFor(`${selected.theme || ''} ${selected.title}`) : undefined;
+  const selectedIsDaily = Boolean(selected && explore.daily?.id === selected.id);
+  const curatedPlaylists = playlists.map(item => {
+    const artwork =
+      item.id === 'amintiri'
+        ? poetioArtworkFor('memorie')
+        : poetioArtworkFor(item.id === 'noapte' ? 'noapte stele' : 'iubire primavara');
+    const description =
+      item.id === 'iubire'
+        ? pick(
+            language,
+            'Versuri despre întâlnire, dor și apropiere.',
+            'Verses about meeting, longing and closeness.',
+            'Des vers sur la rencontre, le désir et la proximité.',
+            'Verse über Begegnung, Sehnsucht und Nähe.',
+            'Versos sobre encuentros, anhelo y cercanía.',
+            'Versi su incontri, desiderio e vicinanza.',
+          )
+        : item.id === 'noapte'
+          ? pick(
+              language,
+              'Poeme pentru orele târzii și gândurile care rămân.',
+              'Poems for late hours and thoughts that stay.',
+              'Des poèmes pour les heures tardives et les pensées qui restent.',
+              'Gedichte für späte Stunden und bleibende Gedanken.',
+              'Poemas para las horas tardías y los pensamientos que permanecen.',
+              'Poesie per le ore tarde e i pensieri che restano.',
+            )
+          : pick(
+              language,
+              'Amintiri, timp și locurile în care ne întoarcem.',
+              'Memory, time and the places we return to.',
+              'Mémoire, temps et lieux où l’on revient.',
+              'Erinnerung, Zeit und Orte, zu denen wir zurückkehren.',
+              'Memoria, tiempo y lugares a los que volvemos.',
+              'Memoria, tempo e luoghi in cui torniamo.',
+            );
+    return {
+      id: item.id,
+      label: item.label(language),
+      description,
+      href: collectionHref({ ...discoveryFilters, playlist: item.id }),
+      artwork,
+    };
+  });
   const titles = new Map(explore.titles.map(t => [t.id, t]));
   const sequence = !titles.size ? poems : (collection.sequence?.flatMap(id => titles.get(id) ?? []) ?? explore.titles);
   const position = sequence.findIndex(item => item.id === current);
@@ -193,86 +245,128 @@ export default function Showcase({
       <main id="main" lang={language}>
         <section id="collection" className="collection shell" aria-label={copy.poems}>
           <p className="collection-page-label">{copy.poems}</p>
-          {!filtered && (
-            <div className="collection-entry">
-              <p>
-                {pick(
-                  language,
-                  'Citește, ascultă sau găsește un poem după starea ta.',
-                  'Read, listen, or find a poem for your mood.',
-                  'Lisez, écoutez ou trouvez un poème selon votre humeur.',
-                  'Lies, hör zu oder finde ein Gedicht für deine Stimmung.',
-                  'Lee, escucha o encuentra un poema según tu ánimo.',
-                  'Leggi, ascolta o trova una poesia secondo il tuo umore.',
+          {!filtered && selected && selectedArtwork && (
+            <section className="collection-opening" aria-label={copy.poems}>
+              <div className={`collection-feature-art tone-${selectedArtwork.tone}`}>
+                <Image src={selectedArtwork.src} alt="" fill sizes="(max-width:760px) 100vw, 42vw" priority />
+                <span className="collection-feature-mark" aria-hidden="true">
+                  ✳
+                </span>
+                <span className="collection-feature-caption" lang={selected.language}>
+                  Poetio · {selected.theme || copy.poems}
+                </span>
+              </div>
+              <div className="collection-feature-copy">
+                <p className="eyebrow">
+                  {selectedIsDaily
+                    ? pick(
+                        language,
+                        'Poemul zilei',
+                        'Poem of the day',
+                        'Poème du jour',
+                        'Gedicht des Tages',
+                        'Poema del día',
+                        'Poesia del giorno',
+                      )
+                    : pick(
+                        language,
+                        'O lectură pentru acum',
+                        'A poem for now',
+                        'Un poème à lire',
+                        'Ein Gedicht für jetzt',
+                        'Un poema para ahora',
+                        'Una poesia per adesso',
+                      )}
+                </p>
+                {selected.theme && <p className="feature-theme">{selected.theme}</p>}
+                <h2 lang={selected.language}>{selected.title}</h2>
+                {excerpt && (
+                  <p className="collection-feature-excerpt" lang={selected.language}>
+                    {excerpt}
+                  </p>
                 )}
-              </p>
-              <nav
-                aria-label={pick(
-                  language,
-                  'Alege de unde începi',
-                  'Choose where to start',
-                  'Choisissez par où commencer',
-                  'Wähle deinen Einstieg',
-                  'Elige por dónde empezar',
-                  'Scegli da dove iniziare',
-                )}
-              >
-                {dailyHref && (
-                  <a className="collection-entry-primary" href={dailyHref}>
+                <nav
+                  className="collection-feature-actions"
+                  aria-label={pick(
+                    language,
+                    'Acțiuni pentru poem',
+                    'Poem actions',
+                    'Actions du poème',
+                    'Gedichtaktionen',
+                    'Acciones del poema',
+                    'Azioni per la poesia',
+                  )}
+                >
+                  <a className="feature-action-primary" href="#selected-poem">
                     {pick(
                       language,
-                      'Citește poemul zilei',
-                      'Read the poem of the day',
-                      'Lire le poème du jour',
-                      'Das Gedicht des Tages lesen',
-                      'Lee el poema del día',
-                      'Leggi la poesia del giorno',
+                      'Citește poemul',
+                      'Read the poem',
+                      'Lire le poème',
+                      'Gedicht lesen',
+                      'Leer el poema',
+                      'Leggi la poesia',
                     )}
                   </a>
-                )}
-                <a href={audioHref}>
-                  {pick(
-                    language,
-                    'Poeme cu audio',
-                    'Poems with audio',
-                    'Poèmes en audio',
-                    'Gedichte zum Anhören',
-                    'Poemas con audio',
-                    'Poesie con audio',
+                  {recording?.id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document.querySelector<HTMLButtonElement>('#selected-poem .poem-audio-toggle')?.click();
+                        document
+                          .getElementById('selected-poem')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    >
+                      {pick(language, 'Ascultă', 'Listen', 'Écouter', 'Anhören', 'Escuchar', 'Ascolta')}{' '}
+                      <span aria-hidden="true">▶</span>
+                    </button>
+                  ) : (
+                    <a href={audioHref}>
+                      {pick(
+                        language,
+                        'Liste audio',
+                        'Audio lists',
+                        'Listes audio',
+                        'Hörlisten',
+                        'Listas de audio',
+                        'Liste audio',
+                      )}
+                    </a>
                   )}
-                </a>
-                <a href="#mood-shortcuts">
-                  {pick(
-                    language,
-                    'Răsfoiește după stare',
-                    'Browse by mood',
-                    'Parcourir par humeur',
-                    'Nach Stimmung stöbern',
-                    'Explora por estado de ánimo',
-                    'Sfoglia per stato d’animo',
-                  )}
-                </a>
-              </nav>
-              <nav
-                className="collection-mood-shortcuts"
-                id="mood-shortcuts"
-                aria-label={pick(
-                  language,
-                  'Poeme după stare',
-                  'Poems by mood',
-                  'Poèmes par humeur',
-                  'Gedichte nach Stimmung',
-                  'Poemas por estado de ánimo',
-                  'Poesie per stato d’animo',
-                )}
-              >
-                {moodShortcuts.map(({ mood, href }) => (
-                  <a key={mood} href={href}>
-                    {mood}
+                  <a href="#mood-shortcuts">
+                    {pick(
+                      language,
+                      'Răsfoiește după stare',
+                      'Browse by mood',
+                      'Parcourir par humeur',
+                      'Nach Stimmung stöbern',
+                      'Explorar por estado de ánimo',
+                      'Sfoglia per stato d’animo',
+                    )}
                   </a>
-                ))}
-              </nav>
-            </div>
+                </nav>
+                <nav
+                  className="collection-mood-shortcuts"
+                  id="mood-shortcuts"
+                  aria-label={pick(
+                    language,
+                    'Poeme după stare',
+                    'Poems by mood',
+                    'Poèmes par humeur',
+                    'Gedichte nach Stimmung',
+                    'Poemas por estado de ánimo',
+                    'Poesie per stato d’animo',
+                  )}
+                >
+                  {moodShortcuts.map(({ mood, href }) => (
+                    <a key={mood} href={href}>
+                      {mood}
+                    </a>
+                  ))}
+                </nav>
+              </div>
+            </section>
           )}
           <div className="collection-reader" id="collection-reader">
             <aside className="collection-sidebar" data-filtered={filtered} data-reading={reading}>
@@ -774,9 +868,89 @@ export default function Showcase({
               </div>
             )}
           </div>
+          {!filtered && curatedPlaylists.length > 0 && (
+            <section className="curated-collections" aria-labelledby="curated-collections-title">
+              <div className="curated-heading">
+                <div>
+                  <p className="eyebrow">
+                    {pick(
+                      language,
+                      'Răsfoire editorială',
+                      'Curated reading',
+                      'Sélection éditoriale',
+                      'Leseauswahl',
+                      'Selección editorial',
+                      'Letture selezionate',
+                    )}
+                  </p>
+                  <h2 id="curated-collections-title">
+                    {pick(
+                      language,
+                      'Colecții alese',
+                      'Selected collections',
+                      'Collections choisies',
+                      'Ausgewählte Sammlungen',
+                      'Colecciones seleccionadas',
+                      'Raccolte scelte',
+                    )}
+                  </h2>
+                </div>
+                <p>
+                  {pick(
+                    language,
+                    'Intră într-o temă și urmează versurile.',
+                    'Enter a theme and follow the poems.',
+                    'Entrez dans un thème et suivez les poèmes.',
+                    'Entdecke ein Thema und folge den Gedichten.',
+                    'Entra en un tema y sigue los poemas.',
+                    'Entra in un tema e segui le poesie.',
+                  )}
+                </p>
+              </div>
+              <div className="curated-grid">
+                {curatedPlaylists.map(item => (
+                  <a className={`curated-card tone-${item.artwork.tone}`} key={item.id} href={item.href}>
+                    <span className="curated-art">
+                      <Image src={item.artwork.src} alt="" fill sizes="(max-width:760px) 82vw, 28vw" loading="lazy" />
+                      <span className="curated-mark" aria-hidden="true">
+                        ✳
+                      </span>
+                    </span>
+                    <span className="curated-copy">
+                      <span className="eyebrow">
+                        {pick(language, 'Colecție', 'Collection', 'Collection', 'Sammlung', 'Colección', 'Raccolta')}
+                      </span>
+                      <strong>{item.label}</strong>
+                      <span>{item.description}</span>
+                      <span className="curated-open">
+                        {pick(
+                          language,
+                          'Deschide selecția',
+                          'Explore collection',
+                          'Découvrir la collection',
+                          'Sammlung öffnen',
+                          'Ver colección',
+                          'Apri la raccolta',
+                        )}{' '}
+                        ↗
+                      </span>
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
           {pagination}
         </section>
         <div className="closing shell">
+          <Image
+            className="closing-art"
+            src="/assets/poetio-balloons.png"
+            alt=""
+            fill
+            sizes="(max-width:760px) 100vw, 1320px"
+            loading="lazy"
+          />
           <span aria-hidden="true">✳</span>
           <p>
             {copy.closing}

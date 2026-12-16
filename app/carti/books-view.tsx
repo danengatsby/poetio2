@@ -201,12 +201,12 @@ export default function BooksView({
                         >
                           {pick(
                             language,
-                            'Cumpără cartea tipărită',
-                            'Buy the printed book',
-                            'Acheter le livre imprimé',
-                            'Gedrucktes Buch kaufen',
-                            'Comprar el libro impreso',
-                            'Acquista il libro stampato',
+                            'Cumpără ediția tipărită',
+                            'Buy print edition',
+                            'Acheter l’édition imprimée',
+                            'Druckausgabe kaufen',
+                            'Comprar la edición impresa',
+                            'Acquista l’edizione stampata',
                           )}
                           {' · '}
                           {formatBookPrice(item.offer.price, language)}

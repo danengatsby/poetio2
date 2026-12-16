@@ -114,7 +114,6 @@ export default function SiteHeader({
       <LanguageSelector language={language} onChange={onLanguageChange} compact />
       {/* Phones get one compact menu in place of the six buttons; CSS hides it on wider screens. */}
       <label className="site-language-mobile">
-        <span>{pick(language, 'Site', 'Site', 'Site', 'Website', 'Sitio', 'Sito')}</span>
         <select
           className="site-language-select"
           value={language}

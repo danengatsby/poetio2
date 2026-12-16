@@ -625,6 +625,19 @@
 .library-actions .book-read-link:hover {
   text-decoration: none;
 }
+.library-actions .book-read-link.primary-button {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.library-actions .book-read-link.primary-button:hover {
+  background: var(--primary-hover);
+}
+.library-actions .book-read-link.secondary-button {
+  background: var(--paper);
+  color: var(--ink);
+}
 
 /* Phones: the header already names the site, so the banner stays on the home page only. */
 @media (max-width: 760px) {
@@ -676,5 +689,39 @@
 @media (max-width: 760px) {
   .book-grid.poem-grid {
     grid-template-columns: 1fr;
+  }
+  .book-grid .book-card {
+    display: flex;
+    align-items: stretch;
+    padding-block: 1.4rem 1.65rem;
+  }
+  .book-grid .book-card .book-kind {
+    order: 0;
+    margin-bottom: 0.45rem;
+  }
+  .book-grid .book-card .book-covers {
+    order: 1;
+    width: min(100%, 19rem);
+    max-width: 19rem;
+    margin: 0 auto 1.2rem;
+  }
+  .book-grid .book-card > h2 {
+    order: 2;
+    width: 100%;
+    margin-bottom: 0.8rem;
+  }
+  .book-grid .book-card .library-actions {
+    order: 3;
+    width: 100%;
+  }
+  .book-grid .book-card > p {
+    order: 4;
+  }
+  .book-grid .book-card .card-bottom {
+    order: 5;
+  }
+  .library-actions .book-read-link {
+    min-height: 48px;
+    padding: 0.65rem 0.8rem;
   }
 }

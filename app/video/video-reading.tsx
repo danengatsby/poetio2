@@ -3,7 +3,8 @@ import type { Video } from '@/lib/video-types';
 import type { SiteLanguage } from '@/lib/poem-types';
 import VideoPlayer from './video-player';
 import { pick } from '@/lib/site-language';
-import { videoLanguageSummary, videoThemeLabel } from '@/lib/video-metadata';
+import { videoThemeLabel } from '@/lib/video-metadata';
+import VideoLanguageBadges from './video-language-badges';
 export default function VideoReading({
   video,
   src,
@@ -39,7 +40,7 @@ export default function VideoReading({
           pick(language, 'Fără titlu', 'Untitled', 'Sans titre', 'Ohne Titel', 'Sin título', 'Senza titolo')}
       </h1>
       {video.author && <p className="reader-author">{video.author}</p>}
-      <p className="video-language-meta">{videoLanguageSummary(video, language, Boolean(video.subtitle_text))}</p>
+      <VideoLanguageBadges video={video} language={language} hasSubtitles={Boolean(video.subtitle_text)} />
       {themes.length > 0 && (
         <p className="video-detail-themes">
           <strong>{pick(language, 'Teme', 'Themes', 'Thèmes', 'Themen', 'Temas', 'Temi')}:</strong>{' '}

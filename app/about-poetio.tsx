@@ -52,7 +52,7 @@ const copy = {
 
 type AboutPoetioProps = {
   language: SiteLanguage;
-  portrait: { src: string; width: number; height: number };
+  portrait?: { src: string; width: number; height: number };
 };
 
 export default function AboutPoetio({ language, portrait }: AboutPoetioProps) {
@@ -68,19 +68,26 @@ export default function AboutPoetio({ language, portrait }: AboutPoetioProps) {
   ));
 
   return (
-    <section id="about" className="about-poetio shell" aria-labelledby="about-title" lang={language}>
-      <div className="about-portrait">
-        <Image
-          src={portrait.src}
-          alt={text.portrait}
-          width={portrait.width}
-          height={portrait.height}
-          loading="eager"
-          decoding="async"
-          fetchPriority="high"
-          unoptimized
-        />
-      </div>
+    <section
+      id="about"
+      className={`about-poetio shell${portrait ? '' : ' about-poetio-text'}`}
+      aria-labelledby="about-title"
+      lang={language}
+    >
+      {portrait && (
+        <div className="about-portrait">
+          <Image
+            src={portrait.src}
+            alt={text.portrait}
+            width={portrait.width}
+            height={portrait.height}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            unoptimized
+          />
+        </div>
+      )}
       <article className="about-story">
         <div className="about-content">
           <h2 id="about-title">{text.biography}</h2>

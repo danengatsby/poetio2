@@ -5,6 +5,12 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, rememberSiteLanguage, siteCopy, withSiteLanguage } from '@/lib/site-language';
+import Image from 'next/image';
+import type { CoverBook } from '@/app/carti/book-covers';
+import BookCovers from '@/app/carti/book-covers';
+import VideoCover from '@/app/video/video-cover';
+import { poetioArtworkFor } from '@/lib/poetio-artwork';
+import { videoThemeLabel } from '@/lib/video-metadata';
 import AboutPoetio from '../about-poetio';
 import SiteHeader from '../site-header';
 import { ReaderComments } from '../poem-comments';
@@ -15,11 +21,13 @@ export default function AuthorProfile({
   choices,
   featuredVideo,
   featuredBook,
+  portrait,
 }: {
   initialLanguage: SiteLanguage;
-  choices: { path: string; title: string }[];
-  featuredVideo?: { id: string; title: string };
-  featuredBook?: { id: string; title: string };
+  choices: { path: string; title: string; theme?: string }[];
+  featuredVideo?: { id: string; title: string; file_id: string; themes: string[]; content_language: SiteLanguage };
+  featuredBook?: CoverBook;
+  portrait: { src: string; width: number; height: number };
 }) {
   const [language, setLanguage] = useState(initialLanguage);
   const router = useRouter();
@@ -59,26 +67,76 @@ export default function AuthorProfile({
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} authorPage />
       <main id="main" lang={language}>
-        <section className="intro shell" aria-labelledby="page-title">
-          <p className="eyebrow">{copy.author}</p>
-          <h1 id="page-title">Dan Enache</h1>
-          <p className="author-intro">
-            {pick(
-              language,
-              'Dan Enache scrie despre iubire, memorie și vis. Pe Poetio îi poți citi poemele, le poți asculta sau poți deschide un volum întreg.',
-              'Dan Enache writes about love, memory and dreams. Read or listen to a poem, or open a whole book.',
-              'Dan Enache écrit sur l’amour, la mémoire et le rêve. Lis ou écoute un poème, ou ouvre un livre.',
-              'Dan Enache schreibt über Liebe, Erinnerung und Träume. Lies ein Gedicht, hör es dir an oder öffne ein Buch.',
-              'Dan Enache escribe sobre el amor, la memoria y los sueños. Lee o escucha un poema o abre un libro.',
-              'Dan Enache scrive di amore, memoria e sogni. Leggi o ascolta una poesia oppure apri un libro.',
-            )}
-          </p>
+        <section className="author-hero shell" aria-labelledby="page-title">
+          <div className="author-portrait-frame">
+            <Image
+              src={portrait.src}
+              alt={pick(
+                language,
+                'Portretul lui Dan Enache',
+                'Portrait of Dan Enache',
+                'Portrait de Dan Enache',
+                'Porträt von Dan Enache',
+                'Retrato de Dan Enache',
+                'Ritratto di Dan Enache',
+              )}
+              width={portrait.width}
+              height={portrait.height}
+              sizes="(max-width:760px) 100vw, 42vw"
+              priority
+              unoptimized
+            />
+            <span className="author-portrait-mark" aria-hidden="true">
+              ✳
+            </span>
+          </div>
+          <div className="author-hero-copy">
+            <p className="eyebrow">{copy.author} · Poetio</p>
+            <h1 id="page-title">Dan Enache</h1>
+            <p className="author-intro">
+              {pick(
+                language,
+                'Dan Enache scrie despre iubire, memorie și vis. Pe Poetio îi poți citi poemele, le poți asculta sau poți deschide un volum întreg.',
+                'Dan Enache writes about love, memory and dreams. Read or listen to a poem, or open a whole book.',
+                'Dan Enache écrit sur l’amour, la mémoire et le rêve. Lis ou écoute un poème, ou ouvre un livre.',
+                'Dan Enache schreibt über Liebe, Erinnerung und Träume. Lies ein Gedicht, hör es dir an oder öffne ein Buch.',
+                'Dan Enache escribe sobre el amor, la memoria y los sueños. Lee o escucha un poema o abre un libro.',
+                'Dan Enache scrive di amore, memoria e sogni. Leggi o ascolta una poesia oppure apri un libro.',
+              )}
+            </p>
+            <a className="author-hero-link" href="#author-work-title">
+              {pick(
+                language,
+                'Descoperă lucrările',
+                'Explore selected works',
+                'Découvrir les œuvres',
+                'Werke entdecken',
+                'Explorar las obras',
+                'Scopri le opere',
+              )}{' '}
+              <span aria-hidden="true">↓</span>
+            </a>
+          </div>
         </section>
         <section className="author-work-section shell" aria-labelledby="author-work-title">
           <h2 id="author-work-title">{worksTitle}</h2>
           <div className="author-work-grid">
             {choices.map(item => (
               <a className="author-work-card" key={item.path} href={withSiteLanguage(item.path, language)}>
+                <span
+                  className={`author-work-media tone-${poetioArtworkFor(`${item.theme || ''} ${item.title}`).tone}`}
+                >
+                  <Image
+                    src={poetioArtworkFor(`${item.theme || ''} ${item.title}`).src}
+                    alt=""
+                    fill
+                    sizes="(max-width:760px) 40vw, 27vw"
+                    loading="lazy"
+                  />
+                  <span className="author-work-mark" aria-hidden="true">
+                    ✳
+                  </span>
+                </span>
                 <span className="author-work-kind">{poemType}</span>
                 <strong>{item.title}</strong>
                 <span className="author-work-open">{openLabel} ↗</span>
@@ -88,8 +146,21 @@ export default function AuthorProfile({
               className="author-work-card"
               href={withSiteLanguage(featuredVideo ? `/video/${featuredVideo.id}` : '/video', language)}
             >
+              {featuredVideo ? (
+                <span className="author-work-media">
+                  <VideoCover
+                    fileId={featuredVideo.file_id}
+                    title={featuredVideo.title}
+                    theme={featuredVideo.themes.map(theme => videoThemeLabel(theme, language)).join(' · ')}
+                  />
+                </span>
+              ) : (
+                <span className="author-work-media author-work-illustration tone-dusk" aria-hidden="true">
+                  ✳
+                </span>
+              )}
               <span className="author-work-kind">{videoType}</span>
-              <strong>
+              <strong lang={featuredVideo?.content_language}>
                 {featuredVideo?.title ||
                   pick(
                     language,
@@ -107,6 +178,15 @@ export default function AuthorProfile({
               className="author-work-card"
               href={withSiteLanguage(featuredBook ? `/carti/${featuredBook.id}` : '/carti', language)}
             >
+              {featuredBook ? (
+                <div className="author-work-media author-book-media">
+                  <BookCovers book={featuredBook} language={language} compact saleLinks={false} />
+                </div>
+              ) : (
+                <span className="author-work-media author-work-illustration tone-paper" aria-hidden="true">
+                  Poetio✳
+                </span>
+              )}
               <span className="author-work-kind">{bookType}</span>
               <strong>
                 {featuredBook?.title ||
@@ -124,7 +204,7 @@ export default function AuthorProfile({
             </a>
           </div>
         </section>
-        <AboutPoetio language={language} portrait={{ src: '/assets/dan-enache.jpg', width: 960, height: 960 }} />
+        <AboutPoetio language={language} />
         <div className="about-comments shell">
           <ReaderComments
             endpoint="/api/about/comments"
