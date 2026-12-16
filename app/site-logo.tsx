@@ -1,4 +1,4 @@
-+/* eslint-disable @next/next/no-img-element -- Build-time WebP variants with native responsive selection. */
+/* eslint-disable @next/next/no-img-element -- Build-time WebP variants with native responsive selection. */
 import { responsiveImage } from '@/lib/responsive-images';
 
 export default function SiteLogo() {
