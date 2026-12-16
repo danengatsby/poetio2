@@ -113,12 +113,6 @@ export default function Showcase({
     return () => window.removeEventListener('popstate', restore);
   }, [initialPoem]);
   const current = selected?.id;
-  const excerpt = selected?.content
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean)
-    .slice(0, 4)
-    .join('\n');
   const selectedArtwork = selected ? poetioArtworkFor(`${selected.theme || ''} ${selected.title}`) : undefined;
   const selectedIsDaily = Boolean(selected && explore.daily?.id === selected.id);
   const curatedPlaylists = playlists.map(item => {
@@ -280,11 +274,6 @@ export default function Showcase({
                 </p>
                 {selected.theme && <p className="feature-theme">{selected.theme}</p>}
                 <h2 lang={selected.language}>{selected.title}</h2>
-                {excerpt && (
-                  <p className="collection-feature-excerpt" lang={selected.language}>
-                    {excerpt}
-                  </p>
-                )}
                 <nav
                   className="collection-feature-actions"
                   aria-label={pick(

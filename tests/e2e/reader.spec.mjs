@@ -219,7 +219,7 @@ test('the public reader shows nine poems at a time and returns to the same first
   await expect(links).toHaveCount(9);
   const first = await poemIds(page);
   const top = page.locator('.collection-sidebar .collection-pagination');
-  const bottom = page.locator('.collection-reader + .collection-pagination');
+  const bottom = page.locator('#collection > .collection-pagination');
   await expect(top.locator('[aria-current=page]')).toHaveText(await bottom.locator('[aria-current=page]').innerText());
   await top.locator('[rel=next]').click();
   await expect(page.locator('.collection-results')).toHaveText(/^10–/);
