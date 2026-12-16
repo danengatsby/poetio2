@@ -166,7 +166,6 @@ export default function SiteHeader({
               </a>
             )}
             {!booksPage && !videoPage && !authorPage && !otherPage && <ReaderOptions language={language} />}
-            <a href={withSiteLanguage('/feed.xml', language)}>Poetio RSS</a>
           </div>
         </details>
       </div>
