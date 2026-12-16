@@ -701,8 +701,8 @@
   }
   .book-grid .book-card .book-covers {
     order: 1;
-    width: min(100%, 19rem);
-    max-width: 19rem;
+    width: min(100%, 14rem);
+    max-width: 14rem;
     margin: 0 auto 1.2rem;
   }
   .book-grid .book-card > h2 {

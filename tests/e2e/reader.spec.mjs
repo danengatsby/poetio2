@@ -214,7 +214,7 @@ test('choosing a title updates the highlighted item and the single reading panel
 test('the public reader shows nine poems at a time and returns to the same first page', async ({ page }) => {
   await page.goto('/');
   const links = page.locator('.collection-titles [data-poem-id]');
-  const image = page.locator('img.homepage-logo');
+  const image = page.locator('.collection-feature-art img');
   await expect(image).toBeInViewport();
   await expect(links).toHaveCount(9);
   const first = await poemIds(page);

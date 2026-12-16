@@ -300,12 +300,12 @@ export default function Showcase({
                   <a className="feature-action-primary" href="#selected-poem">
                     {pick(
                       language,
-                      'Citește poemul',
-                      'Read the poem',
-                      'Lire le poème',
-                      'Gedicht lesen',
-                      'Leer el poema',
-                      'Leggi la poesia',
+                      'Deschide poemul',
+                      'Open the poem',
+                      'Ouvrir le poème',
+                      'Gedicht öffnen',
+                      'Abrir el poema',
+                      'Apri la poesia',
                     )}
                   </a>
                   {recording?.id ? (
@@ -334,17 +334,6 @@ export default function Showcase({
                       )}
                     </a>
                   )}
-                  <a href="#mood-shortcuts">
-                    {pick(
-                      language,
-                      'Răsfoiește după stare',
-                      'Browse by mood',
-                      'Parcourir par humeur',
-                      'Nach Stimmung stöbern',
-                      'Explorar por estado de ánimo',
-                      'Sfoglia per stato d’animo',
-                    )}
-                  </a>
                 </nav>
                 <nav
                   className="collection-mood-shortcuts"
