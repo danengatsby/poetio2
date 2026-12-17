@@ -45,6 +45,15 @@
   font-size: 0.9rem;
   line-height: 1.55;
 }
+.comment-membership-benefits {
+  display: grid;
+  gap: 0.2rem;
+  margin: -0.35rem 0 0;
+  padding-inline-start: 1.2rem;
+  color: var(--secondary-foreground);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
 .comment-membership .primary-button {
   min-height: 42px;
   padding-block: 0.55rem;

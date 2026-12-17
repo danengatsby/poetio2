@@ -198,12 +198,42 @@ function CommentForm({
   const gateTracked = useRef(false);
   const membershipMessage = pick(
     language,
-    `Comentariile sunt incluse în Paid: ${registrationFee} o singură dată, fără reînnoire automată. Contul Free rămâne gratuit.`,
-    `Comments are included with Paid: ${registrationFee} once, with no automatic renewal. Free remains free.`,
-    `Les commentaires sont inclus avec Paid : ${registrationFee} une seule fois, sans renouvellement automatique. Free reste gratuit.`,
-    `Kommentare sind in Paid enthalten: ${registrationFee} einmalig, ohne automatische Verlängerung. Free bleibt kostenlos.`,
-    `Los comentarios están incluidos en Paid: ${registrationFee} una sola vez, sin renovación automática. Free sigue siendo gratis.`,
-    `I commenti sono inclusi in Paid: ${registrationFee} una sola volta, senza rinnovo automatico. Free resta gratuito.`,
+    `Paid costă ${registrationFee} o singură dată, fără reînnoire automată. Include:`,
+    `Paid costs ${registrationFee} once, with no automatic renewal. It includes:`,
+    `Paid coûte ${registrationFee} en un seul paiement, sans renouvellement automatique. Il comprend :`,
+    `Paid kostet einmalig ${registrationFee}, ohne automatische Verlängerung. Enthalten sind:`,
+    `Paid cuesta ${registrationFee} una sola vez, sin renovación automática. Incluye:`,
+    `Paid costa ${registrationFee} una sola volta, senza rinnovo automatico. Include:`,
+  );
+  const membershipBenefits = [
+    pick(language, 'Comentarii', 'Comments', 'Commentaires', 'Kommentare', 'Comentarios', 'Commenti'),
+    pick(
+      language,
+      'Biblioteca exclusivă',
+      'Exclusive library',
+      'Bibliothèque exclusive',
+      'Exklusive Bibliothek',
+      'Biblioteca exclusiva',
+      'Biblioteca esclusiva',
+    ),
+    pick(
+      language,
+      'Liste audio personale',
+      'Personal audio playlists',
+      'Playlists audio personnelles',
+      'Persönliche Audio-Playlists',
+      'Listas personales de audio',
+      'Playlist audio personali',
+    ),
+  ];
+  const freeMessage = pick(
+    language,
+    'Contul Free rămâne gratuit.',
+    'The Free account remains free.',
+    'Le compte Free reste gratuit.',
+    'Das Free-Konto bleibt kostenlos.',
+    'La cuenta Free sigue siendo gratuita.',
+    'L’account Free resta gratuito.',
   );
   const paidAction = pick(
     language,
@@ -374,6 +404,12 @@ function CommentForm({
           {!member ? (
             <div className="comment-membership">
               <p>{membershipMessage}</p>
+              <ul className="comment-membership-benefits">
+                {membershipBenefits.map(benefit => (
+                  <li key={benefit}>{benefit}</li>
+                ))}
+              </ul>
+              <p>{freeMessage}</p>
               <div className="comment-membership-actions">
                 {reader?.role === 'free' ? (
                   <a
