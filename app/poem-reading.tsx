@@ -129,7 +129,6 @@ export default function PoemReading({
           <div
             className="reader-body saved-poem-text"
             style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
-            lang={actualLanguage}
           >
             {text.content}
           </div>
@@ -142,7 +141,6 @@ export default function PoemReading({
           >
             <div
               className="reader-body"
-              lang={parallel}
               style={{ fontSize: preferences.textSize + 'rem', lineHeight: preferences.spacing }}
             >
               <strong>{other.title}</strong>
