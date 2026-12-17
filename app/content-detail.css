@@ -126,8 +126,11 @@
 .content-detail .poem-reading .reader-body {
   padding-inline: 0;
 }
+.content-detail .poem-reading .poem-text-frame > .reader-body {
+  padding: 0;
+}
 @media (max-width: 760px) {
-  .content-detail .poem-reading .reader-body.poem-reading-text {
-    padding-inline-start: 1em;
+  .content-detail .poem-reading .poem-text-frame > .reader-body {
+    padding: 0;
   }
 }
