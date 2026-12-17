@@ -120,7 +120,12 @@ export default function PoemReading({
         </label>
       )}
       <div className={other ? 'parallel-text' : ''}>
-        <div className="poem-text-frame poem-reading-text" data-width={preferences.width}>
+        <div
+          className="poem-text-frame poem-reading-text"
+          data-width={preferences.width}
+          lang={actualLanguage}
+          style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
+        >
           <div
             className="reader-body saved-poem-text"
             style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
@@ -130,7 +135,11 @@ export default function PoemReading({
           </div>
         </div>
         {other && (
-          <div className="poem-text-frame poem-reading-text">
+          <div
+            className="poem-text-frame poem-reading-text"
+            lang={parallel}
+            style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
+          >
             <div
               className="reader-body"
               lang={parallel}
