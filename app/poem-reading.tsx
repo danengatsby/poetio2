@@ -120,10 +120,7 @@ export default function PoemReading({
         </label>
       )}
       <div className={other ? 'parallel-text' : ''}>
-        <div
-          className="poem-text-frame poem-reading-text"
-          data-width={preferences.width}
-        >
+        <div className="poem-text-frame poem-reading-text" data-width={preferences.width}>
           <div
             className="reader-body saved-poem-text"
             style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
