@@ -775,6 +775,13 @@
 }
 .collection-detail .collection-verses {
   margin-inline: 0;
+  max-width: 46rem;
+}
+.collection-detail .collection-verses[data-width='narrow'] {
+  max-width: 34rem;
+}
+.collection-detail .collection-verses[data-width='wide'] {
+  max-width: 60rem;
 }
 .collection-controls .reader-shortcuts {
   margin-bottom: 0.5rem;

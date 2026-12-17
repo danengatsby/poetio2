@@ -764,7 +764,7 @@ export default function Showcase({
                   </aside>
                 )}
                 <p
-                  className="collection-verses poem-reading-text"
+                  className="poem-text-frame collection-verses poem-reading-text"
                   data-width={preferences.width}
                   style={{ fontSize: `${preferences.textSize}rem`, lineHeight: preferences.spacing }}
                   lang={selected.language}

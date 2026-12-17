@@ -1,3 +1,36 @@
+.poem-text-frame {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(1rem, 3.5vw, 2rem);
+  border: 1px solid color-mix(in srgb, var(--blue) 34%, var(--line));
+  background: color-mix(in srgb, var(--paper) 96%, var(--blue));
+  box-shadow: 0 0.65rem 1.8rem color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.poem-text-frame::before,
+.poem-text-frame::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+}
+.poem-text-frame::before {
+  inset: 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--blue) 22%, var(--line));
+}
+.poem-text-frame::after {
+  inset: 0.25rem;
+  background:
+    linear-gradient(var(--blue), var(--blue)) left top / 1.15rem 1px,
+    linear-gradient(var(--blue), var(--blue)) left top / 1px 1.15rem,
+    linear-gradient(var(--blue), var(--blue)) right top / 1.15rem 1px,
+    linear-gradient(var(--blue), var(--blue)) right top / 1px 1.15rem,
+    linear-gradient(var(--blue), var(--blue)) left bottom / 1.15rem 1px,
+    linear-gradient(var(--blue), var(--blue)) left bottom / 1px 1.15rem,
+    linear-gradient(var(--blue), var(--blue)) right bottom / 1.15rem 1px,
+    linear-gradient(var(--blue), var(--blue)) right bottom / 1px 1.15rem;
+  background-repeat: no-repeat;
+  opacity: 0.68;
+}
+
 .theme-toggle {
   min-width: 100px;
   min-height: 44px;
