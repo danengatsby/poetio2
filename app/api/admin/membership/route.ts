@@ -49,7 +49,10 @@ export async function POST(request: Request) {
     if (data.action === 'gift') return Response.json({ code: await newGift(db) }, { headers });
     if (data.action === 'grant' && typeof data.id === 'string') await grant(db, data.id);
     else if (data.action === 'refund' && Number.isSafeInteger(data.seq))
-      await manualRefund(db, data.seq, typeof data.intent === 'string' ? data.intent : '');
+      return Response.json(
+        { ok: true, status: await manualRefund(db, data.seq, typeof data.intent === 'string' ? data.intent : '') },
+        { headers },
+      );
     else if (data.action === 'comment' && typeof data.endpoint === 'string') {
       const match = data.endpoint.match(/^\/api\/(poems|books|videos)\/([^/]+)\/comments$/);
       if (data.endpoint === '/api/about/comments') await createAboutComment(db, data.comment);

@@ -142,28 +142,36 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     await expect(page.locator('.reader-account')).toContainText('Plata a fost confirmată.');
     await page.getByText('Istoricul plăților').click();
     await expect(page.locator('.reader-account details')).toContainText('50 RON');
-    const refund = event({
-      object: 'charge',
-      id: 'ch_' + id(),
-      payment_intent: session.payment_intent,
-      amount: 5000,
-      amount_refunded: 1200,
-      currency: 'ron',
+    const refund = (refundId, amount, status) => ({
+      object: 'event',
+      id: 'evt_' + id(),
       livemode: true,
+      type: status === 'failed' ? 'refund.failed' : 'refund.updated',
+      data: {
+        object: {
+          object: 'refund',
+          id: refundId,
+          payment_intent: session.payment_intent,
+          amount,
+          currency: 'ron',
+          status,
+        },
+      },
     });
-    refund.type = 'charge.refunded';
-    expect(await post('live', refund)).toBe(200);
+    const first = 're_' + id();
+    const rest = 're_' + id();
+    expect(await post('live', refund(first, 1200, 'succeeded'))).toBe(200);
+    expect(await post('live', refund(rest, 3800, 'pending'))).toBe(200);
+    const charge = event(
+      { object: 'charge', id: 'ch_' + id(), amount: 5000, amount_refunded: 5000 },
+      { type: 'charge.refunded' },
+    );
+    expect(await post('live', charge)).toBe(200);
     expect((await account()).reader.role).toBe('paid');
-    const whole = event({
-      object: 'charge',
-      id: 'ch_' + id(),
-      payment_intent: session.payment_intent,
-      amount: 5000,
-      amount_refunded: 5000,
-      currency: 'ron',
-      livemode: true,
-    });
-    whole.type = 'charge.refunded';
+    expect((await account()).payments[0].refunded).toBe(1200);
+    expect(await post('live', refund(rest, 3800, 'failed'))).toBe(200);
+    expect((await account()).reader.role).toBe('paid');
+    const whole = refund('re_' + id(), 3800, 'succeeded');
     expect(await post('live', whole)).toBe(200);
     expect((await account()).reader.role).toBe('free');
     const readers = (await (await request.get('/api/admin/readers', { headers })).json()).readers;

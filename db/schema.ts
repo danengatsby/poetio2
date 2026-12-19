@@ -358,8 +358,12 @@ export const bookShop = sqliteTable(
       .references(() => books.id, { onDelete: 'cascade' }),
     stock: integer('stock'),
     language: text('language').notNull().default(''),
+    saleDisabled: integer('sale_disabled', { mode: 'boolean' }).notNull().default(false),
   },
-  table => [check('book_shop_stock_not_negative', sql`${table.stock} IS NULL OR ${table.stock} >= 0`)],
+  table => [
+    check('book_shop_stock_not_negative', sql`${table.stock} IS NULL OR ${table.stock} >= 0`),
+    check('book_shop_sale_disabled', sql`${table.saleDisabled} IN (0, 1)`),
+  ],
 );
 
 export const shopSettings = sqliteTable('shop_settings', {
@@ -587,6 +591,7 @@ export const stripePayments = sqliteTable(
     confirmedAt: integer('confirmed_at').notNull(),
   },
   table => [
+    index('stripe_payment_intent').on(table.intent),
     index('stripe_payment_reader').on(table.readerId, table.seq),
     index('stripe_payment_mode').on(table.mode, table.seq),
     check(
@@ -620,7 +625,23 @@ export const checkouts = sqliteTable('checkouts', {
   session: text('session'),
   url: text('url'),
 });
+export const stripeRefunds = sqliteTable(
+  'stripe_refunds',
+  {
+    id: text('id').primaryKey(),
+    intent: text('intent').notNull(),
+    amount: integer('amount').notNull(),
+    status: text('status').notNull(),
+  },
+  t => [
+    index('stripe_refunds_intent').on(t.intent),
+    check('stripe_refund_amount', sql`${t.amount} between 1 and 5000`),
+    check('stripe_refund_status', sql`${t.status} in ('pending','requires_action','succeeded','failed','canceled')`),
+  ],
+);
 export const readerRefunds = sqliteTable('reader_refunds', {
+  legacyAmount: integer('legacy_amount').notNull().default(0),
+  revokedAt: integer('revoked_at'),
   intent: text('intent').primaryKey(),
   amount: integer('amount').notNull(),
 });

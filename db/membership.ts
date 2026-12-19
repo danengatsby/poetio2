@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { AppError, isOwnerRequest } from '../lib/access';
 import { createRateLimit } from '../lib/rate-limit';
+import { retryWindow } from './checkout';
 import { currentReader } from './readers';
 import type { Database } from './poems';
 
@@ -14,7 +15,10 @@ export async function requireMember(db: Database, request: Request) {
 }
 export async function membership(db: Database, id: string) {
   const row = await db.prepare('SELECT paid_at FROM readers WHERE id=?').bind(id).first<{ paid_at: number | null }>();
-  const state = await db.prepare('SELECT state FROM checkouts WHERE reader_id=?').bind(id).first<{ state: string }>();
+  const state = await db
+    .prepare('SELECT state,created FROM checkouts WHERE reader_id=?')
+    .bind(id)
+    .first<{ state: string; created: number }>();
   const grant = await db
     .prepare(
       "SELECT source FROM stripe_payments WHERE reader_id=? AND confirmed_at=? AND mode='live' ORDER BY seq DESC LIMIT 1",
@@ -23,6 +27,7 @@ export async function membership(db: Database, id: string) {
     .first<{ source: string }>();
   return {
     state: state?.state || '',
+    canCancel: state?.state === 'creating' && state.created <= Date.now() - retryWindow,
     gift: ['grant', 'promo'].includes(grant?.source || ''),
   };
 }

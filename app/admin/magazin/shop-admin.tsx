@@ -39,6 +39,7 @@ function BookRow({ book, currency, onSaved }: { book: ShopBook; currency: string
   const [amounts, setAmounts] = useState(saved);
   const [stock, setStock] = useState(book.stock === null ? '' : String(book.stock));
   const [language, setLanguage] = useState(book.language);
+  const [saleDisabled, setSaleDisabled] = useState(book.sale_disabled);
   const [state, setState] = useState<{ kind: '' | 'saving' | 'saved' | 'error'; message?: string }>({ kind: '' });
   // The second cover is offered only when the book has one (or already has a price for it).
   const covers = book.image_2_id || book.price_2 ? ([1, 2] as const) : ([1] as const);
@@ -64,6 +65,10 @@ function BookRow({ book, currency, onSaved }: { book: ShopBook; currency: string
           currency,
           ...(nextStock !== book.stock && { stock: nextStock, expected_stock: book.stock }),
           ...(language !== book.language && { language, expected_language: book.language }),
+          ...(saleDisabled !== book.sale_disabled && {
+            sale_disabled: saleDisabled,
+            expected_sale_disabled: book.sale_disabled,
+          }),
           ...prices,
         }),
       });
@@ -73,6 +78,7 @@ function BookRow({ book, currency, onSaved }: { book: ShopBook; currency: string
       setAmounts({ 1: amountIn(next.price_1, currency), 2: amountIn(next.price_2, currency) });
       setStock(next.stock === null ? '' : String(next.stock));
       setLanguage(next.language);
+      setSaleDisabled(next.sale_disabled);
       onSaved(next);
       setState({ kind: 'saved' });
     } catch (failure) {
@@ -91,7 +97,9 @@ function BookRow({ book, currency, onSaved }: { book: ShopBook; currency: string
       )}
       <div>
         <h3>{book.title || 'Fără titlu'}</h3>
-        {selling.length ? (
+        {book.sale_disabled ? (
+          <p className="shop-admin-warning">Vânzarea pe site este dezactivată pentru această carte.</p>
+        ) : selling.length ? (
           <p className="shop-admin-selling">
             Se vinde pe Poetio:{' '}
             {selling
@@ -154,6 +162,20 @@ function BookRow({ book, currency, onSaved }: { book: ShopBook; currency: string
                   {name.ro}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Vânzare pe site
+            <select
+              disabled={state.kind === 'saving'}
+              value={saleDisabled ? 'off' : 'on'}
+              onChange={event => {
+                setSaleDisabled(event.target.value === 'off');
+                changed();
+              }}
+            >
+              <option value="on">Activată</option>
+              <option value="off">Dezactivată</option>
             </select>
           </label>
           <button className="secondary-button" disabled={state.kind === 'saving'}>
@@ -239,7 +261,8 @@ export default function ShopAdmin() {
   const gaps = shop ? missing(shop) : [];
   const legal = shop ? legalGaps(shop) : [];
   const priced = shop ? books.filter(book => onSale(book, shop.currency).length) : [];
-  const available = priced.filter(book => book.stock !== 0).length;
+  const activePriced = priced.filter(book => !book.sale_disabled);
+  const available = activePriced.filter(book => book.stock !== 0).length;
   return (
     <ShopAdminFrame current="/admin/magazin" skip="Mergi la setările magazinului">
       <div className="admin-heading">
@@ -255,9 +278,11 @@ export default function ShopAdmin() {
             ? `Comenzile sunt închise până completezi mai jos: ${gaps.join(', ')}.`
             : available
               ? `Magazinul este deschis: ${available === 1 ? 'o carte se poate' : `${available} cărți se pot`} comanda.`
-              : priced.length
-                ? 'Stoc epuizat pentru toate cărțile cu preț. Actualizează stocul pentru a primi comenzi.'
-                : `Magazinul este pregătit, dar nicio carte nu are preț în ${shop.currency}, deci nu se poate comanda nimic. Scrie prețul la carte, mai jos, și apasă Salvează.`}
+              : activePriced.length
+                ? 'Stoc epuizat pentru toate cărțile disponibile la vânzare. Actualizează stocul pentru a primi comenzi.'
+                : priced.length
+                  ? 'Vânzarea este dezactivată pentru toate cărțile cu preț.'
+                  : `Magazinul este pregătit, dar nicio carte nu are preț în ${shop.currency}, deci nu se poate comanda nimic. Scrie prețul la carte, mai jos, și apasă Salvează.`}
         </p>
       )}
       {shop && legal.length > 0 && (
@@ -274,8 +299,9 @@ export default function ShopAdmin() {
         <section className="shop-admin-books" aria-labelledby="stock-title">
           <h2 id="stock-title">Cărțile de vânzare</h2>
           <p className="field-help">
-            O carte se poate comanda când are preț în moneda magazinului și este în stoc. Lasă câmpul gol pentru stoc
-            nelimitat. Cu stoc 0 cartea apare „Stoc epuizat”. Fiecare comandă scade stocul, anularea îl readuce.
+            Poți dezactiva vânzarea unei cărți fără să schimbi prețul, stocul sau accesul la lectură. Pentru comenzi,
+            activează vânzarea și setează un preț în moneda magazinului. Lasă câmpul „Stoc” gol pentru stoc nelimitat.
+            Cu stoc 0 cartea apare „Stoc epuizat”. Fiecare comandă scade stocul, anularea îl readuce.
           </p>
           {books.length ? (
             <ul>

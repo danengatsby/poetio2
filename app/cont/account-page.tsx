@@ -117,6 +117,10 @@ export default function AccountPage({
     setError('');
     try {
       const result = await accountRequest('buy', reader.reference);
+      if (result.confirmed) {
+        tab?.close();
+        return;
+      }
       if (!result.url) throw new Error('offline');
       if (tab) tab.location.replace(result.url);
       else location.assign(result.url);
@@ -287,9 +291,19 @@ export default function AccountPage({
           )}
           {reader?.role === 'free' && member?.state === 'processing' && <p role="status">{t.pending}</p>}
           {reader?.role === 'free' && member?.state === 'creating' && paymentAvailable && (
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => void payFromProfile()}>
-              {t.pay}
-            </button>
+            <section className="member-check">
+              <p role="status">{t.resume}</p>
+              {member.canCancel && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => void cancelCheckout()}
+                >
+                  {t.stop}
+                </button>
+              )}
+            </section>
           )}
           {reader?.role === 'free' && member?.state === 'cancelled' && <p role="status">{t.cancelled}</p>}
           {reader?.role === 'free' && member?.state === 'failed' && <p role="status">{t.failed}</p>}
@@ -327,7 +341,7 @@ export default function AccountPage({
                           onClick={() => void payFromProfile()}
                           disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
                         >
-                          {t.payment}
+                          {member?.state === 'creating' ? t.resumeButton : t.payment}
                         </button>
                       ) : (
                         <p role="status">{t.paymentUnavailable}</p>

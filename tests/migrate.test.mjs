@@ -199,3 +199,43 @@ test('refuses to continue when the schema was changed by hand after migrating', 
   );
   assert.deepEqual(status(file).pending, from('0019'));
 });
+
+test('Stripe refund migration keeps legacy totals and outstanding checkout attempts intact', async t => {
+  const file = legacyDatabase(t, '0039');
+  const db = new DatabaseSync(file);
+  db.exec(`INSERT INTO reader_refunds(intent,amount) VALUES ('pi_history',1200);
+    INSERT INTO readers(id,username,name_key,password_hash,recovery_hash,created_at) VALUES('r','e','e','x','x',1);
+    INSERT INTO checkouts(reader_id,id,state,created) VALUES('r','attempt','creating',1);`);
+  db.close();
+  await migrate(file);
+  assert.deepEqual(
+    { ...read(file, 'SELECT * FROM reader_refunds')[0] },
+    { intent: 'pi_history', amount: 1200, legacy_amount: 1200, revoked_at: null },
+  );
+  assert.equal(read(file, 'SELECT state FROM checkouts')[0].state, 'creating');
+  assert.equal(read(file, 'SELECT id FROM stripe_refunds').length, 0);
+});
+
+test('sale control preserves the existing pause, stock and language and allows reactivation', async t => {
+  const file = legacyDatabase(t, '0040');
+  const db = new DatabaseSync(file);
+  const paused = 'e635bba8-f10d-4103-b009-49ff508196c5';
+  db.exec(`INSERT INTO book_files VALUES ('f','k','n','application/pdf',1,'h','o',1);
+    INSERT INTO books (id,title,file_id,price_1,created_at,updated_at) VALUES
+      ('${paused}','Pentru tine, femeie','f','50.00 RON',1,1), ('other','Alt titlu','f','45.00 RON',1,1);
+    INSERT INTO book_shop (book_id,stock,language) VALUES ('${paused}',7,'ro'),('other',2,'fr');`);
+  db.close();
+  await migrate(file);
+  assert.deepEqual(
+    read(file, 'SELECT * FROM book_shop ORDER BY book_id').map(row => ({ ...row })),
+    [
+      { book_id: paused, stock: 7, language: 'ro', sale_disabled: 1 },
+      { book_id: 'other', stock: 2, language: 'fr', sale_disabled: 0 },
+    ],
+  );
+  const migrated = new DatabaseSync(file);
+  migrated.exec('UPDATE book_shop SET sale_disabled=0');
+  migrated.close();
+  await migrate(file);
+  assert.equal(read(file, 'SELECT sum(sale_disabled) AS paused FROM book_shop')[0].paused, 0);
+});

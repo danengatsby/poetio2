@@ -2,6 +2,7 @@ import type { Book } from './book-types';
 import { normalizeBookPrice } from './book-price';
 
 export type CoverNumber = 1 | 2;
+
 /** The covers sold on Poetio: those with a price. */
 export type SaleVariant = { cover: CoverNumber; price: string };
 export function saleVariants(book: Partial<Pick<Book, 'price_1' | 'price_2'>>): SaleVariant[] {

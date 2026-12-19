@@ -433,3 +433,47 @@ test('playlist playback and translated matches keep the same collection order ac
   assert.equal(second.poems[0].id, ids[9]);
   assert.deepEqual(second.poems[0].match, { language: 'en-US', excerpt: 'Translated words', inTitle: false });
 });
+
+test('recommendations share a catalog across languages and refresh after editorial changes on another connection', async t => {
+  const { suggestions } = require(join(compiled, 'db/related-reading.js'));
+  const { sqlite, path } = fixture(t);
+  const id = poem(sqlite, 'Iubire', 'O iubire');
+  const pdf = file(sqlite);
+  sqlite.prepare("INSERT INTO books(id,title,file_id,created_at,updated_at) VALUES('b','Iubire',?,1,1)").run(pdf.id);
+  sqlite.exec(`INSERT INTO video_files VALUES('f','k','n','video/mp4',1,'h','o',1);
+    INSERT INTO videos(id,title,file_id,created_at,updated_at) VALUES ('z','Iubire','f',1,1), ('a','Iubire','f',1,1);`);
+  const db = openDatabase(path);
+  t.after(() => db.close());
+  let scans = 0;
+  const tracked = {
+    ...db,
+    prepare(sql) {
+      if (/FROM (poems|videos|books)\b/i.test(sql)) scans++;
+      return db.prepare(sql);
+    },
+  };
+  assert.deepEqual(await suggestions(tracked, 'book', [], 'ro'), {});
+  assert.equal(scans, 0);
+  const [ro, en] = await Promise.all(['ro', 'en-US'].map(lang => suggestions(tracked, 'book', ['b'], lang)));
+  assert.equal(scans, 3);
+  assert.equal(ro.b.find(item => item.kind === 'poem').title, 'O iubire');
+  assert.equal(en.b.find(item => item.kind === 'poem').title, 'English');
+  assert.equal(en.b.find(item => item.kind === 'poem').path, ro.b.find(item => item.kind === 'poem').path);
+  assert.equal(ro.b.find(item => item.kind === 'video').id, 'a');
+  sqlite.exec("INSERT INTO shop_settings VALUES ('currency','RON')");
+  assert.deepEqual(await suggestions(tracked, 'book', ['b', 'missing'], 'ro'), ro);
+  assert.deepEqual(
+    (await suggestions(tracked, 'poem', [id], 'fr'))[id].map(x => x.id),
+    ['a', 'b'],
+  );
+  assert.equal(scans, 3);
+  sqlite.exec("UPDATE poems SET translated_title='Love', fr_title='Amour', fr_content='Texte'");
+  assert.equal((await suggestions(tracked, 'book', ['b'], 'fr')).b.find(item => item.kind === 'poem').title, 'Amour');
+  assert.equal(scans, 6);
+  sqlite.exec("DELETE FROM videos WHERE id='a'");
+  assert.equal((await suggestions(tracked, 'book', ['b'], 'en-US')).b.find(item => item.kind === 'video').id, 'z');
+  sqlite.exec("UPDATE books SET title='Zăpadă'");
+  assert.deepEqual(await suggestions(tracked, 'book', ['b'], 'ro'), { b: [] });
+  const winter = poem(sqlite, 'Iarnă');
+  assert.equal((await suggestions(tracked, 'book', ['b'], 'ro')).b[0].id, winter);
+});

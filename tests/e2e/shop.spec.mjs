@@ -245,7 +245,7 @@ test.describe('owner', () => {
     await row.getByLabel('Stoc').fill('0');
     await row.getByRole('button', { name: 'Salvează' }).click();
     await expect(row.getByText('Salvat.')).toBeVisible();
-    await expect(page.getByText('Stoc epuizat pentru toate cărțile cu preț.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Stoc epuizat pentru toate cărțile disponibile la vânzare.')).toBeVisible();
 
     await page.goto(salePath);
     await expect(page.locator('.shop-stock')).toHaveText('Stoc epuizat');
@@ -305,5 +305,51 @@ test.describe('owner', () => {
     await expect(page.getByText('Magazinul este deschis: o carte se poate comanda.')).toBeVisible();
     await page.goto(salePath);
     await expect(page.locator('.book-sale-amount')).toHaveText('10,00\u00a0USD');
+  });
+
+  test('the owner can pause and resume sales without removing prices or free reading', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await page.goto('/admin/magazin');
+    const row = page.getByRole('listitem').filter({ hasText: fixtureBook.record.title });
+    const sale = row.getByLabel('Vânzare pe site');
+    const save = row.getByRole('button', { name: 'Salvează' });
+    await expect(sale).toHaveValue('on');
+    try {
+      await sale.selectOption('off');
+      await save.click();
+      await expect(row.getByText('Salvat.')).toBeVisible();
+      await expect(row).toContainText('Vânzarea pe site este dezactivată');
+      await page.goto('/carti');
+      const card = page.locator('.book-card').filter({ hasText: fixtureBook.record.title });
+      await expect(card.getByRole('link', { name: 'Citește gratuit' })).toBeVisible();
+      await expect(card.getByRole('link', { name: /Cumpără cartea tipărită/ })).toHaveCount(0);
+      await page.goto(salePath);
+      await expect(page.getByRole('button', { name: 'Adaugă în coș' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Cumpără acum' })).toBeDisabled();
+      const metadata = page.locator('script[type="application/ld+json"]');
+      expect(JSON.parse(await metadata.textContent()).offers).toBeUndefined();
+      await page.locator('a.book-sale-sample').click();
+      await expect(page.locator('#lectura')).toBeVisible();
+      await page.goto('/admin/magazin');
+      await expect(sale).toHaveValue('off');
+      await expect(row.getByLabel('Preț coperta 1 (USD)')).toHaveValue('10,00');
+      await sale.selectOption('on');
+      await save.click();
+      await expect(row.getByText('Salvat.')).toBeVisible();
+      await page.goto(salePath);
+      await expect(page.getByRole('button', { name: 'Adaugă în coș' })).toBeEnabled();
+      await expect(page.getByRole('link', { name: 'Cumpără acum' })).toBeVisible();
+      expect(JSON.parse(await metadata.textContent()).offers).toHaveLength(1);
+    } catch (error) {
+      // The other checkout scenarios share this book.
+      await request.put('/api/admin/shop/books/' + fixtureBook.record.id, {
+        headers: { Origin: baseURL, 'x-poetio-owner': OWNER_EMAIL },
+        data: { sale_disabled: false },
+      });
+      throw error;
+    }
   });
 });

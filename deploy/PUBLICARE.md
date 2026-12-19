@@ -64,6 +64,10 @@ Testele pornesc buildul pe o bază temporară, creată de runner. Poemele de tes
 
 Dacă GitHub nu e disponibil, poți construi și împacheta local, într-un checkout curat al commitului: `npm ci && python3 scripts/verify-local-build.py /tmp/poetio-build`. Arhiva se publică apoi cu `prepare --artifact /tmp/poetio-build/poetio-build-<commit>.tar.gz`. Scriptul salvează lângă arhivă un fișier `.checks.json` cu rezultatele, commitul și suma arhivei. Comanda `prepare` îl verifică și îl copiază lângă manifest ca `local-checks.json`. Dovezile notează `tested_by_ci: false` pentru compilarea locală. Pe acest server, buildul local are nevoie de swap și de `choom`; vezi notele despre memorie.
 
+## Vânzarea unei cărți
+
+Migrarea `0040_book_sale_control` păstrează vânzarea dezactivată pentru „Pentru tine, femeie”. Celelalte cărți păstrează regulile de preț și stoc. În **Magazin → Cărțile de vânzare**, alege **Activată** sau **Dezactivată** la **Vânzare pe site** și apasă **Salvează**. Setarea se aplică ambelor coperți. Prețurile, stocul, lectura și comenzile deja confirmate se păstrează. Cât timp vânzarea este dezactivată, un link primit anterior prin email nu poate confirma o comandă nouă.
+
 ## Confirmările de comandă prin email
 
 O comandă are doi pași. Checkout-ul trimite o cerere, care nu rezervă stoc și nu apare în `/admin/comenzi`. Cumpărătorul primește un email cu un link de confirmare valabil 24 de ore. Emailul conține doar titlurile cărților, totalul și linkul, nimic din ce a scris vizitatorul. Comanda se plasează când cumpărătorul apasă „Confirmă comanda” pe pagina deschisă din link. Atunci se verifică din nou stocul, prețul și limitele. Cererile neconfirmate se șterg după 48 de ore. Astfel, nimeni nu poate bloca stocul sau limitele magazinului cu adrese inventate sau ale altora, iar emailurile către adrese nedovedite nu pot transporta text străin. Limitele sunt în `REQUEST_LIMITS` și `ORDER_LIMITS`, în [lib/shop.ts](../lib/shop.ts).
@@ -148,13 +152,17 @@ Serviciul citește `POETIO_STRIPE_CONFIG_KEY` din `/etc/poetio/runtime.env` (roo
 
 În [/admin/conturi](https://poetio.cloud/admin/conturi#stripe), TEST folosește conturi de probă. Simularea locală semnează un eveniment sintetic și arată o previzualizare a mesajului. Nu face solicitări către Stripe. Linkul public de pe site rămâne LIVE.
 
-În [Stripe Workbench](https://dashboard.stripe.com/webhooks), pentru fiecare mediu, creează separat o destinație webhook pentru evenimentele contului propriu, cu obiect complet, pentru `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` și `charge.refunded`.
+În [Stripe Workbench](https://dashboard.stripe.com/webhooks), pentru fiecare mediu, creează separat o destinație webhook pentru evenimentele contului propriu, cu obiect complet, pentru `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.created`, `refund.updated` și `refund.failed`.
 
 - TEST folosește `https://poetio.cloud/api/stripe/webhook/test` și un link Stripe de test.
 - LIVE folosește `https://poetio.cloud/api/stripe/webhook/live` și linkul public din Magazin.
 
 În panou completează ID-ul Payment Link (`plink_…`) pentru taxa fixă de 50 RON și secretul de semnare (`whsec_…`) al destinației corespunzătoare. Nu folosi cheia API. Verifică mai întâi în TEST cu un cont de probă nou și butonul Stripe TEST. Un eveniment demonstrativ generic din Workbench nu conține referința contului. Verifică în Stripe livrarea cu succes, apoi în Poetio istoricul și trecerea la Paid. Schimbarea linkului LIVE suspendă automatizarea până la verificarea setărilor. Pentru trecerea la activare manuală, oprește webhook-ul în panou și dezactivează destinația în Stripe.
 
-Istoricul înregistrează sesiunile confirmate prin webhook. Evenimentele duplicate nu reactivează un cont retrogradat. Pentru LIVE, serviciul de email citește adresa din cont și reîncearcă după cinci minute la o eroare SMTP. Pentru restituiri și contestații, verifică plata în Stripe și actualizează manual accesul dacă este cazul.
+Istoricul înregistrează sesiunile confirmate prin webhook. Evenimentele duplicate nu reactivează un cont retrogradat. Pentru LIVE, serviciul de email citește adresa din cont și reîncearcă după cinci minute la o eroare SMTP. La actualizare aplică migrarea `0039_stripe_refunds` și adaugă evenimentele `refund.*` enumerate mai sus la destinația LIVE existentă. Verifică separat în Stripe rambursările înregistrate înainte de migrare. Totalurile vechi se păstrează pentru că nu conțin starea fiecărei operațiuni.
+
+Cheia restricționată LIVE folosită pentru sesiuni individuale trebuie să permită citirea și crearea sesiunilor Checkout, expirarea unei sesiuni și citirea și crearea rambursărilor. După o întrerupere, în primele 24 de ore se refolosește cheia de idempotență. După 24 de ore, „Reia plata” verifică sesiunile în Stripe după referința cititorului și `metadata.poetio_checkout`. Dacă verificarea dă eroare, verifică permisiunile și istoricul Stripe înainte de reluare.
+
+Doar rambursările cu starea `succeeded` intră în total. Un eveniment `charge.refunded` fără detalii individuale nu confirmă singur o rambursare. Pentru Payment Links fără cheie API, confirmarea se bazează pe evenimentele semnate ale rambursării. La contestații verifică plata în Stripe și actualizează manual accesul dacă este cazul.
 
 Codurile de recuperare a parolei și confirmările LIVE de plată folosesc poetio-order-mail.timer. Mesajul de plată include suma, data confirmării și statutul Paid. Configurează aceeași cheie aleatorie de 32 de octeți în POETIO_EMAIL_CODE_KEY din /etc/poetio/runtime.env și /etc/poetio/notify.env, cu permisiuni 0600. Păstrează POETIO_STRIPE_CONFIG_KEY numai în runtime.env. Cheile sunt diferite. Nu le introduce în GitHub sau în chat.

@@ -773,9 +773,9 @@ export default function BookAdmin({
                             </label>
                           </div>
                           <p className="field-help">
-                            Cu un preț, coperta {number} se poate comanda direct pe Poetio, din pagina de vânzare a
-                            cărții. Stocul, livrarea și plata se stabilesc în pagina{' '}
-                            <a href="/admin/magazin">Magazin</a>.
+                            Pentru a primi comenzi pentru coperta {number}, setează prețul și verifică dacă vânzarea
+                            este activată în <a href="/admin/magazin">Magazin</a>. Acolo poți seta și stocul, livrarea
+                            și plata.
                           </p>
                         </section>
                       );
@@ -950,7 +950,7 @@ export default function BookAdmin({
               >
                 {language => (
                   <BookPresentation
-                    book={draft}
+                    book={{ ...draft, sale_disabled: books.find(book => book.id === draft.id)?.sale_disabled }}
                     language={language}
                     coverSrc={cover?.url}
                     cover2Src={cover2?.url}

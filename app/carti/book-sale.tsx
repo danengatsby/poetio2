@@ -62,6 +62,8 @@ export default function BookSale({
   const variant = variants.find(item => item.cover === cover) ?? variants[0];
   const orderable = shop.ready && Boolean(variant);
   const soldOut = stock === 0;
+  const saleDisabled = Boolean(book.sale_disabled);
+  const buyNowDisabled = soldOut || saleDisabled;
   const maxQuantity = Math.max(1, Math.min(MAX_ITEM_QUANTITY, stock ?? MAX_ITEM_QUANTITY));
   const shipping = amountCents(shop.shipping_amount) ?? 0;
   const bookLanguageName = BOOK_LANGUAGES[bookLanguage]?.[pick(language, 'ro', 'en', 'fr', 'de', 'es', 'it')];
@@ -106,7 +108,7 @@ export default function BookSale({
           'Libro stampato',
         );
   function add() {
-    if (!variant) return;
+    if (!variant || soldOut || saleDisabled) return;
     addToCart({ book_id: book.id, cover: variant.cover, quantity });
     setAdded(true);
   }
@@ -403,28 +405,30 @@ export default function BookSale({
             )}
             {orderable ? (
               <>
-                <p className="book-sale-shipping">
-                  {shipping
-                    ? pick(
-                        language,
-                        `+ ${formatMoney(shipping, shop.currency, language)} livrare`,
-                        `+ ${formatMoney(shipping, shop.currency, language)} delivery`,
-                        `+ ${formatMoney(shipping, shop.currency, language)} de livraison`,
-                        `+ ${formatMoney(shipping, shop.currency, language)} Versand`,
-                        `+ ${formatMoney(shipping, shop.currency, language)} de envío`,
-                        `+ ${formatMoney(shipping, shop.currency, language)} di spedizione`,
-                      )
-                    : pick(
-                        language,
-                        'Livrare gratuită',
-                        'Free delivery',
-                        'Livraison gratuite',
-                        'Kostenloser Versand',
-                        'Envío gratuito',
-                        'Spedizione gratuita',
-                      )}
-                </p>
-                {!soldOut && (
+                {!saleDisabled && (
+                  <p className="book-sale-shipping">
+                    {shipping
+                      ? pick(
+                          language,
+                          `+ ${formatMoney(shipping, shop.currency, language)} livrare`,
+                          `+ ${formatMoney(shipping, shop.currency, language)} delivery`,
+                          `+ ${formatMoney(shipping, shop.currency, language)} de livraison`,
+                          `+ ${formatMoney(shipping, shop.currency, language)} Versand`,
+                          `+ ${formatMoney(shipping, shop.currency, language)} de envío`,
+                          `+ ${formatMoney(shipping, shop.currency, language)} di spedizione`,
+                        )
+                      : pick(
+                          language,
+                          'Livrare gratuită',
+                          'Free delivery',
+                          'Livraison gratuite',
+                          'Kostenloser Versand',
+                          'Envío gratuito',
+                          'Spedizione gratuita',
+                        )}
+                  </p>
+                )}
+                {!soldOut && !saleDisabled && (
                   <p className="book-sale-delivery">
                     {pick(
                       language,
@@ -438,8 +442,22 @@ export default function BookSale({
                     <strong>{delivery[language]}</strong>
                   </p>
                 )}
-                <p className={`shop-stock ${stockLine.className}`}>{stockLine.text}</p>
-                {!soldOut && (
+                {saleDisabled ? (
+                  <p role="status" className="shop-stock shop-stock-out">
+                    {pick(
+                      language,
+                      'Cartea nu este momentan disponibilă pentru comandă.',
+                      'This book is not currently available to order.',
+                      'Ce livre n’est pas disponible à la commande pour le moment.',
+                      'Dieses Buch ist derzeit nicht bestellbar.',
+                      'Este libro no está disponible para pedidos en este momento.',
+                      'Questo libro non è al momento disponibile per l’ordine.',
+                    )}
+                  </p>
+                ) : (
+                  <p className={`shop-stock ${stockLine.className}`}>{stockLine.text}</p>
+                )}
+                {!soldOut && !saleDisabled && (
                   <label className="shop-quantity">
                     {pick(language, 'Cantitate:', 'Quantity:', 'Quantité\u00a0:', 'Menge:', 'Cantidad:', 'Quantità:')}
                     <select
@@ -457,7 +475,7 @@ export default function BookSale({
                     </select>
                   </label>
                 )}
-                <button type="button" className="shop-button" disabled={soldOut} onClick={add}>
+                <button type="button" className="shop-button" disabled={soldOut || saleDisabled} onClick={add}>
                   {pick(
                     language,
                     'Adaugă în coș',
@@ -468,7 +486,7 @@ export default function BookSale({
                     'Aggiungi al carrello',
                   )}
                 </button>
-                {soldOut ? (
+                {buyNowDisabled ? (
                   <button type="button" className="shop-button shop-button-orange" disabled>
                     {pick(
                       language,
@@ -519,48 +537,58 @@ export default function BookSale({
                     </>
                   )}
                 </p>
-                <dl className="book-sale-terms">
-                  <div>
-                    <dt>
-                      {pick(
-                        language,
-                        'Expediat de',
-                        'Ships from',
-                        'Expédié depuis',
-                        'Versand aus',
-                        'Enviado desde',
-                        'Spedito da',
-                      )}
-                    </dt>
-                    <dd>{shop.seller_name}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      {pick(language, 'Vândut de', 'Sold by', 'Vendu par', 'Verkauft von', 'Vendido por', 'Venduto da')}
-                    </dt>
-                    <dd>{shop.seller_name}</dd>
-                  </div>
-                  <div>
-                    <dt>{pick(language, 'Retur', 'Returns', 'Retours', 'Rückgabe', 'Devoluciones', 'Resi')}</dt>
-                    <dd>
-                      <a href={withSiteLanguage('/termeni#retur', language)}>
+                {!saleDisabled && (
+                  <dl className="book-sale-terms">
+                    <div>
+                      <dt>
                         {pick(
                           language,
-                          '14 zile de la primire',
-                          'Within 14 days of receipt',
-                          'Sous 14\u00a0jours après réception',
-                          'Innerhalb von 14 Tagen nach Erhalt',
-                          'En los 14 días siguientes a la recepción',
-                          'Entro 14 giorni dal ricevimento',
+                          'Expediat de',
+                          'Ships from',
+                          'Expédié depuis',
+                          'Versand aus',
+                          'Enviado desde',
+                          'Spedito da',
                         )}
-                      </a>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{pick(language, 'Plată', 'Payment', 'Paiement', 'Zahlung', 'Pago', 'Pagamento')}</dt>
-                    <dd>{shop.payment_methods.map(method => paymentLabel(method, language)).join(' · ')}</dd>
-                  </div>
-                </dl>
+                      </dt>
+                      <dd>{shop.seller_name}</dd>
+                    </div>
+                    <div>
+                      <dt>
+                        {pick(
+                          language,
+                          'Vândut de',
+                          'Sold by',
+                          'Vendu par',
+                          'Verkauft von',
+                          'Vendido por',
+                          'Venduto da',
+                        )}
+                      </dt>
+                      <dd>{shop.seller_name}</dd>
+                    </div>
+                    <div>
+                      <dt>{pick(language, 'Retur', 'Returns', 'Retours', 'Rückgabe', 'Devoluciones', 'Resi')}</dt>
+                      <dd>
+                        <a href={withSiteLanguage('/termeni#retur', language)}>
+                          {pick(
+                            language,
+                            '14 zile de la primire',
+                            'Within 14 days of receipt',
+                            'Sous 14\u00a0jours après réception',
+                            'Innerhalb von 14 Tagen nach Erhalt',
+                            'En los 14 días siguientes a la recepción',
+                            'Entro 14 giorni dal ricevimento',
+                          )}
+                        </a>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{pick(language, 'Plată', 'Payment', 'Paiement', 'Zahlung', 'Pago', 'Pagamento')}</dt>
+                      <dd>{shop.payment_methods.map(method => paymentLabel(method, language)).join(' · ')}</dd>
+                    </div>
+                  </dl>
+                )}
               </>
             ) : (
               <>

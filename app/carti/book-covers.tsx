@@ -5,7 +5,10 @@ import { pick, withSiteLanguage } from '@/lib/site-language';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { responsiveImage } from '@/lib/responsive-images';
 
-export type CoverBook = Pick<Book, 'id' | 'title' | 'author' | 'image_id' | 'image_2_id' | 'price_1' | 'price_2'>;
+export type CoverBook = Pick<
+  Book,
+  'id' | 'title' | 'author' | 'image_id' | 'image_2_id' | 'price_1' | 'price_2' | 'sale_disabled'
+>;
 export default function BookCovers({
   book,
   language,
@@ -24,19 +27,30 @@ export default function BookCovers({
   newTab?: boolean;
 }) {
   const sale = saleLinks && Boolean(book.id);
-  const buyable = saleVariants(book).length > 0;
+  const saleDisabled = Boolean(book.sale_disabled);
+  const buyable = !saleDisabled && saleVariants(book).length > 0;
   const saleHref = (cover?: CoverNumber) => withSiteLanguage(bookSalePath(book.id, cover), language);
   const target = newTab ? ({ target: '_blank', rel: 'noopener' } as const) : {};
   const saleLabel = (cover: string) =>
-    pick(
-      language,
-      `Detalii și cumpărare: ${book.title} — ${cover}`,
-      `Details and purchase: ${book.title} — ${cover}`,
-      `Détails et achat\u00a0: ${book.title} — ${cover}`,
-      `Details und Kauf: ${book.title} — ${cover}`,
-      `Detalles y compra: ${book.title} — ${cover}`,
-      `Dettagli e acquisto: ${book.title} — ${cover}`,
-    );
+    saleDisabled
+      ? pick(
+          language,
+          `Detalii: ${book.title} — ${cover}`,
+          `Details: ${book.title} — ${cover}`,
+          `Détails : ${book.title} — ${cover}`,
+          `Details: ${book.title} — ${cover}`,
+          `Detalles: ${book.title} — ${cover}`,
+          `Dettagli: ${book.title} — ${cover}`,
+        )
+      : pick(
+          language,
+          `Detalii și cumpărare: ${book.title} — ${cover}`,
+          `Details and purchase: ${book.title} — ${cover}`,
+          `Détails et achat\u00a0: ${book.title} — ${cover}`,
+          `Details und Kauf: ${book.title} — ${cover}`,
+          `Detalles y compra: ${book.title} — ${cover}`,
+          `Dettagli e acquisto: ${book.title} — ${cover}`,
+        );
   const covers = [
     { number: 1, id: book.image_id, src: previewSources[0] },
     { number: 2, id: book.image_2_id, src: previewSources[1] },
@@ -73,12 +87,12 @@ export default function BookCovers({
       role="group"
       aria-label={pick(
         language,
-        'Coperți și achiziție',
-        'Covers and purchase',
-        'Couvertures et achat',
-        'Umschläge und Kauf',
-        'Portadas y compra',
-        'Copertine e acquisto',
+        saleDisabled ? 'Coperți și detalii' : 'Coperți și achiziție',
+        saleDisabled ? 'Covers and details' : 'Covers and purchase',
+        saleDisabled ? 'Couvertures et détails' : 'Couvertures et achat',
+        saleDisabled ? 'Umschläge und Details' : 'Umschläge und Kauf',
+        saleDisabled ? 'Portadas y detalles' : 'Portadas y compra',
+        saleDisabled ? 'Copertine e dettagli' : 'Copertine e acquisto',
       )}
     >
       {covers.map(cover => {

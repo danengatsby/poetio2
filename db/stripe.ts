@@ -1,4 +1,4 @@
-import { refund } from './checkout';
+import { applyRefundBalance, fetchRefunds, recordRefunds, validRefund } from './refunds';
 import { conversionEvent } from './conversion';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError, readBytes } from '../lib/access';
@@ -80,13 +80,15 @@ export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
   const rows = (
     await db
       .prepare(
-        `SELECT p.seq,p.source,p.refunded,p.duplicate,p.mode,p.amount,p.intent,p.currency,p.confirmed_at AS confirmedAt,r.username AS email,t.seq AS trial,p.session_id AS session
+        `SELECT p.seq,p.source,p.refunded,
+ (SELECT status FROM stripe_refunds WHERE intent=p.intent ORDER BY status IN ('pending','requires_action') DESC,rowid DESC LIMIT 1) AS refundStatus,p.duplicate,p.mode,p.amount,p.intent,p.currency,p.confirmed_at AS confirmedAt,r.username AS email,t.seq AS trial,p.session_id AS session
  FROM stripe_payments p LEFT JOIN readers r ON r.id=p.reader_id LEFT JOIN stripe_trials t ON t.reference=p.trial
  WHERE p.mode IN (?,?) ORDER BY p.seq DESC LIMIT 21 OFFSET ?`,
       )
       .bind(mode, mode === 'test' ? 'simulation' : mode, offset)
       .all<{
         seq: number;
+        refundStatus: string | null;
         source: string;
         refunded: number;
         duplicate: number;
@@ -222,6 +224,17 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
     throw new AppError(400, 'Eveniment Stripe invalid.');
   if (
     live &&
+    ['refund.created', 'refund.updated', 'refund.failed'].includes(event.type) &&
+    session?.object === 'refund' &&
+    session.currency === 'ron' &&
+    validRefund(session)
+  ) {
+    if (event.type === 'refund.failed' && session.status !== 'failed') throw new AppError(400, 'Rambursare invalidă.');
+    await recordRefunds(db, session.payment_intent, [session]);
+    return;
+  }
+  if (
+    live &&
     event.type === 'charge.refunded' &&
     session?.object === 'charge' &&
     session.livemode === true &&
@@ -233,7 +246,26 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
     typeof session.payment_intent === 'string' &&
     /^pi_[a-zA-Z0-9]{1,200}$/.test(session.payment_intent)
   ) {
-    await refund(db, session.payment_intent, session.amount_refunded);
+    const intent = session.payment_intent;
+    const embedded = session.refunds?.data;
+    if (
+      Array.isArray(embedded) &&
+      embedded.length &&
+      session.refunds.has_more === false &&
+      embedded.every(
+        (r: Record<string, unknown>) =>
+          r?.object === 'refund' && r.currency === 'ron' && validRefund(r) && r.payment_intent === intent,
+      )
+    ) {
+      await recordRefunds(db, intent, embedded);
+    } else {
+      const { key } = await liveCheckout(db);
+      if (key) {
+        const items = await fetchRefunds(key, intent);
+        if (items.length) await recordRefunds(db, intent, items);
+      }
+      // Payment Links may have no API key. Wait for the signed refund.* events.
+    }
     return;
   }
   if (
@@ -252,7 +284,9 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
     typeof session.id === 'string' &&
     typeof session.metadata?.poetio_checkout === 'string' &&
     (await db
-      .prepare('SELECT 1 FROM checkouts WHERE session=? AND id=? AND reader_id=?')
+      .prepare(
+        "SELECT 1 FROM checkouts WHERE (session=? OR (session IS NULL AND state='creating')) AND id=? AND reader_id=?",
+      )
       .bind(
         session.id,
         session.metadata.poetio_checkout,
@@ -272,6 +306,7 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
   const ref = session.client_reference_id;
   if (typeof ref !== 'string' || !(live ? /^[0-9a-f-]{36}$/ : /^trial_[0-9a-f-]{36}$/).test(ref))
     throw new AppError(400, 'Referință invalidă.');
+  const attempt = direct ? session.metadata.poetio_checkout : undefined;
   if (
     session.payment_status !== 'paid' ||
     event.type === 'checkout.session.expired' ||
@@ -285,6 +320,7 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
             ? 'failed'
             : 'processing';
       await db.batch([
+        ...(attempt ? linkSession(db, ref, attempt, session.id, null) : []),
         db
           .prepare(
             "UPDATE checkouts SET state=?,session=?,url=NULL WHERE reader_id=? AND state IN ('pending','processing') AND (session=? OR session IS NULL)",
@@ -297,51 +333,12 @@ async function processEvent(db: Database, request: Request, mode: Mode | 'simula
     }
     return;
   }
-  const now = Date.now();
   if (live) {
-    const intent =
-      typeof session.payment_intent === 'string' && /^pi_[a-zA-Z0-9]{1,200}$/.test(session.payment_intent)
-        ? session.payment_intent
-        : null;
-    await db.batch([
-      db
-        .prepare(
-          `UPDATE stripe_payments SET session_id=?,intent=?,event_id=?,source='stripe'
-     WHERE reader_id=? AND mode='live' AND source='manual' AND refunded=0 AND (session_id=? OR session_id LIKE 'manual_%')
-     AND confirmed_at=(SELECT paid_at FROM readers WHERE id=?) AND NOT EXISTS (SELECT 1 FROM stripe_payments WHERE event_id=? OR (session_id=? AND source='stripe'))`,
-        )
-        .bind(session.id, intent, event.id, ref, session.id, ref, event.id, session.id),
-      db
-        .prepare(
-          `INSERT INTO stripe_payments(mode,event_id,session_id,amount,currency,confirmed_at,reader_id,intent,duplicate,refunded)
-     SELECT 'live',?,?,5000,'ron',?,id,?,(paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM stripe_payments WHERE reader_id=? AND mode='live' AND amount>refunded)),
-     COALESCE((SELECT amount FROM reader_refunds WHERE intent=?),0)
-     FROM readers WHERE id=? ON CONFLICT DO NOTHING`,
-        )
-        .bind(event.id, session.id, now, intent, ref, intent, ref),
-      conversionEvent(db, 'payment_confirmed', now, true),
-      db
-        .prepare(
-          `UPDATE readers SET paid_at=? WHERE changes()=1 AND id=? AND paid_at IS NULL AND EXISTS (SELECT 1 FROM stripe_payments WHERE session_id=? AND duplicate=0 AND refunded<amount)`,
-        )
-        .bind(now, ref, session.id),
-      db.prepare("UPDATE checkouts SET state='confirmed',url=NULL WHERE changes()=1 AND reader_id=?").bind(ref),
-    ]);
-    const paid = await db
-      .prepare("SELECT reader_id,refunded FROM stripe_payments WHERE session_id=? AND mode='live'")
-      .bind(session.id)
-      .first<{ reader_id: string | null; refunded: number }>();
-    if (!paid || (paid.reader_id && paid.reader_id !== ref)) throw new AppError(400, 'Verifică plata și contul.');
-    if (intent && paid.refunded === 0) {
-      const reversed = await db
-        .prepare('SELECT amount FROM reader_refunds WHERE intent=?')
-        .bind(intent)
-        .first<{ amount: number }>();
-      if (reversed) await refund(db, intent, reversed.amount);
-    }
+    await settlePayment(db, ref, session, event.id, attempt);
     return;
   }
   // Unique constraints and changes() prevent a retry re-granting a manually revoked role.
+  const now = Date.now();
   const target = 'stripe_trials';
   const field = 'reference';
   await db.batch([
@@ -399,4 +396,74 @@ async function simulate(db: Database, reference: string) {
     'simulation',
     secret,
   );
+}
+
+// A signed event can arrive before the Checkout Session creation response.
+function linkSession(db: Database, reader: string, id: string, session: string, url: string | null) {
+  return [
+    db
+      .prepare(
+        `UPDATE checkouts SET session=?,url=?,state=?
+       WHERE reader_id=? AND id=? AND session IS NULL AND state='creating'
+       AND EXISTS(SELECT 1 FROM readers WHERE id=? AND paid_at IS NULL)`,
+      )
+      .bind(session, url, url ? 'pending' : 'processing', reader, id, reader),
+    conversionEvent(db, 'checkout_started', Date.now(), true),
+  ];
+}
+
+export async function attachSession(
+  db: Database,
+  reader: string,
+  id: string,
+  session: string,
+  url: string | null = null,
+) {
+  const [changed] = (await db.batch(linkSession(db, reader, id, session, url))) as { meta: { changes: number } }[];
+  return changed.meta.changes === 1;
+}
+
+export async function settlePayment(
+  db: Database,
+  ref: string,
+  session: { id: string; payment_intent?: string },
+  eventId: string,
+  attempt?: string,
+) {
+  const now = Date.now();
+  const intent =
+    typeof session.payment_intent === 'string' && /^pi_[a-zA-Z0-9]{1,200}$/.test(session.payment_intent)
+      ? session.payment_intent
+      : null;
+  await db.batch([
+    ...(attempt ? linkSession(db, ref, attempt, session.id, null) : []),
+    db
+      .prepare(
+        `UPDATE stripe_payments SET session_id=?,intent=?,event_id=?,source='stripe'
+     WHERE reader_id=? AND mode='live' AND source='manual' AND refunded=0 AND (session_id=? OR session_id LIKE 'manual_%')
+     AND confirmed_at=(SELECT paid_at FROM readers WHERE id=?) AND NOT EXISTS (SELECT 1 FROM stripe_payments WHERE event_id=? OR (session_id=? AND source='stripe'))`,
+      )
+      .bind(session.id, intent, eventId, ref, session.id, ref, eventId, session.id),
+    db
+      .prepare(
+        `INSERT INTO stripe_payments(mode,event_id,session_id,amount,currency,confirmed_at,reader_id,intent,duplicate,refunded)
+     SELECT 'live',?,?,5000,'ron',?,id,?,(paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM stripe_payments WHERE reader_id=? AND mode='live' AND amount>refunded)),
+     0
+     FROM readers WHERE id=? ON CONFLICT DO NOTHING`,
+      )
+      .bind(eventId, session.id, now, intent, ref, ref),
+    conversionEvent(db, 'payment_confirmed', now, true),
+    db
+      .prepare(
+        `UPDATE readers SET paid_at=? WHERE changes()=1 AND id=? AND paid_at IS NULL AND EXISTS (SELECT 1 FROM stripe_payments WHERE session_id=? AND duplicate=0 AND refunded<amount)`,
+      )
+      .bind(now, ref, session.id),
+    db.prepare("UPDATE checkouts SET state='confirmed',url=NULL WHERE changes()=1 AND reader_id=?").bind(ref),
+    ...(intent ? applyRefundBalance(db, intent) : []),
+  ]);
+  const paid = await db
+    .prepare("SELECT reader_id,refunded FROM stripe_payments WHERE session_id=? AND mode='live'")
+    .bind(session.id)
+    .first<{ reader_id: string | null; refunded: number }>();
+  if (!paid || (paid.reader_id && paid.reader_id !== ref)) throw new AppError(400, 'Verifică plata și contul.');
 }

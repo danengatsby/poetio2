@@ -16,7 +16,7 @@ function failure(error: unknown) {
     {
       error:
         error instanceof AppError && error.message === 'payment_unavailable'
-          ? reason
+          ? 'payment_unavailable'
           : status === 503
             ? 'offline'
             : reason,

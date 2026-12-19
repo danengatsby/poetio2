@@ -50,7 +50,7 @@ export default async function BooksPage() {
     books = items
       .map(item => {
         const offer =
-          shop.ready && !item.sold_out
+          shop.ready && !item.sold_out && !item.sale_disabled
             ? saleVariants(item).find(variant => variant.price.endsWith(' ' + shop.currency))
             : undefined;
         const description = sentences.segment(item.description.trim()).containing(0)?.segment.trim() ?? '';

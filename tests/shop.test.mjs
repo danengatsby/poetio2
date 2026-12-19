@@ -138,6 +138,59 @@ test('a quote uses stored prices and stock, not what the browser sends', async t
   await assert.rejects(shop.quote(db, []), /gol/);
 });
 
+test('a disabled book cannot be ordered even with a price and stock, including in a mixed cart', async t => {
+  const db = await store(t);
+  const disabled = crypto.randomUUID();
+  await db
+    .prepare(
+      "INSERT INTO books (id, title, author, description, file_id, price_1, price_2, revision, created_at, updated_at) VALUES (?, 'Pentru tine, femeie', 'Autor', '', 'f', '50.00 RON', '60.00 RON', 1, 3, 3)",
+    )
+    .bind(disabled)
+    .run();
+  const saved = await shop.saveBookShop(db, disabled, { stock: 3, language: 'ro', sale_disabled: true });
+  assert.equal(saved.sale_disabled, true);
+  const other = { book_id: BOOK, cover: 1, quantity: 1 };
+  for (const cover of [1, 2]) {
+    const items = [other, { book_id: disabled, cover, quantity: 1 }];
+    const offer = await shop.quote(db, items);
+    assert.equal(offer.ok, false);
+    assert.deepEqual(
+      offer.lines.map(line => line.problem),
+      ['', 'unavailable'],
+    );
+    await assert.rejects(place(db, { ...customer, items }), { status: 409 });
+  }
+  assert.equal((await shop.getBookShop(db, disabled)).stock, 3);
+  assert.equal((await shop.quote(db, [other])).ok, true);
+});
+
+test('a sale pause protects existing checkouts and survives separate stock and price changes', async t => {
+  const db = await store(t);
+  const items = [{ book_id: BOOK, cover: 1, quantity: 1 }];
+  const body = { ...customer, items };
+  const sent = await request(db, body);
+  const code = (await stored(db, sent.request.id)).confirm_key;
+  assert.equal((await shop.listShopBooks(db)).find(b => b.id === BOOK).sale_disabled, false);
+  for (const sale_disabled of [null, 'false', 0, 1]) {
+    await assert.rejects(shop.saveBookShop(db, BOOK, { sale_disabled }), { status: 400 });
+  }
+  const paused = await shop.saveBookShop(db, BOOK, { sale_disabled: true, expected_sale_disabled: false });
+  assert.equal(paused.stock, 3);
+  assert.equal(paused.price_1, '49.90 RON');
+  await assert.rejects(shop.confirmOrderRequest(db, sent.request.id, code), { status: 409 });
+  await assert.rejects(request(db, body), { status: 409 });
+  await assert.rejects(shop.saveBookShop(db, BOOK, { sale_disabled: false, expected_sale_disabled: false }), {
+    status: 409,
+  });
+  const edited = await shop.saveBookShop(db, BOOK, { revision: paused.revision, stock: 4, price_1: '42' });
+  assert.equal(edited.sale_disabled, true);
+  assert.equal((await shop.quote(db, items)).ok, false);
+  const resumed = await shop.saveBookShop(db, BOOK, { sale_disabled: false, expected_sale_disabled: true });
+  assert.equal(resumed.stock, 4);
+  assert.equal(resumed.price_1, '42.00 RON');
+  assert.equal((await shop.quote(db, items)).ok, true);
+});
+
 test('an order takes a number, totals from the database and decrements the stock', async t => {
   const db = await store(t);
   const first = await place(db, { ...customer, items: [{ book_id: BOOK, cover: 1, quantity: 2 }] });

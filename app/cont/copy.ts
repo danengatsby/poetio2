@@ -87,6 +87,22 @@ export function readerCopy(language: SiteLanguage) {
       'No he pagado. Cancelar intento',
       'Non ho pagato. Annulla',
     ),
+    resume: t(
+      'Plata a fost întreruptă. La reluare verificăm mai întâi sesiunea Stripe.',
+      'Payment was interrupted. We check the Stripe session before resuming.',
+      'Paiement interrompu. Nous vérifions la session Stripe avant la reprise.',
+      'Zahlung unterbrochen. Vor dem Fortsetzen prüfen wir die Stripe-Sitzung.',
+      'Pago interrumpido. Comprobamos la sesión de Stripe antes de continuar.',
+      'Pagamento interrotto. Verifichiamo la sessione Stripe prima di riprendere.',
+    ),
+    resumeButton: t(
+      'Reia plata',
+      'Resume payment',
+      'Reprendre le paiement',
+      'Zahlung fortsetzen',
+      'Reanudar el pago',
+      'Riprendi il pagamento',
+    ),
     pending: t(
       'Plată în verificare. Dacă ai plătit, nu repeta plata.',
       'Awaiting confirmation. If you paid, do not pay again.',

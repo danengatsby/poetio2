@@ -141,17 +141,16 @@ export async function listPoemCards(
     conditions.push('source_language = ?');
     bindings.push(filters.sourceLanguage);
   }
-  if (filters.audioOnly) {
-    conditions.push(`(${AUDIO_FIELDS.map(field => `poems.${field} IS NOT NULL`).join(' OR ')})`);
-  }
   const playlist = playlists.find(item => item.id === filters.playlist);
-  if (playlist) {
+  if (filters.audioOnly || playlist) {
+    // Match poemRecording(card, card.language) before counting themes, paging and building the queue.
     const lang = filters.language;
     const primary = "CASE WHEN source_language='ro' THEN audio_ro_id ELSE audio_en_id END";
-    const fallback = isExtraLanguage(lang) ? primary : 'NULL';
-    conditions.push(
-      `coalesce(CASE WHEN ${locale}='${lang}' THEN ${audioField(lang)} ELSE ${primary} END,${fallback}) IS NOT NULL`,
-    );
+    const selected = `CASE WHEN ${locale}='${lang}' THEN ${audioField(lang)} ELSE ${primary} END`;
+    const playable = isExtraLanguage(lang) ? `coalesce(nullif(${selected}, ''), ${primary})` : selected;
+    conditions.push(`${playable} <> ''`);
+  }
+  if (playlist) {
     conditions.push(
       `id IN (SELECT poem_id FROM poem_search WHERE ${playlist.stems.map(() => "instr(theme||' '||title||' '||content,?)>0").join(' OR ')})`,
     );

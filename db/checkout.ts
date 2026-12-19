@@ -1,25 +1,138 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../lib/access';
 import type { Database } from './poems';
-import { liveCheckout } from './stripe';
+import { attachSession, liveCheckout, settlePayment } from './stripe';
+import { fetchRefunds, recordRefunds, validRefund } from './refunds';
 import { conversionEvent } from './conversion';
 
 type Attempt = { id: string; state: string; session: string | null; url: string | null; created: number };
 const conflict = () => new AppError(409, 'pending');
-async function stripeApi(key: string, path: string, params?: URLSearchParams, nonce?: string) {
+async function stripeApi(
+  key: string,
+  path: string,
+  params?: URLSearchParams,
+  nonce?: string,
+  signal = AbortSignal.timeout(12000),
+) {
   const res = await fetch('https://api.stripe.com/v1/checkout/sessions' + path, {
     method: params ? 'POST' : 'GET',
     headers: { Authorization: 'Bearer ' + key, ...(nonce ? { 'Idempotency-Key': nonce } : {}) },
     body: params,
-    signal: AbortSignal.timeout(12000),
+    signal,
     redirect: 'error',
   });
   if (!res.ok) throw new AppError(503, 'offline');
   return res.json();
 }
+
+export const retryWindow = 24 * 3600000;
+const offline = () => new AppError(503, 'offline');
+function checkoutUrl(value: unknown) {
+  if (typeof value !== 'string' || !URL.canParse(value) || new URL(value).origin !== 'https://checkout.stripe.com')
+    throw offline();
+  return value;
+}
+
+// A lost POST response is ambiguous after Stripe's idempotency window.
+// Check every page covering the original attempt and its possible retries.
+async function findSession(key: string, reader: string, attempt: Attempt) {
+  const query = new URLSearchParams({
+    'created[gte]': String(Math.floor(attempt.created / 1000) - 300),
+    'created[lte]': String(Math.ceil((attempt.created + retryWindow) / 1000) + 300),
+    limit: '100',
+  });
+  let match;
+  const signal = AbortSignal.timeout(20000);
+  for (;;) {
+    const page = await stripeApi(key, '?' + query, undefined, undefined, signal);
+    if (page?.object !== 'list' || !Array.isArray(page.data) || typeof page.has_more !== 'boolean') throw offline();
+    for (const session of page.data) {
+      if (
+        session?.object !== 'checkout.session' ||
+        typeof session.id !== 'string' ||
+        !/^cs_live_[a-zA-Z0-9]+$/.test(session.id)
+      )
+        throw offline();
+      if (session.metadata?.poetio_checkout !== attempt.id) {
+        // A session for this reader with missing metadata is ambiguous.
+        if (
+          session.client_reference_id === reader &&
+          !session.metadata?.poetio_checkout &&
+          session.status !== 'expired'
+        )
+          throw offline();
+        continue;
+      }
+      if (
+        match ||
+        session.client_reference_id !== reader ||
+        session.livemode !== true ||
+        session.mode !== 'payment' ||
+        session.payment_link ||
+        session.amount_total !== 5000 ||
+        session.currency !== 'ron'
+      )
+        throw offline();
+      match = session;
+    }
+    if (!page.has_more) return match;
+    const cursor = page.data.at(-1)?.id;
+    if (!cursor || query.get('starting_after') === cursor) throw offline();
+    query.set('starting_after', cursor);
+  }
+}
+
+async function recoverCreation(db: Database, key: string, reader: string, attempt: Attempt, cancel: boolean) {
+  const session = await findSession(key, reader, attempt);
+  if (session?.status === 'complete') {
+    if (!['paid', 'unpaid'].includes(session.payment_status)) throw offline();
+    if (
+      session.payment_status === 'paid' &&
+      (typeof session.payment_intent !== 'string' || !/^pi_[a-zA-Z0-9]{1,200}$/.test(session.payment_intent))
+    )
+      throw offline();
+    if (session.payment_status === 'paid') {
+      await settlePayment(db, reader, session, 'recovery_' + attempt.id, attempt.id);
+      return { confirmed: true };
+    }
+    await attachSession(db, reader, attempt.id, session.id);
+    throw conflict();
+  }
+  if (session) {
+    if (session.payment_status !== 'unpaid') throw offline();
+    if (session.status === 'open') {
+      if (!cancel) {
+        const url = checkoutUrl(session.url);
+        if (!(await attachSession(db, reader, attempt.id, session.id, url))) throw conflict();
+        return { url };
+      }
+      const expired = await stripeApi(key, '/' + session.id + '/expire', new URLSearchParams(), 'cancel_' + attempt.id);
+      if (expired.status !== 'expired') throw conflict();
+    } else if (session.status !== 'expired') throw offline();
+  }
+  // Another request or webhook may have resolved the same attempt while we waited.
+  const closed = await db
+    .prepare(
+      `UPDATE checkouts SET state='cancelled',url=NULL
+    WHERE reader_id=? AND id=? AND state='creating' AND session IS NULL`,
+    )
+    .bind(reader, attempt.id)
+    .run();
+  if (!closed.meta.changes) throw conflict();
+  return null;
+}
+
 export async function checkout(db: Database, reader: string, action: string) {
   const { key, url, ready } = await liveCheckout(db);
   const previous = await db.prepare('SELECT * FROM checkouts WHERE reader_id=?').bind(reader).first<Attempt>();
+  const stale = previous?.state === 'creating' && previous.created <= Date.now() - retryWindow;
+  if (previous?.state === 'creating' && (!key || !ready || previous.session))
+    throw new AppError(503, 'payment_unavailable');
+  if (stale && key) {
+    const recovery = await recoverCreation(db, key, reader, previous, action === 'cancel');
+    if (recovery) return recovery;
+    if (action === 'cancel') return {};
+  }
   if (action === 'cancel') {
     if (!previous || previous.state !== 'pending') throw conflict();
     if (previous.session) {
@@ -55,7 +168,7 @@ export async function checkout(db: Database, reader: string, action: string) {
       conversionEvent(db, 'checkout_abandoned', Date.now(), true),
     ]);
   }
-  const retry = previous?.state === 'creating' && key && previous.created > now - 86400000;
+  const retry = previous?.state === 'creating' && !stale;
   const id = retry ? previous.id : randomUUID();
   if (!retry) {
     const created = await db
@@ -86,47 +199,13 @@ export async function checkout(db: Database, reader: string, action: string) {
     cancel_url: 'https://poetio.cloud/cont?result=cancel',
   });
   const session = await stripeApi(key, '', params, id);
-  if (!/^cs_live_[A-Za-z0-9]+$/.test(session.id) || new URL(session.url).origin !== 'https://checkout.stripe.com')
-    throw new AppError(503, 'offline');
-  const saved = (await db.batch([
-    db
-      .prepare(
-        "UPDATE checkouts SET session=?,url=?,state='pending' WHERE id=? AND state='creating' AND EXISTS(SELECT 1 FROM readers WHERE id=? AND paid_at IS NULL)",
-      )
-      .bind(session.id, session.url, id, reader),
-    conversionEvent(db, 'checkout_started', Date.now(), true),
-  ])) as { meta: { changes: number } }[];
-  if (!saved[0].meta.changes) throw conflict();
-  return { url: session.url };
+  if (typeof session?.id !== 'string' || !/^cs_live_[A-Za-z0-9]+$/.test(session.id) || session.status !== 'open')
+    throw offline();
+  const destination = checkoutUrl(session.url);
+  if (!(await attachSession(db, reader, id, session.id, destination))) throw conflict();
+  return { url: destination };
 }
 
-export async function refund(db: Database, intent: string, amount: number) {
-  await db.batch([
-    db
-      .prepare(
-        "INSERT INTO reader_conversion_events(id,type,created) SELECT ?,'payment_refunded',? WHERE EXISTS(SELECT 1 FROM stripe_payments WHERE intent=? AND refunded=0 AND duplicate=0 AND mode='live')",
-      )
-      .bind(randomUUID(), Date.now(), intent),
-    db
-      .prepare(
-        'INSERT INTO reader_refunds(intent,amount) VALUES(?,?) ON CONFLICT(intent) DO UPDATE SET amount=max(amount,excluded.amount)',
-      )
-      .bind(intent, amount),
-    db
-      .prepare("UPDATE stripe_payments SET refunded=max(refunded,?) WHERE intent=? AND mode='live' AND amount>=?")
-      .bind(amount, intent, amount),
-    db
-      .prepare(
-        `UPDATE readers SET paid_at=NULL WHERE EXISTS(SELECT 1 FROM stripe_payments p WHERE p.intent=? AND p.reader_id=readers.id AND p.mode='live' AND p.refunded=p.amount AND p.duplicate=0 AND p.confirmed_at=readers.paid_at)`,
-      )
-      .bind(intent),
-    db
-      .prepare(
-        `UPDATE checkouts SET state='refunded',url=NULL WHERE state='confirmed' AND reader_id IN(SELECT reader_id FROM stripe_payments WHERE intent=? AND refunded=amount AND duplicate=0 AND mode='live')`,
-      )
-      .bind(intent),
-  ]);
-}
 export async function manualRefund(db: Database, seq: number, suppliedIntent = '') {
   const { key } = await liveCheckout(db);
   if (!key) throw new AppError(503, 'Configurează cheia restricționată LIVE pentru a procesa rambursări.');
@@ -139,7 +218,31 @@ export async function manualRefund(db: Database, seq: number, suppliedIntent = '
   if (!row) throw conflict();
   const intent = row.intent || suppliedIntent;
   if (!/^pi_[a-zA-Z0-9]{1,200}$/.test(intent)) throw new AppError(400, 'Introdu PaymentIntent din Stripe (pi_…).');
-  const idempotency = 'poetio-refund-' + seq;
+  const history = await db
+    .prepare(
+      `SELECT count(*) FILTER(WHERE status IN ('failed','canceled')) AS failures,
+    count(*) FILTER(WHERE status IN ('pending','requires_action')) AS waiting
+    FROM stripe_refunds WHERE intent=?`,
+    )
+    .bind(intent)
+    .first<{ failures: number; waiting: number }>();
+  if (history?.waiting) throw new AppError(409, 'Există deja o rambursare în curs.');
+  // A failed attempt needs a new key. Network retries reuse the existing one.
+  const idempotency = 'poetio-refund-' + seq + (history?.failures ? '-retry-' + history.failures : '');
+  const legacy = await db
+    .prepare('SELECT 1 FROM reader_refunds WHERE intent=? AND legacy_amount>0')
+    .bind(intent)
+    .first();
+  if (legacy) {
+    const prior = await fetchRefunds(key, intent);
+    if (
+      !prior.length ||
+      prior.some(r => r.status === 'pending' || r.status === 'requires_action') ||
+      prior.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amount : 0), 0) !== row.refunded
+    )
+      throw conflict();
+    await recordRefunds(db, intent, prior);
+  }
   const params = new URLSearchParams({
     payment_intent: intent,
     amount: String(row.amount - row.refunded),
@@ -152,14 +255,22 @@ export async function manualRefund(db: Database, seq: number, suppliedIntent = '
     signal: AbortSignal.timeout(15000),
     redirect: 'error',
   });
-  const result = (await response.json()) as { id?: string; payment_intent?: string; amount?: number; status?: string };
+  const result = await response.json();
   if (
     !response.ok ||
+    (result?.currency !== undefined && result.currency !== 'ron') ||
+    !validRefund(result) ||
     result.payment_intent !== intent ||
-    result.amount !== row.amount - row.refunded ||
-    !/^re_[a-zA-Z0-9]+$/.test(result.id || '')
+    result.amount !== row.amount - row.refunded
   )
     throw new AppError(503, 'Stripe nu a confirmat rambursarea. Verifică istoricul înainte de a repeta.');
   await db.prepare('UPDATE stripe_payments SET intent=? WHERE seq=? AND intent IS NULL').bind(intent, seq).run();
-  await refund(db, intent, row.refunded + (result.amount || 0));
+  await recordRefunds(db, intent, [result]);
+  const current = await db
+    .prepare('SELECT status FROM stripe_refunds WHERE id=? AND intent=?')
+    .bind(result.id, intent)
+    .first<{ status: string }>();
+  if (!current || ['failed', 'canceled'].includes(current.status))
+    throw new AppError(409, 'Rambursarea a eșuat sau a fost anulată. Verifică plata în Stripe.');
+  return current.status;
 }

@@ -48,20 +48,31 @@ const coverImage = (book: Awaited<ReturnType<typeof read>>['book'], cover: 1 | 2
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const { book, language, cover } = await read(props);
+  const saleDisabled = Boolean(book.sale_disabled);
   return contentMetadata({
     title: book.title,
     author: book.author,
     description: excerpt(
       book.description,
-      pick(
-        language,
-        `${book.title} — comandă cartea pe Poetio.`,
-        `${book.title} — order the book on Poetio.`,
-        `${book.title} — commandez le livre sur Poetio.`,
-        `${book.title} — bestellen Sie das Buch auf Poetio.`,
-        `${book.title} — pide el libro en Poetio.`,
-        `${book.title} — ordina il libro su Poetio.`,
-      ),
+      saleDisabled
+        ? pick(
+            language,
+            `${book.title} — detalii și lectură pe Poetio.`,
+            `${book.title} — details and reading on Poetio.`,
+            `${book.title} — détails et lecture sur Poetio.`,
+            `${book.title} — Details und Lektüre auf Poetio.`,
+            `${book.title} — detalles y lectura en Poetio.`,
+            `${book.title} — dettagli e lettura su Poetio.`,
+          )
+        : pick(
+            language,
+            `${book.title} — comandă cartea pe Poetio.`,
+            `${book.title} — order the book on Poetio.`,
+            `${book.title} — commandez le livre sur Poetio.`,
+            `${book.title} — bestellen Sie das Buch auf Poetio.`,
+            `${book.title} — pide el libro en Poetio.`,
+            `${book.title} — ordina il libro su Poetio.`,
+          ),
     ),
     path: bookSalePath(book.id),
     image: coverImage(book, cover),
@@ -85,9 +96,10 @@ export default async function BookSalePage(props: Props) {
     es: deliveryWindow(now, settings, 'es'),
     it: deliveryWindow(now, settings, 'it'),
   };
-  const offers = shop.ready
-    ? saleVariants(book).filter(variant => variant.price.endsWith(` ${settings.currency}`))
-    : [];
+  const offers =
+    shop.ready && !book.sale_disabled
+      ? saleVariants(book).filter(variant => variant.price.endsWith(` ${settings.currency}`))
+      : [];
   return (
     <>
       <script

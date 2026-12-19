@@ -72,14 +72,20 @@ export async function listBooks(
   return (
     await db
       .prepare(
-        `SELECT books.*,coalesce(book_shop.language,'') AS book_language, coalesce(book_shop.stock = 0, 0) AS sold_out, (SELECT COUNT(*) FROM book_comments WHERE book_id = books.id AND status = 'approved') AS comment_count
+        `SELECT books.*, coalesce(book_shop.sale_disabled, 0) AS sale_disabled, coalesce(book_shop.language,'') AS book_language, coalesce(book_shop.stock = 0, 0) AS sold_out, (SELECT COUNT(*) FROM book_comments WHERE book_id = books.id AND status = 'approved') AS comment_count
     FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id ORDER BY books.created_at DESC, books.id DESC`,
       )
       .all<BookWithCommentCount & { sold_out: number; book_language: string }>()
   ).results;
 }
 export function getBook(db: Database, id: string) {
-  return db.prepare('SELECT * FROM books WHERE id = ?').bind(id).first<Book>();
+  return db
+    .prepare(
+      `SELECT books.*, coalesce(book_shop.sale_disabled, 0) AS sale_disabled
+     FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id WHERE books.id = ?`,
+    )
+    .bind(id)
+    .first<Book>();
 }
 const matches = (book: Book, input: BookInput) =>
   (

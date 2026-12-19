@@ -109,7 +109,7 @@ const videoComments = require(join(output, 'db/video-comments.js'));
 const comments = require(join(output, 'db/comments.js'));
 const aboutComments = require(join(output, 'db/about-comments.js'));
 const access = require(join(output, 'lib/access.js'));
-const { poemVersion } = require(join(output, 'lib/poem-languages.js'));
+const { poemRecording, poemVersion } = require(join(output, 'lib/poem-languages.js'));
 const { translationProvenance, translationStatus, parseTranslationProvenance } = require(
   join(output, 'lib/translation-provenance.js'),
 );
@@ -2457,13 +2457,54 @@ test('collection filters by original language and available audio and preserves 
     await db.prepare('UPDATE poems SET source_language=?,audio_en_id=? WHERE id=?').bind('en-US', audio, ids[0]).run();
     assert.equal((await listPoemCards(db, { source: 'en-US' })).total, 1);
     assert.equal((await listPoemCards(db, { source: 'ro' })).total, 26);
-    assert.equal((await listPoemCards(db, { audio: '1' })).total, 1);
+    assert.equal((await listPoemCards(db, { audio: '1', lang: 'ro' })).total, 0);
+    assert.equal((await listPoemCards(db, { audio: '1', lang: 'en-US' })).total, 1);
     const parsed = collectionQuery({ lang: 'ro', source: 'en-US', audio: '1' });
     assert.equal(parsed.filters.sourceLanguage, 'en-US');
     assert.equal(parsed.filters.audioOnly, true);
     const url = new URL(collectionHref(parsed.filters), 'https://poetio.test');
     assert.equal(url.searchParams.get('source'), 'en-US');
     assert.equal(url.searchParams.get('audio'), '1');
+  } finally {
+    db.close();
+  }
+});
+
+test('audio filters and playlists match the player for each displayed language before pagination', async () => {
+  const { db, ids } = await collectionFixture(15);
+  try {
+    const audio = 'recording';
+    await db
+      .prepare('INSERT INTO poem_audio VALUES(?,?,?,?,?,?,?,?)')
+      .bind(audio, 'poem.ogg', 'poem.ogg', 'audio/ogg', 10, 'a'.repeat(64), 'owner@example.test', 1)
+      .run();
+    // Even indices have an English translation. Odd indices display the original in English mode.
+    await db.prepare("UPDATE poems SET theme='Iubire', translated_theme='Love', audio_ro_id=?").bind(audio).run();
+    await db.prepare('UPDATE poems SET audio_ro_id=NULL, audio_en_id=? WHERE id=?').bind(audio, ids[0]).run();
+    await db
+      .prepare('UPDATE poems SET audio_ro_id=NULL, audio_fr_id=? WHERE id IN (?,?)')
+      .bind(audio, ids[1], ids[2])
+      .run();
+    await db
+      .prepare("UPDATE poems SET fr_title='Titre', fr_content='Vers', fr_theme='Amour' WHERE id IN (?,?)")
+      .bind(ids[2], ids[3])
+      .run();
+    for (const lang of ['ro', 'en-US', 'fr', 'de', 'es', 'it']) {
+      const all = await listPoemCards(db, { lang });
+      const next = await listPoemCards(db, { lang, page: '2' });
+      const expected = [...all.poems, ...next.poems].filter(card => poemRecording(card, card.language).id);
+      const sequence = expected.map(card => card.id);
+      for (const params of [{ audio: '1' }, { lista: 'iubire' }, { audio: '1', lista: 'iubire' }]) {
+        const result = await listPoemCards(db, { lang, ...params, page: '2' });
+        assert.deepEqual(result.sequence, sequence, lang);
+        assert.equal(result.total, expected.length);
+        assert.equal(
+          result.themes.reduce((sum, theme) => sum + theme.count, 0),
+          expected.length,
+        );
+        assert.deepEqual(result.poems, expected.slice(result.pages > 1 ? 9 : 0));
+      }
+    }
   } finally {
     db.close();
   }

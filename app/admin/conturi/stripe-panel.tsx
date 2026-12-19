@@ -176,6 +176,12 @@ export default function StripePanel() {
             <code>checkout.session.async_payment_failed</code>
             <br />
             <code>charge.refunded</code>
+            <br />
+            <code>refund.created</code>
+            <br />
+            <code>refund.updated</code>
+            <br />
+            <code>refund.failed</code>
             <form
               method="post"
               className="editor-fields shop-admin-settings"
@@ -289,40 +295,58 @@ export default function StripePanel() {
                       ? 'Posibilă plată dublă'
                       : 'Confirmată'}
                 </small>
+                {(row.refundStatus === 'failed' || row.refundStatus === 'canceled') && row.refunded < row.amount && (
+                  <p>Rambursarea a eșuat sau a fost anulată. Verifică plata în Stripe.</p>
+                )}
                 {row.refunded > 0 && <p>Rambursat · {row.refunded / 100} RON</p>}
-                {!test && view.direct && row.amount > row.refunded && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={busy}
-                    onClick={async () => {
-                      const intent = row.intent || window.prompt('Introdu PaymentIntent (pi_…) din Stripe.');
-                      if (
-                        !intent ||
-                        !/^pi_[a-zA-Z0-9]{1,200}$/.test(intent) ||
-                        !window.confirm(
-                          'Stripe va rambursa suma rămasă și va actualiza accesul după confirmare. Continui?',
+                {row.refundStatus === 'pending' || row.refundStatus === 'requires_action' ? (
+                  <p role="status">
+                    {row.refundStatus === 'pending'
+                      ? 'Rambursare în procesare.'
+                      : 'Rambursarea necesită o acțiune în Stripe.'}{' '}
+                    Accesul rămâne neschimbat.
+                  </p>
+                ) : (
+                  !test &&
+                  view.direct &&
+                  !row.duplicate &&
+                  row.amount > row.refunded && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busy}
+                      onClick={async () => {
+                        const intent = row.intent || window.prompt('Introdu PaymentIntent (pi_…) din Stripe.');
+                        if (
+                          !intent ||
+                          !/^pi_[a-zA-Z0-9]{1,200}$/.test(intent) ||
+                          !window.confirm(
+                            'Stripe va rambursa suma rămasă și va actualiza accesul după confirmare. Continui?',
+                          )
                         )
-                      )
-                        return;
-                      setBusy(true);
-                      try {
-                        const r = await fetch('/api/admin/membership', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ action: 'refund', seq: row.seq, intent }),
-                        });
-                        if (!r.ok) throw new Error();
-                        location.reload();
-                      } catch {
-                        setError('Nu s-a salvat rambursarea.');
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    Procesează rambursarea prin Stripe
-                  </button>
+                          return;
+                        setBusy(true);
+                        setError('');
+                        try {
+                          const r = await fetch('/api/admin/membership', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'refund', seq: row.seq, intent }),
+                          });
+                          const result = await r.json();
+                          if (!r.ok) setError(result.error || 'Verifică rambursarea în Stripe.');
+                          if (r.ok && result.status === 'succeeded') location.reload();
+                          else reload(n => n + 1);
+                        } catch {
+                          setError('Nu s-a salvat rambursarea.');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Procesează rambursarea prin Stripe
+                    </button>
+                  )
                 )}
                 {row.mode !== 'simulation' && row.amount > 0 && (
                   <div>

@@ -19,6 +19,8 @@ export type Book = {
   /** "10.00 USD"; see lib/book-price.ts. A cover with a price is sold on Poetio's own shop. */
   price_1: string | null;
   price_2: string | null;
+  /** Shop state is read alongside the book and edited separately. */
+  sale_disabled?: number;
   revision: number;
   created_at: number;
   updated_at: number;

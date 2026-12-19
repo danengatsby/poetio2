@@ -120,20 +120,27 @@ export type ShopBook = {
   revision: number;
   stock: number | null;
   language: string;
+  sale_disabled: boolean;
 };
 
+type ShopBookRow = Omit<ShopBook, 'sale_disabled'> & { sale_disabled: number };
+const shopBook = (row: ShopBookRow): ShopBook => ({ ...row, sale_disabled: Boolean(row.sale_disabled) });
+
 const shopBookQuery = `SELECT books.id, books.title, books.author, books.image_id, books.image_2_id,
-  books.price_1, books.price_2, books.revision, book_shop.stock, COALESCE(book_shop.language, '') AS language
+  books.price_1, books.price_2, books.revision, book_shop.stock, COALESCE(book_shop.language, '') AS language,
+  COALESCE(book_shop.sale_disabled, 0) AS sale_disabled
   FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id`;
 
 export async function listShopBooks(db: Database): Promise<ShopBook[]> {
-  return (await db.prepare(`${shopBookQuery} ORDER BY books.created_at DESC, books.id DESC`).all<ShopBook>()).results;
+  return (
+    await db.prepare(`${shopBookQuery} ORDER BY books.created_at DESC, books.id DESC`).all<ShopBookRow>()
+  ).results.map(shopBook);
 }
 
 async function getShopBook(db: Database, bookId: string) {
-  const book = await db.prepare(`${shopBookQuery} WHERE books.id = ?`).bind(bookId).first<ShopBook>();
+  const book = await db.prepare(`${shopBookQuery} WHERE books.id = ?`).bind(bookId).first<ShopBookRow>();
   if (!book) throw new AppError(404, 'Cartea nu mai există.');
-  return book;
+  return shopBook(book);
 }
 
 function coverPrice(amount: unknown, currency: string, cover: number) {
@@ -160,6 +167,8 @@ export async function saveBookShop(db: Database, bookId: unknown, value: unknown
     data.stock === undefined ? book.stock : data.stock === null || data.stock === '' ? null : Number(data.stock);
   if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 100000))
     throw new AppError(400, 'Stocul trebuie să fie un număr întreg între 0 și 100000, sau gol (nelimitat).');
+  const disabled = data.sale_disabled === undefined ? book.sale_disabled : data.sale_disabled;
+  if (typeof disabled !== 'boolean') throw new AppError(400, 'Opțiunea de vânzare este nevalidă.');
   const language = data.language === undefined ? book.language : data.language;
   if (typeof language !== 'string' || (language && !Object.hasOwn(BOOK_LANGUAGES, language)))
     throw new AppError(400, 'Limba cărții nu este în listă.');
@@ -167,6 +176,7 @@ export async function saveBookShop(db: Database, bookId: unknown, value: unknown
   const conflict = () =>
     new AppError(409, 'Datele cărții sau moneda magazinului s-au schimbat. Reîncarcă pagina înainte de a salva.');
   if (
+    (data.expected_sale_disabled !== undefined && data.expected_sale_disabled !== book.sale_disabled) ||
     (data.expected_stock !== undefined && data.expected_stock !== book.stock) ||
     (data.expected_language !== undefined && data.expected_language !== book.language)
   )
@@ -183,20 +193,22 @@ export async function saveBookShop(db: Database, bookId: unknown, value: unknown
   // Compare the snapshot inside the transaction as a sale or another edit may have just changed it.
   const inventory = db
     .prepare(
-      `INSERT INTO book_shop (book_id, stock, language)
-     SELECT books.id, ?, ? FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id
+      `INSERT INTO book_shop (book_id, stock, language, sale_disabled)
+     SELECT books.id, ?, ?, ? FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id
      WHERE books.id = ? AND books.revision = ? AND book_shop.stock IS ?
-       AND COALESCE(book_shop.language, '') = ?
+       AND COALESCE(book_shop.language, '') = ? AND COALESCE(book_shop.sale_disabled, 0) = ?
        AND (? IS NULL OR COALESCE((SELECT value FROM shop_settings WHERE key = 'currency'), ?) = ?)
-     ON CONFLICT(book_id) DO UPDATE SET stock = excluded.stock, language = excluded.language`,
+     ON CONFLICT(book_id) DO UPDATE SET stock = excluded.stock, language = excluded.language, sale_disabled = excluded.sale_disabled`,
     )
     .bind(
       stock,
       language,
+      Number(disabled),
       bookId,
       book.revision,
       book.stock,
       book.language,
+      Number(book.sale_disabled),
       currency,
       DEFAULT_SHOP_SETTINGS.currency,
       currency,
@@ -277,7 +289,7 @@ export async function quote(db: Database, value: unknown, settings?: ShopSetting
   for (const item of items) {
     const book = await db
       .prepare(
-        `SELECT books.title, books.author, books.image_id, books.image_2_id, books.price_1, books.price_2, book_shop.stock AS stock
+        `SELECT books.title, books.author, books.image_id, books.image_2_id, books.price_1, books.price_2, book_shop.stock AS stock, book_shop.sale_disabled
          FROM books LEFT JOIN book_shop ON book_shop.book_id = books.id WHERE books.id = ?`,
       )
       .bind(item.book_id)
@@ -295,7 +307,7 @@ export async function quote(db: Database, value: unknown, settings?: ShopSetting
       currency: price?.currency ?? shop.currency,
       stock,
       problem:
-        !book || !price || price.currency !== shop.currency
+        !book || book.sale_disabled || !price || price.currency !== shop.currency
           ? 'unavailable'
           : stock === 0
             ? 'sold_out'
