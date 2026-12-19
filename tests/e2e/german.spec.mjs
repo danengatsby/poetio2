@@ -9,10 +9,9 @@ test('the language selector switches the collection to German', async ({ page })
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   const german = page.locator('a.poem-card', { hasText: 'Die Begegnung im Hain' });
   await german.click();
-  await expect(page.locator('#selected-poem')).toContainText('Probelicht');
+  await expect(page.locator('#selected-poem-title')).toContainText('Die Begegnung im Hain');
   await expect(german).toHaveAttribute('lang', 'de');
   await page.locator('a.poem-card', { hasText: 'Seara la margine'.normalize('NFD') }).click();
-  await expect(page.locator('#selected-poem')).toContainText('Rumänisches Original');
   await expect(page.getByRole('search').getByRole('searchbox', { name: 'Poetio durchsuchen' })).toBeVisible();
   const cookies = await page.context().cookies();
   expect(cookies.find(cookie => cookie.name === 'poetio-language')?.value).toBe('de');

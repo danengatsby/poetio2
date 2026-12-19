@@ -13,7 +13,7 @@ import './poem-reading.css';
 import usePoemReadingPreferences from './use-poem-reading-preferences';
 import PoemComments from './poem-comments';
 import CollectionMenu from './collection-menu';
-import ReadingTools, { Verses } from './reading-tools';
+import { Verses } from './reading-tools';
 import { trackReading } from './visit-tracker';
 import { playlists, resultCount, type Discovery } from '@/lib/discovery';
 import { poetioArtworkFor } from '@/lib/poetio-artwork';
@@ -653,78 +653,6 @@ export default function Showcase({
                     />
                   )}
                 </div>
-                <div className="collection-byline">
-                  {selected.author === 'Dan Enache' ? (
-                    <a href={withSiteLanguage('/autor', language)}>{selected.author}</a>
-                  ) : (
-                    <span>{selected.author}</span>
-                  )}
-                  {explore.daily?.id === current && (
-                    <strong>
-                      {pick(
-                        language,
-                        'Poemul zilei',
-                        'Poem of the day',
-                        'Poème du jour',
-                        'Gedicht des Tages',
-                        'Poema del día',
-                        'Poesia del giorno',
-                      )}
-                    </strong>
-                  )}
-                  {selected.theme && (
-                    <a
-                      href={collectionHref({ ...filters, q: '', topic: '', theme: selected.theme })}
-                      lang={selected.language}
-                    >
-                      {selected.theme}
-                    </a>
-                  )}
-                  {jump && (
-                    <a className="verse-jump" href="#verse-match">
-                      {pick(
-                        language,
-                        'Mergi la vers',
-                        'Go to verse',
-                        'Aller au vers',
-                        'Zum Vers',
-                        'Ir al verso',
-                        'Vai al verso',
-                      )}{' '}
-                      ↓
-                    </a>
-                  )}
-                  {selected.language !== language && (
-                    <span>{selected.source_language === 'ro' ? copy.originalRomanian : copy.originalEnglish}</span>
-                  )}
-                </div>
-                <ReadingTools poem={selected} language={language} />
-                {selected.has_translation && (
-                  <a
-                    className="parallel-entry"
-                    href={
-                      poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected))) +
-                      '&parallel=' +
-                      (selected.language === selected.source_language
-                        ? selected.source_language === 'ro'
-                          ? 'en-US'
-                          : 'ro'
-                        : selected.source_language) +
-                      '#parallel'
-                    }
-                  >
-                    {pick(
-                      language,
-                      'Lectură bilingvă',
-                      'Bilingual reading',
-                      'Lecture bilingue',
-                      'Zweisprachig lesen',
-                      'Lectura bilingüe',
-                      'Lettura bilingue',
-                    )}{' '}
-                    ↗
-                  </a>
-                )}
                 {recording?.id && (
                   <label className="continuous">
                     <input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />{' '}

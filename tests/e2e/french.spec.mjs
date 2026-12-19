@@ -12,10 +12,9 @@ test('the language selector switches the collection to French and remembers it',
   // A poem with a French version is shown in French; one without is marked as the original.
   const french = page.locator('a.poem-card', { hasText: 'La rencontre au bosquet' });
   await french.click();
-  await expect(page.locator('#selected-poem')).toContainText('Lumière d’essai');
+  await expect(page.locator('#selected-poem-title')).toContainText('La rencontre au bosquet');
   await expect(french).toHaveAttribute('lang', 'fr');
   await page.locator('a.poem-card', { hasText: 'Seara la margine'.normalize('NFD') }).click();
-  await expect(page.locator('#selected-poem')).toContainText('Original en roumain');
   await expect(page.getByRole('search').getByRole('searchbox', { name: 'Rechercher dans Poetio' })).toBeVisible();
   // The choice is kept without the parameter.
   const cookies = await page.context().cookies();

@@ -30,7 +30,7 @@ test('only the authenticated owner sees the administration link in Options', asy
   await expect(link).toHaveCount(0);
 });
 
-test('a new visitor can read, save, reopen, compare and export a poem on a phone', async ({ page }) => {
+test('a new visitor can read, save and reopen a poem on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const title = page.locator('#selected-poem-title');
@@ -40,21 +40,14 @@ test('a new visitor can read, save, reopen, compare and export a poem on a phone
   await expect(list).toBeVisible();
   await list.getByRole('link', { name: fixturePoems[0].title, exact: true }).click();
   await expect(title).toHaveText(fixturePoems[0].title);
+  await expect(page.locator('.reading-tools')).toHaveCount(0);
+  await title.locator('a').click();
   await page.getByRole('button', { name: 'Salvează', exact: true }).click();
   await page.reload();
+  await page.goto('/?lang=ro');
   await page.getByRole('button', { name: /Favorite/ }).click();
   await expect(list.getByRole('link')).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await title.locator('a').click();
-  await page.getByLabel('Lectură bilingvă').selectOption('fr');
-  await expect(page.locator('.parallel-text [lang=fr]')).toContainText(fixturePoems[0].fr_title);
-  await expect(page).toHaveURL(/parallel=fr/);
-  await page.reload();
-  await expect(page.locator('.parallel-text [lang=fr]')).toContainText(fixturePoems[0].fr_title);
-  await page.getByRole('button', { name: 'Versuri în imagine' }).click();
-  const saved = page.waitForEvent('download');
-  await list.getByRole('button', { name: 'Descarcă PNG' }).click();
-  expect((await saved).suggestedFilename()).toBe('poetio.png');
 });
 
 test('public search links to books, author, matching verses and resumes a bookmark', async ({ page }) => {
@@ -147,6 +140,8 @@ test('phone search keeps the poem visible and opens two languages from one link'
   await page.locator('.collection-titles a').first().click();
   await expect(page.locator('.results-toggle')).toBeVisible();
   expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(540);
-  await page.locator('.parallel-entry').click();
+  await expect(page.locator('.collection-detail .reading-tools')).toHaveCount(0);
+  await page.locator('#selected-poem-title a').click();
+  await page.getByLabel('Lectură bilingvă').selectOption('en-US');
   await expect(page.locator('.parallel-text [lang="en-US"]')).toContainText('labyrinth');
 });

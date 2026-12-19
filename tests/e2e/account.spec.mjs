@@ -20,8 +20,8 @@ test('phone signup imports guest favourites, second device login and sign out', 
   const email = 'Books+test_' + crypto.randomUUID().slice(0, 8) + '@example.test';
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto('/?lang=ro');
-  const poem = page.locator('#selected-poem');
-  await poem.getByRole('button', { name: 'Salvează', exact: true }).click();
+  await page.locator('#selected-poem-title a').click();
+  await page.locator('.reading-tools').getByRole('button', { name: 'Salvează', exact: true }).click();
   await page.locator('.reader-entry').click();
   await page.locator('.account-modes button').last().click();
   await expect(page).toHaveURL(/mode=register/);
@@ -61,10 +61,12 @@ test('phone signup imports guest favourites, second device login and sign out', 
   await expect(page.locator('.reader-name')).toHaveText(email);
   await expect(page.locator('.reader-code')).toHaveCount(0);
   await page.goto('/?lang=ro');
-  await expect(poem.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
+  await page.locator('#selected-poem-title a').click();
+  await expect(page.locator('.reading-tools').getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
   await page.goto('/?lang=ro&q=labirintul');
-  await poem.getByRole('button', { name: 'Salvează', exact: true }).click();
-  await expect(poem.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
+  await page.locator('#selected-poem-title a').click();
+  await page.locator('.reading-tools').getByRole('button', { name: 'Salvează', exact: true }).click();
+  await expect(page.locator('.reading-tools').getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
   const other = await browser.newPage({ baseURL });
   try {
     await other.goto('/cont?lang=ro');
@@ -84,7 +86,8 @@ test('phone signup imports guest favourites, second device login and sign out', 
   await page.getByRole('button', { name: 'Deconectare' }).click();
   await expect(page.locator('.reader-name')).toHaveCount(0);
   await page.goto('/?lang=ro');
-  await expect(poem.getByRole('button', { name: 'Salvează', exact: true })).toBeVisible();
+  await page.locator('#selected-poem-title a').click();
+  await expect(page.locator('.reading-tools').getByRole('button', { name: 'Salvează', exact: true })).toBeVisible();
 });
 test('recovery rotates credentials and the account can be deleted', async ({ page }) => {
   const name = 'reader_' + crypto.randomUUID().slice(0, 8) + '@example.test';

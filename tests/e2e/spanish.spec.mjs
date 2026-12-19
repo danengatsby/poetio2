@@ -9,10 +9,9 @@ test('the language selector switches the collection to Spanish', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   const spanish = page.locator('a.poem-card', { hasText: 'El encuentro en la arboleda' });
   await spanish.click();
-  await expect(page.locator('#selected-poem')).toContainText('Luz de prueba');
+  await expect(page.locator('#selected-poem-title')).toContainText('El encuentro en la arboleda');
   await expect(spanish).toHaveAttribute('lang', 'es');
   await page.locator('a.poem-card', { hasText: 'Seara la margine'.normalize('NFD') }).click();
-  await expect(page.locator('#selected-poem')).toContainText('Original en rumano');
   await expect(page.getByRole('search').getByRole('searchbox', { name: 'Buscar en Poetio' })).toBeVisible();
 });
 
