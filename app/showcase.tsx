@@ -239,6 +239,55 @@ export default function Showcase({
       <main id="main" lang={language}>
         <section id="collection" className="collection shell" aria-label={copy.poems}>
           <p className="collection-page-label">{copy.poems}</p>
+          {pagination}
+          {selected && (
+            <nav
+              className="poem-quick-nav"
+              aria-label={pick(
+                language,
+                'Navigare în colecție',
+                'Collection navigation',
+                'Navigation dans la collection',
+                'Sammlungsnavigation',
+                'Navegación de la colección',
+                'Navigazione della raccolta',
+              )}
+            >
+              <a href="#collection-controls">
+                ←{' '}
+                {pick(
+                  language,
+                  'Alte poeme',
+                  'More poems',
+                  'Autres poèmes',
+                  'Weitere Gedichte',
+                  'Más poemas',
+                  'Altre poesie',
+                )}
+              </a>
+              {next && (
+                <a
+                  href={collectionHref(filters, page, poemRef(next))}
+                  onClick={event => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    choose(next.id, event.currentTarget.href);
+                  }}
+                >
+                  {pick(
+                    language,
+                    'Poemul următor',
+                    'Next poem',
+                    'Poème suivant',
+                    'Nächstes Gedicht',
+                    'Poema siguiente',
+                    'Poesia successiva',
+                  )}{' '}
+                  →
+                </a>
+              )}
+            </nav>
+          )}
           {!filtered && selected && selectedArtwork && (
             <section className="collection-opening" aria-label={copy.poems}>
               <div className={`collection-feature-art tone-${selectedArtwork.tone}`}>
@@ -574,7 +623,6 @@ export default function Showcase({
                   ))}
                 </nav>
               )}
-              {pagination}
             </aside>
             {selected ? (
               <article
@@ -650,53 +698,6 @@ export default function Showcase({
                     <span>{selected.source_language === 'ro' ? copy.originalRomanian : copy.originalEnglish}</span>
                   )}
                 </div>
-                <nav
-                  className="poem-quick-nav"
-                  aria-label={pick(
-                    language,
-                    'Navigare în colecție',
-                    'Collection navigation',
-                    'Navigation dans la collection',
-                    'Sammlungsnavigation',
-                    'Navegación de la colección',
-                    'Navigazione della raccolta',
-                  )}
-                >
-                  <a href="#collection-controls">
-                    ←{' '}
-                    {pick(
-                      language,
-                      'Alte poeme',
-                      'More poems',
-                      'Autres poèmes',
-                      'Weitere Gedichte',
-                      'Más poemas',
-                      'Altre poesie',
-                    )}
-                  </a>
-                  {next && (
-                    <a
-                      href={collectionHref(filters, page, poemRef(next))}
-                      onClick={event => {
-                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                          return;
-                        event.preventDefault();
-                        choose(next.id, event.currentTarget.href);
-                      }}
-                    >
-                      {pick(
-                        language,
-                        'Poemul următor',
-                        'Next poem',
-                        'Poème suivant',
-                        'Nächstes Gedicht',
-                        'Poema siguiente',
-                        'Poesia successiva',
-                      )}{' '}
-                      →
-                    </a>
-                  )}
-                </nav>
                 <ReadingTools poem={selected} language={language} />
                 {selected.has_translation && (
                   <a
@@ -918,7 +919,6 @@ export default function Showcase({
               </div>
             </section>
           )}
-          {pagination}
         </section>
         <div className="closing shell">
           <Image

@@ -206,22 +206,17 @@
   cursor: pointer;
 }
 .poem-quick-nav {
-  display: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.85rem;
+  font: 0.85rem/1.4 var(--sans);
 }
-@media (max-width: 760px) {
-  .poem-quick-nav {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-block: 0.5rem;
-    font: 0.85rem/1.4 var(--sans);
-  }
-  .poem-quick-nav a {
-    min-height: 40px;
-    display: inline-flex;
-    align-items: center;
-    color: var(--blue);
-  }
+.poem-quick-nav a {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--blue);
 }
 .collection-search input {
   flex: 1;
@@ -248,6 +243,9 @@
 .collection-page-label {
   margin: 0 0 0.75rem;
   font: 400 clamp(1.35rem, 2.4vw, 1.8rem)/1.2 var(--serif);
+}
+.collection-page-label + .collection-pagination {
+  margin: 0 0 0.85rem;
 }
 .collection-mood-shortcuts a {
   display: inline-flex;
