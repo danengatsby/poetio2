@@ -14,6 +14,9 @@ test('the poem page opens directly on the collection, with mobile shortcuts and 
   await expect(page.locator('#selected-poem h1')).toBeVisible();
   await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Alte poeme/ })).toBeVisible();
   await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Poemul următor/ })).toBeVisible();
+  const headingBox = await page.locator('.collection-page-label').boundingBox();
+  const quickNavBox = await page.locator('.poem-quick-nav').boundingBox();
+  expect(quickNavBox.y).toBeGreaterThanOrEqual(headingBox.y);
 
   const filters = page.locator('.collection-filters');
   await filters.locator('summary').click();

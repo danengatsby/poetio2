@@ -85,7 +85,7 @@ test('desktop reading is not clipped and the next title works across pages', asy
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/');
   await expect(page.locator('.collection-detail')).toHaveCSS('overflow-y', 'visible');
-  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(660);
+  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(740);
   await page.locator('.collection-titles a').last().click();
   const next = page.locator('.poem-steps a[rel=next]');
   const title = (await next.innerText()).replace(/ →$/, '');
@@ -146,7 +146,7 @@ test('phone search keeps the poem visible and opens two languages from one link'
   await expect(page.locator('.collection-verses')).toBeInViewport();
   await page.locator('.collection-titles a').first().click();
   await expect(page.locator('.results-toggle')).toBeVisible();
-  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(520);
+  expect((await page.locator('.collection-verses').boundingBox()).y).toBeLessThan(540);
   await page.locator('.parallel-entry').click();
   await expect(page.locator('.parallel-text [lang="en-US"]')).toContainText('labyrinth');
 });

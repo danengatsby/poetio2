@@ -218,10 +218,9 @@ test('the public reader shows nine poems at a time and returns to the same first
   await expect(image).toBeInViewport();
   await expect(links).toHaveCount(9);
   const first = await poemIds(page);
-  const top = page.locator('.collection-sidebar .collection-pagination');
-  const bottom = page.locator('#collection > .collection-pagination');
-  await expect(top.locator('[aria-current=page]')).toHaveText(await bottom.locator('[aria-current=page]').innerText());
-  await top.locator('[rel=next]').click();
+  const pagination = page.locator('#collection > .collection-pagination');
+  await expect(pagination.locator('[aria-current=page]')).toHaveText('Pagina 1 din 2');
+  await pagination.locator('[rel=next]').click();
   await expect(page.locator('.collection-results')).toHaveText(/^10–/);
   await expect(page).toHaveURL(/#collection-reader$/);
   await expect(page.locator('#selected-poem-title')).toBeInViewport();
@@ -232,9 +231,8 @@ test('the public reader shows nine poems at a time and returns to the same first
   expect(second.length).toBeLessThanOrEqual(9);
   expect(second.filter(id => first.includes(id))).toEqual([]);
   await expect(links.first()).toHaveAttribute('aria-current', 'true');
-  await expect(bottom.locator('[aria-current=page]')).toHaveText(/^Pagina 2 din /);
-  await expect(top.locator('[aria-current=page]')).toHaveText(await bottom.locator('[aria-current=page]').innerText());
-  await bottom.locator('[rel=prev]').click();
+  await expect(pagination.locator('[aria-current=page]')).toHaveText(/^Pagina 2 din /);
+  await pagination.locator('[rel=prev]').click();
   expect(await poemIds(page)).toEqual(first);
   await expect(page).toHaveURL(/#collection-reader$/);
   await expect(page.locator('#selected-poem-title')).toBeInViewport();
