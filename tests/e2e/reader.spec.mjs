@@ -101,9 +101,17 @@ test('the home page opens on the collection and a saved theme link leads to anot
     await page.locator('.collection-titles [aria-current]').innerText(),
   );
   await expect(page.getByRole('link', { name: 'Citește poemul', exact: true })).toHaveCount(0);
-  // One search field, without the old filter panel.
+  // On phones the shortcut opens the same search form in place.
   await expect(page.locator('.filter-disclosure')).toHaveCount(0);
+  const search = page.locator('.poem-quick-nav').getByRole('button', { name: 'Caută' });
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await search.click();
+  await expect(search).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('search').getByRole('searchbox')).toHaveCount(1);
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await search.click();
+  await expect(page.locator('.collection-search')).toBeHidden();
+  await expect(page.locator('.collection-verses')).toBeInViewport();
   await page.goto('/?' + new URLSearchParams({ lang: 'ro', topic: 'lumina de proba' }) + '#collection');
   const cards = page.locator('[data-poem-id]');
   await expect(cards).toHaveCount(2);
