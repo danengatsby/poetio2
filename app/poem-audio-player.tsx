@@ -122,6 +122,12 @@ export default function PoemAudioPlayer({
           }}
         >
           {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          <span className="audio-action-text">
+            {playing
+              ? pick(language, 'Pauză', 'Pause', 'Pause', 'Pause', 'Pausa', 'Pausa')
+              : pick(language, 'Ascultă', 'Listen', 'Écouter', 'Anhören', 'Escuchar', 'Ascolta')}
+            {time && ' · ' + time}
+          </span>
         </button>
       )}
       {blocked && !failed && (

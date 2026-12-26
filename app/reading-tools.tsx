@@ -88,37 +88,18 @@ function exportQuote(poem: Excerpt, quote: string) {
   a.href = canvas.toDataURL();
   a.click();
 }
-export default function ReadingTools({
-  poem,
-  language: l,
-  share = true,
-}: {
-  poem: Excerpt;
-  language: SiteLanguage;
-  share?: boolean;
-}) {
+export function FavoriteButton({ poemId, language: l }: { poemId: string; language: SiteLanguage }) {
   const favorites = useFavorites(),
-    saved = favorites.includes(poem.id);
+    saved = favorites.includes(poemId);
   const { reader, update } = useReader();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const [quote, setQuote] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const imageLabel = pick(
-    l,
-    'Versuri în imagine',
-    'Quote image',
-    'Citation en image',
-    'Versbild',
-    'Versos en imagen',
-    'Versi in immagine',
-  );
   async function toggle() {
     if (reader) {
       if (saving) return;
       setSaving(true);
       try {
-        const result = await sendAccount('favorite', { email: reader.email, poem: poem.id, saved: !saved });
+        const result = await sendAccount('favorite', { email: reader.email, poem: poemId, saved: !saved });
         update(result.reader);
         setMessage('');
       } catch {
@@ -139,10 +120,7 @@ export default function ReadingTools({
       return;
     }
     try {
-      localStorage.setItem(
-        key,
-        JSON.stringify(saved ? favorites.filter(id => id !== poem.id) : [poem.id, ...favorites]),
-      );
+      localStorage.setItem(key, JSON.stringify(saved ? favorites.filter(id => id !== poemId) : [poemId, ...favorites]));
       window.dispatchEvent(new Event(key));
       setMessage('');
     } catch {
@@ -159,6 +137,40 @@ export default function ReadingTools({
       );
     }
   }
+  return (
+    <>
+      <button type="button" onClick={toggle} disabled={saving} aria-pressed={saved}>
+        <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />
+        {saved
+          ? pick(l, 'Salvat', 'Saved', 'Enregistré', 'Gespeichert', 'Guardado', 'Salvato')
+          : pick(l, 'Salvează', 'Save', 'Enregistrer', 'Speichern', 'Guardar', 'Salva')}
+      </button>
+      {message && <span role="status">{message}</span>}
+    </>
+  );
+}
+
+export default function ReadingTools({
+  poem,
+  language: l,
+  share = true,
+}: {
+  poem: Excerpt;
+  language: SiteLanguage;
+  share?: boolean;
+}) {
+  const [message, setMessage] = useState('');
+  const [quote, setQuote] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const imageLabel = pick(
+    l,
+    'Versuri în imagine',
+    'Quote image',
+    'Citation en image',
+    'Versbild',
+    'Versos en imagen',
+    'Versi in immagine',
+  );
   async function publish() {
     const url = new URL(withSiteLanguage(poem.path, l), location.origin).href;
     try {
@@ -179,12 +191,7 @@ export default function ReadingTools({
     quote.trim().split('\n').length <= 8;
   return (
     <div className="reading-tools">
-      <button type="button" onClick={toggle} disabled={saving} aria-pressed={saved}>
-        <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />
-        {saved
-          ? pick(l, 'Salvat', 'Saved', 'Enregistré', 'Gespeichert', 'Guardado', 'Salvato')
-          : pick(l, 'Salvează', 'Save', 'Enregistrer', 'Speichern', 'Guardar', 'Salva')}
-      </button>
+      <FavoriteButton poemId={poem.id} language={l} />
       {share && (
         <button type="button" onClick={publish}>
           <Share2 size={16} />

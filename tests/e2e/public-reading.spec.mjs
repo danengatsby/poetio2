@@ -35,16 +35,24 @@ test('a new visitor can read, save and reopen a poem on a phone', async ({ page 
   await page.goto('/');
   const title = page.locator('#selected-poem-title');
   await expect(page.locator('.collection-verses')).toBeInViewport();
+  const browse = page.getByRole('button', { name: 'Răsfoiește', exact: true });
+  await browse.click();
   await page.getByRole('button', { name: /Răsfoiește \d+ de poeme/ }).click();
   const list = page.getByRole('dialog');
   await expect(list).toBeVisible();
   await list.getByRole('link', { name: fixturePoems[0].title, exact: true }).click();
   await expect(title).toHaveText(fixturePoems[0].title);
   await expect(page.locator('.reading-tools')).toHaveCount(0);
+  const save = page.locator('.mobile-save button');
+  await save.click();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
   await title.locator('a').click();
+  await expect(page.getByRole('button', { name: 'Salvat', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Salvat', exact: true }).click();
   await page.getByRole('button', { name: 'Salvează', exact: true }).click();
   await page.reload();
   await page.goto('/?lang=ro');
+  await browse.click();
   await page.getByRole('button', { name: /Favorite/ }).click();
   await expect(list.getByRole('link')).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -144,4 +152,68 @@ test('phone search keeps the poem visible and opens two languages from one link'
   await page.locator('#selected-poem-title a').click();
   await page.getByLabel('Lectură bilingvă').selectOption('en-US');
   await expect(page.locator('.parallel-text [lang="en-US"]')).toContainText('labyrinth');
+});
+
+test('compact collection shows the opening lines without scrolling and keeps the selected poem accessible', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?lang=ro');
+  const recorded = page.locator('.reader-dialog a').filter({ hasText: fixturePoems[0].title });
+  const href = await recorded.getAttribute('href');
+  await page.goto(href.split('#')[0]);
+  const title = page.locator('#selected-poem-title');
+  const text = page.locator('.collection-verses');
+  await expect(title).toBeVisible();
+  await expect(page.locator('.poem-actions .poem-audio-toggle')).toBeVisible();
+  await expect(page.locator('.mobile-poem-art')).toBeVisible();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+    const layout = await text.evaluate(async el => {
+      await document.fonts.ready;
+      const first = document.createRange();
+      first.setStart(el.firstChild, 0);
+      first.setEnd(el.firstChild, 1);
+      const top = first.getBoundingClientRect().top + scrollY;
+      return {
+        top,
+        space: innerHeight - top - 3 * parseFloat(getComputedStyle(el).lineHeight),
+        width: document.documentElement.scrollWidth,
+      };
+    });
+    expect(layout.top).toBeLessThan(400);
+    expect(layout.space).toBeGreaterThan(0);
+    expect(layout.width).toBe(width);
+  }
+  const nav = page.locator('.poem-quick-nav');
+  await nav.getByRole('button', { name: 'Răsfoiește' }).click();
+  const continuous = page.getByRole('checkbox', { name: 'Redare continuă' });
+  await continuous.check();
+  await nav.getByRole('button', { name: 'Răsfoiește' }).click();
+  await expect(page.locator('.collection-sidebar')).toBeHidden();
+  await nav.getByRole('button', { name: 'Răsfoiește' }).click();
+  await expect(continuous).toBeChecked();
+  await continuous.uncheck();
+
+  await nav.getByRole('button', { name: 'Răsfoiește' }).click();
+  const firstTitle = await title.innerText();
+  await page
+    .locator('.poem-quick-nav')
+    .getByRole('link', { name: /Următorul/ })
+    .click();
+  await expect(title).not.toHaveText(firstTitle);
+  await expect(page).toHaveURL(/[?&]poem=/);
+  await page.goBack();
+  await expect(title).toHaveText(firstTitle);
+  await page.evaluate(() =>
+    localStorage.setItem('poetio:poem-reading:v1', JSON.stringify({ textSize: 2, spacing: 2 })),
+  );
+  await page.reload();
+  await expect(text).toHaveCSS('font-size', '32px');
+  await title.locator('a').evaluate(el => {
+    el.textContent = 'Un titlu foarte lung care trebuie să rămână lizibil pe mai multe rânduri';
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const titleBox = await title.boundingBox();
+  expect((await text.boundingBox()).y).toBeGreaterThan(titleBox.y + titleBox.height);
 });

@@ -10,14 +10,16 @@ test('the poem page opens directly on the collection, with mobile shortcuts and 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?lang=ro');
   await expect(page.locator('.welcome')).toHaveCount(0);
-  await expect(page.locator('.collection-page-label')).toHaveText('Poeme');
+  await expect(page.locator('.collection-page-label')).toBeHidden();
+  await expect(page.locator('.collection-opening')).toBeHidden();
   await expect(page.locator('#selected-poem h1')).toBeVisible();
-  await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Alte poeme/ })).toBeVisible();
-  await expect(page.locator('.poem-quick-nav').getByRole('link', { name: /Poemul următor/ })).toBeVisible();
-  const headingBox = await page.locator('.collection-page-label').boundingBox();
-  const quickNavBox = await page.locator('.poem-quick-nav').boundingBox();
-  expect(quickNavBox.y).toBeGreaterThanOrEqual(headingBox.y);
-
+  const nav = page.locator('.poem-quick-nav');
+  await expect(nav.getByRole('link', { name: /Următorul/ })).toBeVisible();
+  await expect(page.locator('.collection-pagination')).toBeHidden();
+  await nav.getByRole('button', { name: 'Caută' }).click();
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await nav.getByRole('button', { name: 'Răsfoiește' }).click();
+  await expect(page.locator('.collection-pagination')).toBeVisible();
   const filters = page.locator('.collection-filters');
   await filters.locator('summary').click();
   await filters.locator('select[name=source]').selectOption('en-US');

@@ -13,7 +13,7 @@ import './poem-reading.css';
 import usePoemReadingPreferences from './use-poem-reading-preferences';
 import PoemComments from './poem-comments';
 import CollectionMenu from './collection-menu';
-import { Verses } from './reading-tools';
+import { FavoriteButton, Verses } from './reading-tools';
 import { trackReading } from './visit-tracker';
 import { playlists, resultCount, type Discovery } from '@/lib/discovery';
 import { poetioArtworkFor } from '@/lib/poetio-artwork';
@@ -94,6 +94,15 @@ export default function Showcase({
     'Cerca in Poetio',
   );
   const playlist = playlists.find(p => p.id === filters.playlist);
+  const [panel, setPanel] = useState<'browse' | 'search'>();
+  function togglePanel(name: 'browse' | 'search') {
+    const open = panel !== name;
+    setPanel(open ? name : undefined);
+    if (open && name === 'search')
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>('.collection-search input[type=search]')?.focus(),
+      );
+  }
   const [reading, setReading] = useState(false);
   const [continuous, setContinuous] = useState(!!playlist);
   const [playId, setPlayId] = useState<string>();
@@ -105,6 +114,7 @@ export default function Showcase({
   const recording = selected && poemRecording(selected, selected.language);
   useEffect(() => {
     const restore = () => {
+      setPanel(undefined);
       setReading(false);
       setPlayId(undefined);
       setSelectedId(new URL(location.href).searchParams.get('poem') ?? initialPoem);
@@ -192,6 +202,7 @@ export default function Showcase({
       location.assign(href);
       return;
     }
+    setPanel(undefined);
     history.pushState(history.state, '', href);
     setPlayId(play ? id : undefined);
     setSelectedId(id);
@@ -200,7 +211,8 @@ export default function Showcase({
       const article = document.getElementById('selected-poem');
       if (article && matchMedia('(max-width:760px)').matches) {
         article.focus({ preventScroll: true });
-        document.getElementById('collection-reader')?.scrollIntoView({ block: 'start' });
+        const target = document.getElementById(filtered ? 'collection-reader' : 'collection');
+        if (filtered || (target && target.getBoundingClientRect().top < 0)) target?.scrollIntoView({ block: 'start' });
         return;
       }
       if (article && article.getBoundingClientRect().top < 0) article.scrollIntoView({ block: 'start' });
@@ -215,6 +227,21 @@ export default function Showcase({
     else setContinuous(false);
   }
   const jump = selected && filters.q && foldSearch(selected.content).includes(foldSearch(filters.q));
+  const compact = !filtered && !!selected;
+  const continuousControl = recording?.id && (
+    <label className="continuous">
+      <input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />
+      {pick(
+        language,
+        'Redare continuă',
+        'Continuous playback',
+        'Lecture continue',
+        'Fortlaufende Wiedergabe',
+        'Reproducción continua',
+        'Riproduzione continua',
+      )}
+    </label>
+  );
   const pagination = pages > 1 && <CollectionPagination filters={filters} page={page} pages={pages} />;
   function changeLanguage(value: SiteLanguage, fromPoem = false) {
     rememberSiteLanguage(value);
@@ -237,7 +264,13 @@ export default function Showcase({
       </a>
       <SiteHeader language={language} onLanguageChange={changeLanguage} />
       <main id="main" lang={language}>
-        <section id="collection" className="collection shell" aria-label={copy.poems}>
+        <section
+          id="collection"
+          className="collection shell"
+          data-compact={compact || undefined}
+          data-panel={panel}
+          aria-label={copy.poems}
+        >
           <p className="collection-page-label">{copy.poems}</p>
           {pagination}
           {selected && (
@@ -253,7 +286,30 @@ export default function Showcase({
                 'Navigazione della raccolta',
               )}
             >
-              <a href="#collection-controls">
+              {compact && (
+                <>
+                  <button
+                    type="button"
+                    className="mobile-browse"
+                    aria-expanded={panel === 'browse'}
+                    aria-controls={pages > 1 ? 'collection-pages collection-controls' : 'collection-controls'}
+                    onClick={() => togglePanel('browse')}
+                  >
+                    <span aria-hidden="true">☰ </span>
+                    {pick(language, 'Răsfoiește', 'Browse', 'Parcourir', 'Stöbern', 'Explora', 'Sfoglia')}
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-search"
+                    aria-expanded={panel === 'search'}
+                    aria-controls="collection-controls"
+                    onClick={() => togglePanel('search')}
+                  >
+                    {pick(language, 'Caută', 'Search', 'Rechercher', 'Suchen', 'Buscar', 'Cerca')}
+                  </button>
+                </>
+              )}
+              <a className="more-poems-link" href="#collection-controls">
                 ←{' '}
                 {pick(
                   language,
@@ -274,15 +330,22 @@ export default function Showcase({
                     choose(next.id, event.currentTarget.href);
                   }}
                 >
-                  {pick(
-                    language,
-                    'Poemul următor',
-                    'Next poem',
-                    'Poème suivant',
-                    'Nächstes Gedicht',
-                    'Poema siguiente',
-                    'Poesia successiva',
-                  )}{' '}
+                  {compact && (
+                    <span className="mobile-next">
+                      {pick(language, 'Următorul', 'Next', 'Suivant', 'Weiter', 'Siguiente', 'Successivo')}
+                    </span>
+                  )}
+                  <span className="full-next">
+                    {pick(
+                      language,
+                      'Poemul următor',
+                      'Next poem',
+                      'Poème suivant',
+                      'Nächstes Gedicht',
+                      'Poema siguiente',
+                      'Poesia successiva',
+                    )}
+                  </span>{' '}
                   →
                 </a>
               )}
@@ -291,7 +354,7 @@ export default function Showcase({
           {!filtered && selected && selectedArtwork && (
             <section className="collection-opening" aria-label={copy.poems}>
               <div className={`collection-feature-art tone-${selectedArtwork.tone}`}>
-                <Image src={selectedArtwork.src} alt="" fill sizes="(max-width:760px) 100vw, 42vw" priority />
+                <Image src={selectedArtwork.src} alt="" fill sizes="(max-width:760px) 72px, 42vw" priority />
                 <span className="collection-feature-mark" aria-hidden="true">
                   ✳
                 </span>
@@ -539,6 +602,7 @@ export default function Showcase({
                     </button>
                   </form>
                 </details>
+                {compact && continuousControl}
                 <CollectionMenu collection={collection} explore={explore} selectedId={selected?.id} />
                 {playlist && selected && (
                   <strong className="playlist-heading">
@@ -634,39 +698,51 @@ export default function Showcase({
               >
                 <LanguageSelector language={language} onChange={value => changeLanguage(value, true)} compact forPoem />
                 <div className="collection-poem-heading">
-                  <h1 id="selected-poem-title" lang={selected.language}>
-                    <a href={poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected)))}>
-                      <Verses text={selected.title} query={jump ? '' : filters.q} />
-                    </a>
-                  </h1>
-                  {recording?.id && (
-                    <PoemAudioPlayer
-                      compactControl
-                      queueId={selected.id}
-                      startPlaying={playId === selected.id}
-                      onResume={() => setContinuous(true)}
-                      onEnded={advance}
-                      audioId={recording.id}
-                      title={selected.title}
-                      language={language}
-                      recording={recording.language}
+                  {compact && selectedArtwork && (
+                    <Image
+                      className="mobile-poem-art"
+                      src={selectedArtwork.src}
+                      alt=""
+                      width={72}
+                      height={89}
+                      sizes="72px"
                     />
                   )}
-                </div>
-                {recording?.id && (
-                  <label className="continuous">
-                    <input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />{' '}
-                    {pick(
-                      language,
-                      'Redare continuă',
-                      'Continuous playback',
-                      'Lecture continue',
-                      'Fortlaufende Wiedergabe',
-                      'Reproducción continua',
-                      'Riproduzione continua',
+                  <div className="poem-identity">
+                    {compact && selected.theme && (
+                      <p className="mobile-poem-theme" lang={selected.language}>
+                        {selected.theme}
+                      </p>
                     )}
-                  </label>
-                )}
+                    <h1 id="selected-poem-title" lang={selected.language}>
+                      <a href={poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected)))}>
+                        <Verses text={selected.title} query={jump ? '' : filters.q} />
+                      </a>
+                    </h1>
+                    {compact && selected.author && <p className="mobile-poem-author">{selected.author}</p>}
+                  </div>
+                  <div className="poem-actions">
+                    {recording?.id && (
+                      <PoemAudioPlayer
+                        compactControl
+                        queueId={selected.id}
+                        startPlaying={playId === selected.id}
+                        onResume={() => setContinuous(true)}
+                        onEnded={advance}
+                        audioId={recording.id}
+                        title={selected.title}
+                        language={language}
+                        recording={recording.language}
+                      />
+                    )}
+                    {compact && (
+                      <div className="mobile-save">
+                        <FavoriteButton poemId={selected.id} language={language} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {continuousControl}
                 {selected.match && (
                   <aside className="verse-excerpt">
                     <a
@@ -886,6 +962,7 @@ function CollectionPagination({ filters, page, pages }: Pick<PoemCollection, 'fi
   return (
     <nav
       className="collection-pagination"
+      id="collection-pages"
       aria-label={pick(
         language,
         'Paginile colecției',
