@@ -161,6 +161,14 @@ test('reports totals, days, pages with titles, places, sources and recent visits
 
   const stats = await visits.visitStats(db, { days: 7, now: NOON });
   assert.deepEqual(stats.totals, { views: 5, visits: 3, visitors: 3, active: 1 });
+  assert.equal(
+    stats.devices.reduce((sum, d) => sum + d.sessions, 0),
+    3,
+  );
+  assert.equal(
+    stats.devices.reduce((sum, d) => sum + d.views, 0),
+    5,
+  );
   assert.equal(stats.buckets.length, 8);
   assert.equal(stats.buckets.at(-1).key, '2026-11-21');
   assert.deepEqual(
@@ -324,6 +332,14 @@ test('reading events require a recent visit and only count mature order requests
     .run();
   const stats = await visits.visitStats(db, { days: 1, now: NOON });
   assert.equal(stats.editorial.lists, 1);
+  const sample = item =>
+    visits.recordReading(db, { kind: 'load_time', item, language: 'ro' }, '81.2.69.142', CHROME, NOON);
+  assert.equal(await sample('private query'), false);
+  assert.equal(await sample('lt1'), true);
+  assert.equal(await sample('gte3'), false);
+  const { times } = (await visits.visitStats(db, { days: 1, now: NOON })).editorial;
+  assert.equal(times.length, 1);
+  assert.deepEqual([times[0].samples, times[0].fast, times[0].mid, times[0].slow], [1, 1, 0, 0]);
   assert.equal(stats.editorial.recommendations, 1);
   assert.equal(stats.editorial.searches_without_results, 1);
   assert.equal(stats.editorial.requests, 2);

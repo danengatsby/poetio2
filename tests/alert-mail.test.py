@@ -121,6 +121,19 @@ class AlertTest(unittest.TestCase):
                      ['poetio-alert', 'poetio-backup.service', 'extra']):
             self.assertEqual(module.main(argv), 64)
 
+    def test_bounded_retry_only_for_transient_rejections(self):
+        from unittest.mock import patch
+        transient = smtplib.SMTPDataError(451, b'later')
+        permanent = smtplib.SMTPDataError(550, b'no')
+        for attempts, waits in (([transient, None], [5]), ([transient]*3, [5,15]), ([permanent], [])):
+            with patch.object(module, 'send_once', side_effect=attempts), patch.object(module.time, 'sleep') as sleep:
+                if attempts[-1]:
+                    with self.assertRaises(smtplib.SMTPDataError):
+                        module.deliver(None, {})
+                else:
+                    module.deliver(None, {})
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], waits)
+
     def test_delivery_uses_tls_before_login(self):
         calls = []
 

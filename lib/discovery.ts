@@ -3,7 +3,11 @@ import type { PoemCard } from './poem-collection';
 
 export type TitleEntry = Pick<PoemCard, 'title' | 'path' | 'id' | 'language'> & { hasAudio: boolean };
 export type Discovery = {
-  titles: TitleEntry[];
+  images?: Record<string, string>;
+  titleCount: number;
+  previous?: TitleEntry;
+  next?: TitleEntry;
+  nextAudio?: TitleEntry;
   daily?: TitleEntry;
   related: { title: string; path: string; kind: 'video' | 'book' | 'author' }[];
   suggestion?: string;
@@ -41,12 +45,28 @@ import type { SiteLanguage } from './poem-types';
 export const playlists = [
   {
     id: 'iubire',
-    stems: ['iubir', 'iubesc', 'iubest', 'dragost', 'sarut'],
+    stems: ['iubir', 'iubesc', 'iubest', 'dragost', 'sarut', 'love', 'amour', 'liebe', 'amor', 'bacio', 'beso'],
     label: (l: SiteLanguage) => pick(l, 'Iubire', 'Love', 'Amour', 'Liebe', 'Amor', 'Amore'),
   },
   {
     id: 'noapte',
-    stems: ['noapt', 'stele', 'luna', 'nopti', 'visur'],
+    stems: [
+      'noapt',
+      'stele',
+      'luna',
+      'nopti',
+      'visur',
+      'night',
+      'dream',
+      'nuit',
+      'reve',
+      'nacht',
+      'traum',
+      'noche',
+      'sueno',
+      'notte',
+      'sogn',
+    ],
     label: (l: SiteLanguage) =>
       pick(
         l,
@@ -60,7 +80,19 @@ export const playlists = [
   },
   {
     id: 'amintiri',
-    stems: ['amintir', 'amintesc', 'amintest', 'copilar', 'trecut'],
+    stems: [
+      'amintir',
+      'amintesc',
+      'amintest',
+      'copilar',
+      'trecut',
+      'memory',
+      'memories',
+      'souvenir',
+      'erinner',
+      'recuerd',
+      'ricord',
+    ],
     label: (l: SiteLanguage) => pick(l, 'Amintiri', 'Memories', 'Souvenirs', 'Erinnerungen', 'Recuerdos', 'Ricordi'),
   },
 ];

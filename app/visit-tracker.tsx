@@ -12,6 +12,7 @@ function sendInteraction(body: Record<string, unknown>) {
   void fetch('/api/visits', {
     method: 'POST',
     keepalive: true,
+    referrerPolicy: 'origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }).catch(() => {});
@@ -59,7 +60,8 @@ export function trackReading(
     | 'search_empty'
     | 'comment_gate'
     | 'signup_start'
-    | 'paid_start',
+    | 'paid_start'
+    | 'load_time',
   item: string,
   language: string,
 ) {

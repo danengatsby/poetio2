@@ -44,5 +44,17 @@ export async function conversionStats(db: Database) {
     const row = interactions.find(item => item.kind === kind);
     result[kind] = { total: row?.total || 0, last30: row?.last30 || 0 };
   }
+  const payments = await db
+    .prepare(
+      `SELECT count(distinct case when duplicate=0 then reader_id end) accounts,
+  count(distinct case when duplicate=0 and confirmed_at>=? then reader_id end) recent,
+  count(case when duplicate=1 then 1 end) duplicates,
+  count(case when duplicate=1 and confirmed_at>=? then 1 end) recentDuplicates
+  FROM stripe_payments WHERE mode='live' AND source='stripe' AND amount>0`,
+    )
+    .bind(since, since)
+    .first<{ accounts: number; recent: number; duplicates: number; recentDuplicates: number }>();
+  result.paid_accounts = { total: payments!.accounts, last30: payments!.recent };
+  result.duplicate_payments = { total: payments!.duplicates, last30: payments!.recentDuplicates };
   return result;
 }

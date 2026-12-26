@@ -32,7 +32,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             poppler-utils ffmpeg tesseract-ocr tesseract-ocr-ron tesseract-ocr-eng \
-            fonts-dejavu-core fontconfig gnupg rclone
+            fonts-dejavu-core fontconfig gnupg unzip
+      - name: Install rclone with S3 test server support
+        run: |
+          cd "$RUNNER_TEMP"
+          pkg=rclone-v1.75.1-linux-amd64
+          curl --fail --retry 3 --location "https://downloads.rclone.org/v1.75.1/$pkg.zip" -o "$pkg.zip"
+          echo "982b5aa772841168f8e380f139e9e787b2a105403e32b94da8676a0e1c0a13ab  $pkg.zip" | sha256sum --check
+          unzip -q "$pkg.zip" "$pkg/rclone"
+          "$PWD/$pkg/rclone" serve s3 --help >/dev/null
+          echo "$PWD/$pkg" >> "$GITHUB_PATH"
       - run: npm ci --no-audit --no-fund
       - run: npm run format:check
       - run: npm run lint -- --max-warnings=0
@@ -54,6 +63,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 tests/update-geoip.test.py
           PYTHONDONTWRITEBYTECODE=1 python3 tests/alert-mail.test.py
       - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps firefox webkit
       - run: npm run test:e2e
         timeout-minutes: 10
       - if: failure()

@@ -141,6 +141,21 @@ class OffsiteTest(ExternalTestCase):
             'poetio-20261119T031500Z.tar.gz.gpg', 'poetio-20261119T031500Z.tar.gz.gpg.sha256', 'poetio-20261119T031500Z.tar.gz.gpg.verified.json',
             'poetio-20261120T031500Z.tar.gz.gpg', 'poetio-20261120T031500Z.tar.gz.gpg.sha256', 'poetio-20261120T031500Z.tar.gz.gpg.verified.json'])
 
+    def test_rotation_never_reports_an_unconfirmed_removal(self):
+        from unittest.mock import patch
+        old = 'poetio-20261119T031500Z.tar.gz.gpg'
+        make_backup(old)
+        external.offsite()
+        make_backup('poetio-20261120T031500Z.tar.gz.gpg')
+        real = external.rclone
+        for keep in ('0', '1'):
+            os.environ['POETIO_OFFSITE_KEEP'] = keep
+            with patch.object(external, 'rclone', side_effect=lambda *a: '' if a[0]=='deletefile' else real(*a)):
+                with self.assertRaises(external.Problem):
+                    external.offsite()
+            self.assertTrue((WORK / 'remote' / old).exists())
+            self.assertEqual(json.loads((WORK / 'state/last-offsite.json').read_text())['archive'], old)
+
     def test_reports_a_destination_running_out_of_space(self):
         make_backup('poetio-20261120T031500Z.tar.gz.gpg')
         os.environ['POETIO_OFFSITE_MIN_FREE_GB'] = '100000000'

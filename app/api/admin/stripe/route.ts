@@ -1,3 +1,4 @@
+import { verifyStripeAccess } from '@/db/checkout';
 import { getPoemDb } from '@/db/binding';
 import { stripeMode, stripeAdmin, changeStripe } from '@/db/stripe';
 import { AppError, requireOwner, requireSafeMutation, readJson } from '@/lib/access';
@@ -24,7 +25,8 @@ export async function POST(request: Request) {
   try {
     requireSafeMutation(request);
     const data = await readJson(request, 4096);
-    await changeStripe(getPoemDb(), data);
+    if (data?.action === 'verify' && data.mode === 'live') await verifyStripeAccess(getPoemDb());
+    else await changeStripe(getPoemDb(), data);
     return Response.json({ ok: true }, { headers });
   } catch (error) {
     return failure(error);

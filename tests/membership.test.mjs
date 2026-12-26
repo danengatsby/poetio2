@@ -12,7 +12,7 @@ const [
   { issueCode, emailCode },
   { accountAction, sessionCookie },
   { newGift, grant, requireMember, library, editLibrary },
-  { checkout, manualRefund, checkPayment },
+  { checkout, manualRefund, checkPayment, verifyStripeAccess },
   { changeStripe, stripeWebhook, stripeAdmin },
   { conversionStats },
 ] = await Promise.all([
@@ -671,7 +671,8 @@ for (const scenario of ['ambiguous', 'old', 'wrong link', 'cancelled', 'unpaid']
     await checkout(db, reader, 'buy');
     const session = { ...payment, created: Math.floor(Date.now() / 1000) };
     globalThis.fetch = async () => {
-      if (scenario === 'cancelled') await checkout(db, reader, 'cancel');
+      if (scenario === 'cancelled')
+        await db.prepare("UPDATE checkouts SET state='cancelled' WHERE reader_id=?").bind(reader).run();
       if (scenario === 'old') session.created -= 600;
       if (scenario === 'wrong link') session.payment_link = 'plink_Another';
       if (scenario === 'unpaid') session.payment_status = 'unpaid';
@@ -696,3 +697,61 @@ test('a refund arriving before recovery prevents Paid even after webhook replay'
   await post('checkout.session.completed', session);
   assert.equal((await state()).paid_at, null);
 });
+
+test('live read diagnostic is GET only and reports no customer information', async t => {
+  const { db } = await stripeFixture(t);
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions?limit=1');
+    assert.equal(init.method, 'GET');
+    return list([{ id: 'private' }]);
+  };
+  assert.equal(await verifyStripeAccess(db), undefined);
+  globalThis.fetch = async () => new Response(null, { status: 403 });
+  await assert.rejects(verifyStripeAccess(db), { status: 503 });
+  await db.prepare("UPDATE stripe_settings SET api_key='invalid'").run();
+  assert.equal((await stripeAdmin(db, 'live', 0)).checkoutMode, 'blocked');
+});
+test('second payment counts as a duplicate, not a second account', async t => {
+  const { db, payment, post } = await stripeFixture(t);
+  await post('checkout.session.completed', payment);
+  await post('checkout.session.completed', { ...payment, id: 'cs_live_other', payment_intent: 'pi_other' });
+  const s = await conversionStats(db);
+  assert.deepEqual([s.payment_confirmed.last30, s.paid_accounts.last30, s.duplicate_payments.last30], [2, 1, 1]);
+});
+for (const scenario of ['paid', 'unpaid', 'unavailable', 'missing key', 'no payment']) {
+  test('recheck Payment Link before cancellation: ' + scenario, async t => {
+    const { db, reader, payment, state, post } = await stripeFixture(t);
+    await changeStripe(
+      db,
+      scenario === 'missing key'
+        ? linkConfig
+        : { ...linkConfig, verificationKey: 'rk_live_' + randomBytes(20).toString('hex') },
+    );
+    await checkout(db, reader, 'buy');
+    globalThis.fetch = async () =>
+      scenario === 'unavailable'
+        ? new Response(null, { status: 503 })
+        : list(
+            scenario === 'no payment'
+              ? []
+              : [
+                  {
+                    ...payment,
+                    created: Math.floor(Date.now() / 1000),
+                    payment_status: scenario === 'unpaid' ? 'unpaid' : 'paid',
+                  },
+                ],
+          );
+    if (scenario === 'paid') {
+      assert.deepEqual(await checkout(db, reader, 'cancel'), { confirmed: true });
+      await post('checkout.session.completed', payment);
+      assert.equal((await conversionStats(db)).payment_confirmed.total, 1);
+      assert.ok((await state()).paid_at);
+    } else if (scenario === 'no payment') {
+      await checkout(db, reader, 'cancel');
+      assert.equal((await state()).state, 'cancelled');
+      return;
+    } else await assert.rejects(checkout(db, reader, 'cancel'), { status: scenario === 'unavailable' ? 503 : 409 });
+    await assert.rejects(checkout(db, reader, 'buy'), { status: 409 });
+  });
+}

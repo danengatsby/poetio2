@@ -587,3 +587,37 @@ test('only one reminder, cancellation invalidates the link and idle cleanup need
   assert.equal(await stored(db, other.request.id), null);
   assert.equal((await db.prepare('select count(*) n from checkout_counts').first()).n, 2);
 });
+
+test('one line-item query covers 20 orders and preserves amounts', async t => {
+  const db = await store(t);
+  for (let i = 1; i <= 20; i++) {
+    await db
+      .prepare(
+        `INSERT INTO orders (id,number,access_key,customer_name,email,phone,address,city,county,postal_code,payment_method,currency,subtotal_cents,shipping_cents,total_cents,created_at,updated_at)
+   VALUES(?,?,'private','X','mail','phone','street','city','county','','cod','RON',?,0,?,?,?)`,
+      )
+      .bind('o' + i, i, 4990 * i, 4990 * i, i, i)
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO order_items (order_id,book_id,cover,title,unit_cents,quantity) VALUES(?,?,1,'Europa',4990,?)",
+      )
+      .bind('o' + i, BOOK, i)
+      .run();
+  }
+  let reads = 0;
+  const tracked = {
+    prepare(sql) {
+      if (/FROM order_items/i.test(sql)) reads++;
+      return db.prepare(sql);
+    },
+  };
+  const { orders } = await shop.listOrders(tracked, 'all', 0);
+  assert.equal(orders.length, 20);
+  assert.equal(reads, 1);
+  for (const order of orders) {
+    assert.equal(order.access_key, undefined);
+    assert.equal(order.items.length, 1);
+    assert.equal(order.total_cents, order.items[0].quantity * order.items[0].unit_cents);
+  }
+});

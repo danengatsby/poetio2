@@ -28,7 +28,7 @@ process.on('exit', () => rmSync(compiled, { recursive: true, force: true }));
 const require = createRequire(import.meta.url);
 const { textMatch } = require(join(compiled, 'lib/book-text.js'));
 const { createBookSearch } = require(join(compiled, 'db/book-search.js'));
-const { listPoemCards, feedPoems } = require(join(compiled, 'db/poem-collection.js'));
+const { discovery, titlePage, listPoemCards, feedPoems } = require(join(compiled, 'db/poem-collection.js'));
 const { withoutLeadingTitle } = require(join(compiled, 'lib/poem-collection.js'));
 const { listAdminPoems } = require(join(compiled, 'db/poem-admin-list.js'));
 const { sitemapEntries } = require(join(compiled, 'db/sitemap.js'));
@@ -214,6 +214,12 @@ test('missing book pages stay explicit, retry only missing work, and corrections
   await service.search(book, 'original');
   await service.idle();
   assert.equal((await service.search(book, 'original')).unavailable, 1);
+  const verified = await service.search(
+    { ...book, content_hash: 'bc0efbf8363d10346bf3924f33456870273b2c5fa8cc7b275d698daf0fe0898d' },
+    'original',
+  );
+  assert.equal(verified.unavailable, 0);
+  assert.deepEqual(verified.blank, [2]);
   fail = false;
   await service.search(book, 'original', 0, true);
   await service.idle();
@@ -476,4 +482,41 @@ test('recommendations share a catalog across languages and refresh after editori
   assert.deepEqual(await suggestions(tracked, 'book', ['b'], 'ro'), { b: [] });
   const winter = poem(sqlite, 'Iarnă');
   assert.equal((await suggestions(tracked, 'book', ['b'], 'ro')).b[0].id, winter);
+});
+
+test('the initial navigation stays bounded at 2528 poems, including empty results and filtered audio', async t => {
+  const { sqlite, path } = fixture(t),
+    db = openDatabase(path);
+  t.after(() => db.close());
+  sqlite.exec('BEGIN');
+  const ids = Array.from({ length: 2528 }, (_, i) =>
+    poem(sqlite, 'Zori', i === 51 ? 'Șoapte ascunse' : 'Titlul ' + i),
+  ).sort();
+  sqlite.exec("INSERT INTO poem_audio VALUES('rec','key','file.mp3','audio/mpeg',1,'hash','owner@example.test',1)");
+  sqlite.prepare("UPDATE poems SET audio_ro_id='rec' WHERE id=?").run(ids[20]);
+  sqlite.exec('COMMIT');
+  for (const params of [{}, { q: 'zori' }, { q: 'nimic' }]) {
+    const page = await listPoemCards(db, params);
+    const meta = await discovery(db, page);
+    assert.equal(meta.titleCount, 2528);
+    assert.ok(JSON.stringify(meta).length < 5000);
+    if (params.q === 'nimic') {
+      assert.equal(page.total, 0);
+      assert.equal(meta.next, undefined);
+    } else {
+      assert.equal(meta.next.id, ids[9]);
+      assert.equal(meta.nextAudio.id, ids[20]);
+    }
+  }
+  const second = await discovery(db, await listPoemCards(db, { page: '2' }));
+  assert.equal(second.previous.id, ids[8]);
+  const part = await titlePage(db, 'ro', 0, '');
+  assert.equal(part.titles.length, 50);
+  assert.equal(part.more, true);
+  assert.equal((await titlePage(db, 'ro', 50, '')).titles[0].id, ids[50]);
+  assert.equal((await titlePage(db, 'ro', 0, 'soapte')).titles[0].title, 'Șoapte ascunse');
+  assert.deepEqual(
+    (await titlePage(db, 'ro', 0, '', [ids[2210]])).titles.map(t => t.id),
+    [ids[2210]],
+  );
 });

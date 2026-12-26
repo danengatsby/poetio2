@@ -10,6 +10,15 @@ export type BookSearchService = {
   search(file: StoredBookFile, query: string, offset?: number, retry?: boolean): Promise<BookSearchResult>;
 };
 const PAGE_SIZE = 20;
+// Verified by rendering every pixel of these otherwise unsearchable pages.
+// Keys identify immutable PDF editions. An edit takes precedence over this list.
+const blankPages = new Map([
+  ['bc0efbf8363d10346bf3924f33456870273b2c5fa8cc7b275d698daf0fe0898d', [2, 4]],
+  [
+    'fb08eb1d47bb5697a04d09708835bde940eb12982140718c70b48c1e40e23964',
+    [2, 4, 6, 8, 12, 22, 24, 26, 34, 50, 58, 64, 66, 68, 78, 80, 88, 94, 96, 98],
+  ],
+]);
 
 export function createBookSearch(db: Database, renderer: TextRenderer) {
   // One background book at a time. Checkpoints survive restarts; repeated
@@ -113,13 +122,19 @@ export function createBookSearch(db: Database, renderer: TextRenderer) {
       .prepare(`SELECT page, content FROM book_search_pages WHERE ${where} ORDER BY page LIMIT ? OFFSET ?`)
       .bind(...bindings, PAGE_SIZE, offset)
       .all<{ page: number; content: string }>();
-    const unavailable = (await db
-      .prepare("SELECT COUNT(*) AS n FROM book_search_pages WHERE file_id = ? AND source = 'missing'")
-      .bind(file.id)
-      .first<{ n: number }>())!.n;
+    const missing = (
+      await db
+        .prepare("SELECT page FROM book_search_pages WHERE file_id=? AND source='missing' ORDER BY page")
+        .bind(file.id)
+        .all<{ page: number }>()
+    ).results;
+    const known = blankPages.get(file.content_hash);
+    const blank = missing.filter(row => known?.includes(row.page)).map(row => row.page);
+    const unavailable = missing.length - blank.length;
     return {
       ...progress,
       unavailable,
+      blank,
       total,
       offset,
       hasMore: offset + results.length < total,

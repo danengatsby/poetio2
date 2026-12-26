@@ -386,10 +386,18 @@ def create_backup(args):
             return result
 
 
+def check_capacity(args):
+    space = ensure_backup_space(args)
+    minimum = (13 * space["requiredAtStart"] + 9) // 10
+    if space["freeAtStart"] < minimum:
+        raise RuntimeError(f"Backup headroom below 30%: target {minimum} bytes, have {space['freeAtStart']}")
+    return {"ok": True, **space, "targetBytes": minimum}
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["create", "verify"])
+    parser.add_argument("command", choices=["create", "verify", "capacity"])
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--restore-dir", type=Path)
     parser.add_argument("--data-dir", type=Path, default=Path("/var/lib/poetio"))
@@ -405,7 +413,9 @@ def main():
         parser.error("--keep must be positive")
     if args.reserve_mib < 0:
         parser.error("--reserve-mib must be nonnegative")
-    if args.command == "create":
+    if args.command == "capacity":
+        result = check_capacity(args)
+    elif args.command == "create":
         result = create_backup(args)
     else:
         if not args.archive or not args.restore_dir:

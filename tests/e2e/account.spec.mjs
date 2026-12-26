@@ -199,8 +199,15 @@ test('payment stays blocked until the Stripe webhook is active, then links to th
     });
     expect(repeat.status()).toBe(409);
     page.once('dialog', dialog => dialog.accept());
+    const cancellation = page.waitForResponse(
+      r =>
+        r.url().endsWith('/api/account') &&
+        r.request().method() === 'POST' &&
+        r.request().postDataJSON().action === 'cancel',
+    );
     await page.getByText('Nu am plătit. Anulează încercarea').click();
-    await expect(profilePay).toBeVisible();
+    expect((await cancellation).status()).toBe(409);
+    await expect(profilePay).toBeDisabled();
   } finally {
     await request.post('/api/admin/stripe', { headers, data: { action: 'disable', mode: 'live' } });
     expect((await request.put('/api/admin/shop', { headers, data: fixtureShop })).ok()).toBe(true);

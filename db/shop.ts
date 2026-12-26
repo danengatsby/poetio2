@@ -796,19 +796,31 @@ export type Order = {
   }[];
 };
 
-async function withItems(db: Database, order: Row | null): Promise<Order | null> {
-  if (!order) return null;
-  const items = (
-    await db
-      .prepare(
-        `SELECT order_items.book_id, order_items.cover, order_items.title, order_items.unit_cents, order_items.quantity,
+async function itemsForOrders(db: Database, rows: Row[]) {
+  const groups = new Map<string, Order['items']>();
+  if (!rows.length) return groups;
+  const items = await db
+    .prepare(
+      `SELECT order_items.order_id, order_items.book_id, order_items.cover, order_items.title, order_items.unit_cents, order_items.quantity,
            CASE order_items.cover WHEN 2 THEN books.image_2_id ELSE books.image_id END AS image_id
          FROM order_items LEFT JOIN books ON books.id = order_items.book_id
-         WHERE order_items.order_id = ? ORDER BY order_items.title`,
-      )
-      .bind(order.id as string)
-      .all<Order['items'][number]>()
-  ).results;
+         WHERE order_items.order_id IN (${rows.map(() => '?').join(',')}) ORDER BY order_items.title`,
+    )
+    .bind(...rows.map(row => row.id as string))
+    .all<Order['items'][number] & { order_id: string }>();
+  for (const { order_id, ...item } of items.results) {
+    const group = groups.get(order_id) ?? [];
+    group.push(item);
+    groups.set(order_id, group);
+  }
+  return groups;
+}
+async function withItems(db: Database, order: Row | null): Promise<Order | null> {
+  if (!order) return null;
+  const items = await itemsForOrders(db, [order]);
+  return listedOrder(order, items.get(order.id as string) ?? []);
+}
+function listedOrder(order: Row, items: Order['items']): Order {
   const { access_key: _secret, attempt_key: _attempt, request_hash: _hash, ...rest } = order;
   void _attempt;
   void _hash;
@@ -842,7 +854,9 @@ export async function listOrders(db: Database, status: unknown, offset: unknown)
       .all<{ status: OrderStatus; count: number }>()
   ).results)
     counts[row.status] = row.count;
-  const orders = await Promise.all(rows.slice(0, 20).map(row => withItems(db, row)));
+  const visible = rows.slice(0, 20);
+  const items = await itemsForOrders(db, visible);
+  const orders = visible.map(row => listedOrder(row, items.get(row.id as string) ?? []));
   return { orders: orders as Order[], counts, hasMore: rows.length > 20 };
 }
 

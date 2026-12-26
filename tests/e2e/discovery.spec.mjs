@@ -120,3 +120,32 @@ test('cards show a comment count only once there are comments', async ({ page })
   await expect(page.locator('.card-comment-count')).toHaveCount(0);
   await expect(page.getByText(/^0 comentarii$/)).toHaveCount(0);
 });
+
+test('audio-only language switch keeps the explicitly selected poem outside the new filter', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?lang=ro&audio=1');
+  const candidate = page.locator('.collection-titles a').filter({ hasText: meeting.title });
+  const ref = await candidate.getAttribute('href');
+  await page.goto(ref);
+  await expect(page.locator('#selected-poem-title')).toHaveText(meeting.title);
+  await page.locator('.site-language-select').selectOption('en-US');
+  await expect(page.locator('h1')).toHaveText(meeting.translated_title);
+  await expect(page).toHaveURL(/\/poeme\//);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', meeting.translated_title);
+  const back = new URL(page.url()).searchParams.get('returnTo');
+  expect(back).toContain('audio=1');
+  expect(back).not.toContain('poem=');
+});
+
+test('title directory waits for opening, and navigation updates canonical metadata', async ({ page }) => {
+  await page.goto('/?lang=ro');
+  await expect(page.locator('.reader-dialog a[href*="poem="]')).toHaveCount(0);
+  await page.locator('.poem-quick-nav a').last().click();
+  const title = page.locator('#selected-poem-title');
+  await expect(page).toHaveURL(/poem=/);
+  const href = new URL(await title.locator('a').getAttribute('href'), SITE);
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', SITE + href.pathname);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await title.innerText());
+  await page.goBack();
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', SITE + '/');
+});

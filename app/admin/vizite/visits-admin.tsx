@@ -550,16 +550,33 @@ export default function VisitsAdmin() {
                 }))}
               />
               <Ranking
-                title="Dispozitive"
+                title="Dispozitive · vizitatori"
                 empty="Nicio vizită în această perioadă."
                 rows={stats.devices.map(device => ({
                   key: device.device || '-',
-                  label: DEVICE_LABEL[device.device] ?? (device.device || 'Necunoscut'),
+                  label: `${DEVICE_LABEL[device.device] ?? (device.device || 'Necunoscut')} · ${device.sessions} sesiuni · ${device.views} afișări`,
                   value: device.visitors,
                 }))}
               />
             </div>
 
+            {stats.editorial && (
+              <section className="visits-sessions">
+                <h2>Încărcarea paginii · perioada selectată</h2>
+                <p className="field-help">
+                  Eșantion voluntar de {stats.editorial.times.reduce((n, r) => n + r.samples, 0)} sesiuni. O singură
+                  măsurătoare pe sesiune, până la terminarea încărcării documentului.
+                </p>
+                {stats.editorial.times.map(row => (
+                  <p key={row.device || 'unknown'}>
+                    <strong>
+                      {DEVICE_LABEL[row.device || ''] || row.device || 'Necunoscut'} · {row.samples}
+                    </strong>{' '}
+                    · sub 1 s — {row.fast} · 1 până la 3 s — {row.mid} · cel puțin 3 s — {row.slow}
+                  </p>
+                ))}
+              </section>
+            )}
             <section className="visits-sessions" aria-labelledby="visits-sessions-title">
               <h2 id="visits-sessions-title">Accesări</h2>
               <p className="field-help">

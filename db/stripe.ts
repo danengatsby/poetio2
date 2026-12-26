@@ -63,7 +63,7 @@ export async function liveCheckout(db: Database) {
     try {
       apiKey = openSecret(row, 'api_key');
     } catch {
-      apiKey = null;
+      ready = false;
     }
   }
   let verificationKey = apiKey;
@@ -79,6 +79,7 @@ export async function liveCheckout(db: Database) {
 export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new AppError(400, 'Pagină invalidă.');
   const { row, url, active } = await config(db, mode);
+  const live = mode === 'live' ? await liveCheckout(db) : undefined;
   let configured = false;
   if (row) {
     try {
@@ -122,6 +123,15 @@ export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
     mode,
     url,
     active: active && configured,
+    checkoutMode:
+      mode !== 'live' || !active || !configured
+        ? 'inactive'
+        : !live?.ready
+          ? 'blocked'
+          : row?.api_key
+            ? 'direct'
+            : 'link',
+    canVerify: !!live?.verificationKey,
     configured,
     direct: !!row?.api_key,
     verification: !!row?.verification_key,

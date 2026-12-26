@@ -1,0 +1,22 @@
+[Unit]
+Description=Poetio daily backup capacity forecast
+After=local-fs.target
+OnFailure=poetio-alert@%n.service
+OnSuccess=poetio-alert@%n.service
+
+[Service]
+Type=oneshot
+Environment=PATH=/opt/poetio-node/bin:/usr/local/bin:/usr/bin:/bin
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/poetio-backup capacity
+UMask=0077
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=tmpfs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

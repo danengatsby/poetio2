@@ -1,5 +1,5 @@
 import { catalogSummary } from '../lib/catalog-summaries';
-import { type Discovery, suggestWord, playlists } from '../lib/discovery';
+import { type Discovery, type TitleEntry, suggestWord, playlists } from '../lib/discovery';
 import { foldSearch } from '../lib/search-normalization';
 import { textMatch } from '../lib/book-text';
 import { SITE_LANGUAGES } from '../lib/site-language';
@@ -16,6 +16,7 @@ import {
 } from '../lib/poem-collection';
 import { EXTRA_LANGUAGES, isExtraLanguage, type SiteLanguage, type Poem } from '../lib/poem-types';
 import { searchPredicate } from '../lib/poem-search';
+import { poemImage } from '../lib/poem-images';
 import { poemPath } from '../lib/poem-path';
 
 /** SQL that is true when a version (translated, fr, de…) has both a title and a text. */
@@ -109,6 +110,12 @@ async function translatedHits(db: Database, cards: PoemCard[], query: string) {
   }
 }
 
+function playableAudio(lang: SiteLanguage, locale: string) {
+  const primary = "CASE WHEN source_language='ro' THEN audio_ro_id ELSE audio_en_id END";
+  const selected = `CASE WHEN ${locale}='${lang}' THEN ${audioField(lang)} ELSE ${primary} END`;
+  return isExtraLanguage(lang) ? `coalesce(nullif(${selected}, ''), ${primary})` : selected;
+}
+
 export async function listPoemCards(
   db: Database,
   params: CollectionParams = {},
@@ -144,15 +151,14 @@ export async function listPoemCards(
   const playlist = playlists.find(item => item.id === filters.playlist);
   if (filters.audioOnly || playlist) {
     // Match poemRecording(card, card.language) before counting themes, paging and building the queue.
-    const lang = filters.language;
-    const primary = "CASE WHEN source_language='ro' THEN audio_ro_id ELSE audio_en_id END";
-    const selected = `CASE WHEN ${locale}='${lang}' THEN ${audioField(lang)} ELSE ${primary} END`;
-    const playable = isExtraLanguage(lang) ? `coalesce(nullif(${selected}, ''), ${primary})` : selected;
+    const playable = playableAudio(filters.language, locale);
     conditions.push(`${playable} <> ''`);
   }
   if (playlist) {
+    // Listen by the original work's subject, even when playing a translation.
+    const text = "theme||' '||title||' '||content";
     conditions.push(
-      `id IN (SELECT poem_id FROM poem_search WHERE ${playlist.stems.map(() => "instr(theme||' '||title||' '||content,?)>0").join(' OR ')})`,
+      `id IN (SELECT poem_id FROM poem_search WHERE ${playlist.stems.map(() => `instr(${text},?)>0`).join(' OR ')})`,
     );
     bindings.push(...playlist.stems);
   }
@@ -228,29 +234,90 @@ export async function listPoemCards(
   return { poems, sequence, filters, themes: themes.results, total, page, pages };
 }
 
-// A small navigation index. Full poem texts remain paged, including on mobile.
-export async function discovery(db: Database, collection: PoemCollection): Promise<Discovery> {
-  const { filters, total } = collection;
-  const { display, locale } = poemColumns(filters.language);
-  const rows = await db
-    .prepare(
-      `SELECT id, title AS original, ${display('title')} AS title,${display('theme')} AS theme, ${locale} AS language,source_language,${AUDIO_FIELDS.join(',')} FROM poems ORDER BY created_at,id`,
-    )
-    .all<
-      Pick<PoemCard, 'id' | 'language' | 'title' | 'theme' | 'source_language' | AudioField> & { original: string }
-    >();
-  const titles = rows.results.map(row => ({
+type TitleRow = Pick<PoemCard, 'id' | 'language' | 'title' | 'source_language' | AudioField> & { original: string };
+function titleFields(language: SiteLanguage) {
+  const { display, locale } = poemColumns(language);
+  return `poems.id, poems.title AS original, ${display('title')} AS title, ${locale} AS language,source_language,${AUDIO_FIELDS.join(',')}`;
+}
+function entry(row: TitleRow): TitleEntry {
+  return {
     id: row.id,
     title: row.title,
     language: row.language,
     path: poemPath({ id: row.id, title: row.original }),
     hasAudio: !!poemRecording(row, row.language).id,
-  }));
+  };
+}
+
+// The public directory is loaded only while its dialog is open.
+export async function titlePage(db: Database, language: SiteLanguage, offset: number, query: string, ids?: string[]) {
+  const { display } = poemColumns(language);
+  const text = foldSearch(query.trim());
+  const conditions: string[] = [];
+  const bindings: string[] = [];
+  if (text) {
+    conditions.push(`instr(${display('title', 'poem_search')},?)>0`);
+    bindings.push(text);
+  }
+  if (ids) {
+    conditions.push('poems.id IN (SELECT value FROM json_each(?))');
+    bindings.push(JSON.stringify(ids));
+  }
+  const { results } = await db
+    .prepare(
+      `SELECT ${titleFields(language)} FROM poems
+   ${text ? 'JOIN poem_search ON poem_search.poem_id=poems.id' : ''}
+   ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''}
+   ORDER BY created_at,poems.id LIMIT 51 OFFSET ?`,
+    )
+    .bind(...bindings, offset)
+    .all<TitleRow>();
+  return { titles: results.slice(0, 50).map(entry), more: results.length > 50 };
+}
+
+// For each page only the two boundary titles and the next playable title cross the wire.
+export async function discovery(db: Database, collection: PoemCollection): Promise<Discovery> {
+  const { filters, total, page, poems, sequence } = collection;
+  const { display, locale } = poemColumns(filters.language);
+  const titleCount = (await db.prepare('SELECT count(*) AS n FROM poems').first<{ n: number }>())!.n;
+  const fields = titleFields(filters.language);
+  const at = async (index: number, filtered: boolean) => {
+    if (index < 0 || index >= (filtered ? total : titleCount)) return;
+    const id = filtered ? sequence?.[index] : undefined;
+    const row = await db
+      .prepare(`SELECT ${fields} FROM poems ${id ? 'WHERE id=?' : 'ORDER BY created_at,id LIMIT 1 OFFSET ?'}`)
+      .bind(id ?? index)
+      .first<TitleRow>();
+    return row ? entry(row) : undefined;
+  };
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(new Date());
-  const daily = titles[Math.floor(Date.parse(day) / 86400000) % titles.length];
+  const daily = titleCount ? await at(Math.floor(Date.parse(day) / 86400000) % titleCount, false) : undefined;
+  const first = (page - 1) * POEM_PAGE_SIZE;
+  const previous = await at(first - 1, true);
+  const next = await at(first + poems.length, true);
+  let nextAudio = next?.hasAudio ? next : undefined;
+  if (next && !nextAudio && poems.length) {
+    const row = await db
+      .prepare(
+        `SELECT ${fields} FROM poems
+      WHERE (created_at,id)>(SELECT created_at,id FROM poems WHERE id=?)
+      AND (${playableAudio(filters.language, locale)})<>''
+      ${sequence ? 'AND id IN (SELECT value FROM json_each(?))' : ''}
+      ORDER BY created_at,id LIMIT 1`,
+      )
+      .bind(poems.at(-1)!.id, ...(sequence ? [JSON.stringify(sequence)] : []))
+      .first<TitleRow>();
+    if (row) nextAudio = entry(row);
+  }
+  const covers = await db
+    .prepare('SELECT id,image_id FROM poems WHERE id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(poems.map(p => p.id)))
+    .all<{ id: string; image_id: string | null }>();
+  const images = Object.fromEntries(covers.results.map(p => [p.id, poemImage(p) + (p.image_id ? '?w=1280' : '')]));
+  const nav = { titleCount, daily, previous, next, nextAudio, images };
   const related: Discovery['related'] = [];
   const q = foldSearch(filters.q);
-  if (!q) return { titles, daily, related };
+  if (!q) return { ...nav, related };
   if ('dan enache'.includes(q)) related.push({ title: 'Dan Enache', path: '/autor', kind: 'author' });
   for (const kind of ['video', 'book'] as const) {
     const items = await db
@@ -267,11 +334,15 @@ export async function discovery(db: Database, collection: PoemCollection): Promi
         related.push({ kind, title: item.title, path: (kind === 'book' ? '/carti/' : '/video/') + item.id });
     }
   }
-  const suggestion = total
-    ? undefined
-    : suggestWord(
-        q,
-        rows.results.flatMap(item => (item.title + ' ' + item.theme).split(/[^\p{L}]+/u)),
-      );
-  return { titles, daily, related, suggestion };
+  let suggestion: string | undefined;
+  if (!total && /^\p{L}{4,32}$/u.test(q)) {
+    const words = await db
+      .prepare(`SELECT ${display('title')} AS title,${display('theme')} AS theme FROM poems`)
+      .all<{ title: string; theme: string }>();
+    suggestion = suggestWord(
+      q,
+      words.results.flatMap(item => (item.title + ' ' + item.theme).split(/[^\p{L}]+/u)),
+    );
+  }
+  return { ...nav, related, suggestion };
 }

@@ -12,6 +12,8 @@ type Data = {
     | 'checkout_started'
     | 'checkout_abandoned'
     | 'payment_confirmed'
+    | 'paid_accounts'
+    | 'duplicate_payments'
     | 'payment_refunded',
     { total: number; last30: number }
   >;
@@ -87,7 +89,11 @@ export default function MembershipAdmin({ refresh }: { refresh: () => void }) {
             </p>
             <p>
               Clickuri pentru activarea Paid {data.funnel.paid_start.last30} → checkout-uri pornite{' '}
-              {data.funnel.checkout_started.last30} → Paid {data.funnel.payment_confirmed.last30}
+              {data.funnel.checkout_started.last30} → sesiuni plătite {data.funnel.payment_confirmed.last30}
+            </p>
+            <p>
+              Conturi distincte cu plată Stripe inițială {data.funnel.paid_accounts.last30} · plăți duplicate{' '}
+              {data.funnel.duplicate_payments.last30}
             </p>
             <p>
               Checkout-uri abandonate sau eșuate {data.funnel.checkout_abandoned.last30} · plăți rambursate, parțial sau

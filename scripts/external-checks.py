@@ -120,16 +120,30 @@ def offsite():
         rclone('check', str(BACKUPS), remote, '--one-way', *common)
     seconds = round(time.monotonic() - started)
 
-    remote_archives = sorted(name for name in rclone('lsf', remote, '--files-only').split() if ARCHIVE.match(name))
+    files = set(rclone('lsf', remote, '--files-only').splitlines())
+    remote_archives = sorted(name for name in files if ARCHIVE.fullmatch(name))
     if archive.name not in remote_archives:
         raise Problem(f'{archive.name} is not listed at the destination after the copy.')
     removed = []
     keep = setting('POETIO_OFFSITE_KEEP')
     if keep:
-        for old in remote_archives[: max(0, len(remote_archives) - int(keep))]:
+        if not keep.isdecimal() or int(keep) < 1:
+            raise Problem('POETIO_OFFSITE_KEEP must be positive.')
+        expired = remote_archives[:-int(keep)]
+        if archive.name in expired:
+            raise Problem('Retention would remove the current backup.')
+        for old in expired:
             for name in (old, old + '.sha256', old + '.verified.json'):
-                subprocess.run(['rclone', 'deletefile', f'{remote.rstrip("/")}/{name}'], capture_output=True)
-            removed.append(old)
+                if name in files:
+                    rclone('deletefile', f'{remote.rstrip("/")}/{name}')
+        if expired:
+            remaining = set(rclone('lsf', remote, '--files-only').splitlines())
+            if not set(remote_archives[len(expired):]).issubset(remaining) or any(
+                old + suffix in remaining for old in expired for suffix in ('', '.sha256', '.verified.json')
+            ):
+                raise Problem('Remote inventory did not confirm backup rotation.')
+            remote_archives = sorted(name for name in remaining if ARCHIVE.fullmatch(name))
+            removed = expired
     free = destination_free_bytes(remote)
     needed = float(setting('POETIO_OFFSITE_MIN_FREE_GB', '0')) * 1024**3 or 2 * last['bytes']
     if free is not None and free < needed:
@@ -137,7 +151,7 @@ def offsite():
                       'Free space there or lower POETIO_OFFSITE_KEEP.')
     result = {
         'ok': True, 'archive': archive.name, 'free_bytes': free, 'bytes': last['bytes'], 'sha256': last['sha256'], 'remote': remote,
-        'seconds': seconds, 'remote_archives': len(remote_archives) - len(removed), 'removed': removed,
+        'seconds': seconds, 'remote_archives': len(remote_archives), 'removed': removed,
         'at': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
     }
     STATE.mkdir(parents=True, exist_ok=True)

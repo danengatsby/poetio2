@@ -1084,3 +1084,88 @@
     margin-top: 0;
   }
 }
+.directory-search {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0;
+  font: 0.9rem var(--sans);
+}
+.directory-search input {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0.65rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  font-size: 1rem;
+}
+.directory-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0.65rem;
+}
+.reader-dialog .reader-topics h3 {
+  flex-basis: 100%;
+}
+.read-result {
+  display: none;
+}
+@media (max-width: 760px) {
+  .collection .collection-reader {
+    scroll-margin-top: 2.25rem;
+  }
+  .collection:not([data-compact]) .poem-audio-player:has(.poem-audio-status) {
+    flex-basis: 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+  .collection:not([data-compact]) .poem-quick-nav {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .poem-quick-nav .read-result {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--primary-foreground);
+    background: var(--blue);
+    padding: 0.3rem 0.75rem;
+    border-radius: 2rem;
+  }
+  .collection:not([data-compact]) .collection-poem-heading {
+    flex-wrap: wrap;
+  }
+  .collection:not([data-compact]):has(.collection-sidebar[data-reading='true']) .mobile-save {
+    display: block;
+    flex-basis: 100%;
+  }
+  .collection:not([data-compact]) .mobile-save button {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--blue);
+    font: 0.9rem var(--sans);
+  }
+}
+@media (max-width: 760px) and (scripting: none) {
+  .collection[data-compact]:not([data-panel]) .collection-sidebar,
+  .collection[data-compact]:not([data-panel='browse']) .collection-pagination {
+    display: block;
+  }
+  .collection[data-compact] .poem-quick-nav button,
+  .collection .reader-shortcuts,
+  .collection .mobile-save,
+  .collection .read-result,
+  .collection .poem-audio-toggle {
+    display: none !important;
+  }
+  .collection[data-compact] .poem-audio-player audio {
+    display: block;
+  }
+}

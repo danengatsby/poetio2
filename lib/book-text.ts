@@ -46,6 +46,7 @@ export type BookSearchResult = {
   pages: number;
   scanned: number;
   unavailable: number;
+  blank?: number[];
   results: { page: number; excerpt: string }[];
   total: number;
   offset: number;

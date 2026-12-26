@@ -141,7 +141,7 @@ export type VisitStats = {
   places: (PlaceFields & { visitors: number; views: number })[];
   countries: { country: string; visitors: number }[];
   sources: { referrer: string; visits: number }[];
-  devices: { device: string; visitors: number }[];
+  devices: { device: string; visitors: number; sessions: number; views: number }[];
   sessions: VisitSession[];
   hasMore: boolean;
   /** Titles of the poems, films and books among the pages listed. */
@@ -217,8 +217,8 @@ export async function visitStats(
            AND created_at = (SELECT MIN(created_at) FROM visits WHERE session_id = v.session_id)
        ) GROUP BY referrer ORDER BY visits DESC LIMIT 10`,
     ),
-    query<{ device: string; visitors: number }>(
-      `SELECT device, COUNT(DISTINCT visitor) AS visitors FROM visits WHERE ${where}
+    query<{ device: string; visitors: number; sessions: number; views: number }>(
+      `SELECT device, COUNT(DISTINCT visitor) AS visitors, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS views FROM visits WHERE ${where}
        GROUP BY device ORDER BY visitors DESC`,
     ),
     query<{ session_id: string; last: number }>(
@@ -365,7 +365,9 @@ export async function recordReading(
   const { kind, item, language } = data;
   const ua = agent.slice(0, 400);
   if (isBot(ua) || typeof item !== 'string' || item.length > 64 || !isSiteLanguage(language)) return false;
-  if (kind === 'playlist') {
+  if (kind === 'load_time') {
+    if (!['lt1', '1to3', 'gte3'].includes(item)) return false;
+  } else if (kind === 'playlist') {
     if (!playlists.some(p => p.id === item)) return false;
   } else if (kind === 'search_empty') {
     if (item !== 'none') return false;
@@ -404,9 +406,10 @@ export async function recordReading(
   const result = await db
     .prepare(
       `INSERT INTO reading_events(created_at,session_id,kind,item,language) SELECT ?,?,?,?,?
- WHERE (SELECT COUNT(*) FROM reading_events WHERE session_id=? AND created_at>?)<60`,
+ WHERE (SELECT COUNT(*) FROM reading_events WHERE session_id=? AND created_at>?)<60
+ AND (? <> 'load_time' OR NOT EXISTS(SELECT 1 FROM reading_events WHERE session_id=? AND kind='load_time'))`,
     )
-    .bind(now, recent.session_id, kind, item, language, recent.session_id, now - 60000)
+    .bind(now, recent.session_id, kind, item, language, recent.session_id, now - 60000, kind, recent.session_id)
     .run();
   return !!result.meta.changes;
 }
@@ -447,5 +450,16 @@ async function editorialStats(db: Database, since: number, now: number) {
     )
     .bind(since - window, now - window)
     .first<{ requests: number; converted: number }>();
-  return { ...totals!, ...orders!, deep: deep!.sessions, popular: popular.results };
+  const times = await db
+    .prepare(
+      `SELECT device,count(*) AS samples,
+  count(*) FILTER(WHERE item='lt1') AS fast,count(*) FILTER(WHERE item='1to3') AS mid,
+  count(*) FILTER(WHERE item='gte3') AS slow FROM (
+  SELECT e.item,(SELECT device FROM visits v WHERE v.session_id=e.session_id ORDER BY created_at DESC LIMIT 1) AS device
+  FROM reading_events e WHERE kind='load_time' AND e.created_at BETWEEN ? AND ?)
+  GROUP BY device ORDER BY samples DESC`,
+    )
+    .bind(since, now)
+    .all<{ device: string | null; samples: number; fast: number; mid: number; slow: number }>();
+  return { ...totals!, ...orders!, deep: deep!.sessions, popular: popular.results, times: times.results };
 }

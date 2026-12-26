@@ -60,13 +60,17 @@ export default function StripePanel() {
       setOffset(0);
       reload(n => n + 1);
       setNotice(
-        action === 'simulate'
-          ? 'Simulare reușită. Nu s-au încasat bani și nu s-a trimis email.'
-          : action === 'start'
-            ? 'Contul de probă este gata.'
-            : action === 'disable'
-              ? 'Confirmarea automată este oprită.'
-              : 'Setări salvate. Verifică livrarea evenimentului în Stripe.',
+        action === 'verify'
+          ? 'Citirea sesiunilor Stripe a reușit la ' +
+              new Date().toLocaleString('ro-RO') +
+              '. Livrarea webhook se verifică separat în Stripe.'
+          : action === 'simulate'
+            ? 'Simulare reușită. Nu s-au încasat bani și nu s-a trimis email.'
+            : action === 'start'
+              ? 'Contul de probă este gata.'
+              : action === 'disable'
+                ? 'Confirmarea automată este oprită.'
+                : 'Setări salvate. Verifică livrarea evenimentului în Stripe.',
       );
     } catch {
       setError('Verifică conexiunea și reîncearcă.');
@@ -108,12 +112,27 @@ export default function StripePanel() {
           </p>
           {!test && view.active && (
             <p>
-              {view.verification
-                ? 'Cheie de verificare salvată.'
-                : view.direct
-                  ? 'Verificarea folosește cheia pentru sesiunile individuale.'
-                  : 'Confirmarea depinde de webhook. Adaugă cheia de citire pentru verificarea directă în Stripe.'}
+              <strong>
+                {view.checkoutMode === 'direct'
+                  ? 'Sesiuni individuale'
+                  : view.checkoutMode === 'link'
+                    ? 'Payment Link'
+                    : 'Plată oprită. Verifică cheia pentru sesiuni.'}
+              </strong>
+              {' · '}
+              {!view.canVerify
+                ? 'Citirea nu este disponibilă. Anularea unui link rămâne blocată până la verificare.'
+                : view.verification
+                  ? 'Cheie de verificare salvată.'
+                  : view.direct
+                    ? 'Verificarea folosește cheia pentru sesiunile individuale.'
+                    : 'Confirmarea depinde de webhook. Adaugă cheia de citire pentru verificarea directă în Stripe.'}
             </p>
+          )}
+          {!test && view.canVerify && (
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => void submit('verify')}>
+              Verifică citirea sesiunilor LIVE
+            </button>
           )}
           {test && (
             <div className="stripe-trial">

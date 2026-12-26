@@ -159,6 +159,10 @@ test('compact collection shows the opening lines without scrolling and keeps the
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?lang=ro');
+  await expect(page.locator('.reader-dialog a[href*="poem="]')).toHaveCount(0);
+  await page.locator('.mobile-browse').click();
+  await page.locator('.browse-poems').click();
+  await page.locator('.directory-search input').fill(fixturePoems[0].title);
   const recorded = page.locator('.reader-dialog a').filter({ hasText: fixturePoems[0].title });
   const href = await recorded.getAttribute('href');
   await page.goto(href.split('#')[0]);

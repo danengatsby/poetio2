@@ -33,6 +33,10 @@ JOURNAL_LINES = 40
 
 # What each job is, in the owner's words, and what a failure means for the site.
 JOBS = {
+    'poetio-capacity.service': (
+        'Spațiul pentru backup',
+        'Verifică spațiul liber pe server înainte de copia zilnică. Rezerva recomandată este de 30% peste necesar.',
+    ),
     'poetio-backup.service': (
         'Copia de siguranță zilnică',
         'Nu s-a făcut copia de azi. Ultimele copii verificate rămân în /var/backups/poetio/automatic '
@@ -83,6 +87,19 @@ def settings(env):
 
 
 def deliver(message, config, plain=smtplib.SMTP, secure=smtplib.SMTP_SSL):
+    for delay in (5, 15, None):
+        try:
+            return send_once(message, config, plain, secure)
+        except smtplib.SMTPResponseException as error:
+            if delay is None or not 400 <= error.smtp_code < 500:
+                raise
+        except smtplib.SMTPRecipientsRefused as error:
+            if delay is None or not error.recipients or not all(400 <= code < 500 for code, _ in error.recipients.values()):
+                raise
+        time.sleep(delay)
+
+
+def send_once(message, config, plain, secure):
     context = ssl.create_default_context()
     if config['mode'] == 'ssl':
         server = secure(config['host'], config['port'], timeout=30, context=context)

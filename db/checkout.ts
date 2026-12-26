@@ -26,6 +26,17 @@ async function stripeApi(
   return res.json();
 }
 
+export async function verifyStripeAccess(db: Database) {
+  const { verificationKey, ready } = await liveCheckout(db);
+  if (!ready || !verificationKey) throw new AppError(409, 'Lipsește configurația pentru verificare.');
+  try {
+    const page = await stripeApi(verificationKey, '?limit=1');
+    if (page?.object !== 'list' || !Array.isArray(page.data)) throw offline();
+  } catch {
+    throw new AppError(503, 'Stripe nu a confirmat accesul de citire. Verifică cheia, permisiunile și conexiunea.');
+  }
+}
+
 export const retryWindow = 24 * 3600000;
 const offline = () => new AppError(503, 'offline');
 function checkoutUrl(value: unknown) {
@@ -271,7 +282,7 @@ export async function checkPayment(db: Database, reader: string) {
 }
 
 export async function checkout(db: Database, reader: string, action: string) {
-  const { key, url, ready, linkId } = await liveCheckout(db);
+  const { key, url, ready, linkId, verificationKey } = await liveCheckout(db);
   const previous = await db.prepare('SELECT * FROM checkouts WHERE reader_id=?').bind(reader).first<Attempt>();
   const stale = previous?.state === 'creating' && previous.created <= Date.now() - retryWindow;
   if (previous?.state === 'creating' && (!key || !ready || previous.session))
@@ -295,6 +306,14 @@ export async function checkout(db: Database, reader: string, action: string) {
       if (status === 'open')
         status = (await stripeApi(key, path + '/expire', new URLSearchParams(), 'cancel_' + previous.id)).status;
       if (status !== 'expired') throw conflict();
+    } else {
+      // A local cancellation is not evidence that Stripe rejected the payment.
+      if (!ready || !verificationKey || !linkId) throw conflict();
+      const session = await findLinkSession(verificationKey, linkId, reader, previous);
+      if (session) {
+        if (await reconcileSession(db, reader, previous, session, linkId)) return { confirmed: true };
+        throw conflict();
+      }
     }
     const cancelled = (await db.batch([
       db

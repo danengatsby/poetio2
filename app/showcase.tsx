@@ -15,12 +15,14 @@ import PoemComments from './poem-comments';
 import CollectionMenu from './collection-menu';
 import { FavoriteButton, Verses } from './reading-tools';
 import { trackReading } from './visit-tracker';
+import { collectionNeighbors } from '@/lib/collection-navigation';
 import { playlists, resultCount, type Discovery } from '@/lib/discovery';
 import { poetioArtworkFor } from '@/lib/poetio-artwork';
 import { foldSearch } from '@/lib/search-normalization';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
-import { poemHref, siteIntro } from '@/lib/content-metadata';
+import { poemHref } from '@/lib/content-metadata';
+import { useCollectionMetadata } from './use-collection-metadata';
 import { namesPoem, poemRef } from '@/lib/poem-path';
 import './collection.css';
 import LegalLinks from './legal-links';
@@ -168,15 +170,8 @@ export default function Showcase({
       artwork,
     };
   });
-  const titles = new Map(explore.titles.map(t => [t.id, t]));
-  const sequence = !titles.size ? poems : (collection.sequence?.flatMap(id => titles.get(id) ?? []) ?? explore.titles);
-  const position = sequence.findIndex(item => item.id === current);
-  const previous = sequence[position - 1],
-    next = sequence[position + 1];
-  useEffect(() => {
-    if (selected && selectedId) document.title = selected.title + ' — ' + selected.author + ' · Poetio';
-    else if (!selectedId) document.title = siteIntro[language].title;
-  }, [selected, selectedId, language]);
+  const { position, previous, next, nextAudio } = collectionNeighbors(poems, current, explore);
+  useCollectionMetadata(selectedId ? selected : undefined, language, selected && explore.images?.[selected.id]);
   useEffect(() => {
     if (!filters.q || total !== 0) return;
     const key = `${language}:${filters.q}`;
@@ -220,9 +215,7 @@ export default function Showcase({
   }
   function advance() {
     if (!continuous) return;
-    const item = sequence
-      .slice(position + 1)
-      .find(item => ('hasAudio' in item ? item.hasAudio : poemRecording(item, item.language).id));
+    const item = nextAudio;
     if (item) choose(item.id, collectionHref(filters, page, poemRef(item)), true);
     else setContinuous(false);
   }
@@ -246,13 +239,10 @@ export default function Showcase({
   function changeLanguage(value: SiteLanguage, fromPoem = false) {
     rememberSiteLanguage(value);
     const nextFilters = { ...filters, topic: '', theme: filters.topic || filters.theme, language: value };
-    if (fromPoem && selected) {
+    if ((fromPoem || selectedId) && selected) {
       // A translation filter may exclude this poem in the new language.
-      const href =
-        filters.translation === 'all'
-          ? collectionPageHref(nextFilters, page, poemRef(selected))
-          : poemHref(selected.path, value, collectionHref(nextFilters, page, poemRef(selected)));
-      window.location.assign(href + '#poem-language');
+      const href = collectionPageHref(nextFilters, page, poemRef(selected));
+      window.location.assign(href + (fromPoem ? '#poem-language' : '#collection-reader'));
     } else {
       window.location.assign(collectionHref(nextFilters, page, selectedId && selected ? poemRef(selected) : undefined));
     }
@@ -321,6 +311,15 @@ export default function Showcase({
                   'Altre poesie',
                 )}
               </a>
+              {filtered && !reading && (
+                <button
+                  type="button"
+                  className="read-result"
+                  onClick={() => choose(selected.id, collectionHref(filters, page, poemRef(selected)))}
+                >
+                  {pick(language, 'Citește', 'Read', 'Lire', 'Lesen', 'Leer', 'Leggi')}
+                </button>
+              )}
               {next && (
                 <a
                   href={collectionHref(filters, page, poemRef(next))}
@@ -606,7 +605,7 @@ export default function Showcase({
                 <CollectionMenu collection={collection} explore={explore} selectedId={selected?.id} />
                 {playlist && selected && (
                   <strong className="playlist-heading">
-                    ♫ {playlist.label(language)} · {position + 1}/{total}
+                    ♫ {playlist.label(language)} · {(page - 1) * POEM_PAGE_SIZE + position + 1}/{total}
                   </strong>
                 )}
                 <p className="collection-results" role="status">
@@ -735,14 +734,35 @@ export default function Showcase({
                         recording={recording.language}
                       />
                     )}
-                    {compact && (
-                      <div className="mobile-save">
-                        <FavoriteButton poemId={selected.id} language={language} />
-                      </div>
-                    )}
+                    <div className="mobile-save">
+                      <FavoriteButton poemId={selected.id} language={language} />
+                    </div>
                   </div>
                 </div>
                 {continuousControl}
+                {selected.language !== language && (
+                  <p className="original-language-note">
+                    {pick(
+                      language,
+                      'Traducere indisponibilă. Original în',
+                      'Translation unavailable. Original in',
+                      'Traduction indisponible. Original en',
+                      'Keine Übersetzung. Original auf',
+                      'Traducción no disponible. Original en',
+                      'Traduzione non disponibile. Originale in',
+                    )}{' '}
+                    <a
+                      href={poemHref(
+                        selected.path,
+                        selected.language,
+                        collectionHref(filters, page, poemRef(selected)),
+                      )}
+                    >
+                      {new Intl.DisplayNames([language], { type: 'language' }).of(selected.language)}
+                    </a>
+                    .
+                  </p>
+                )}
                 {selected.match && (
                   <aside className="verse-excerpt">
                     <a
@@ -946,7 +966,7 @@ export default function Showcase({
           Poetio<span aria-hidden="true">✳</span>
         </a>
         <p>
-          {copy.count(explore.titles.length || total)}. {copy.footer} ·{' '}
+          {copy.count(explore.titleCount || total)}. {copy.footer} ·{' '}
           <a href={withSiteLanguage('/feed.xml', language)}>RSS</a> · <LegalLinks language={language} />
         </p>
         <a className="back-top" href="#">

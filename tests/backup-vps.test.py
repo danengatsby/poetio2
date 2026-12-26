@@ -16,6 +16,15 @@ spec.loader.exec_module(backup)
 
 
 class BackupTests(unittest.TestCase):
+    def test_capacity_warns_before_the_hard_limit(self):
+        for free in (129, 130):
+            with patch.object(backup, "ensure_backup_space", return_value={"requiredAtStart": 100, "freeAtStart": free}):
+                if free == 129:
+                    with self.assertRaisesRegex(RuntimeError, "headroom"):
+                        backup.check_capacity(None)
+                else:
+                    self.assertTrue(backup.check_capacity(None)["ok"])
+
     def test_collection_restore_checks_every_page_and_rejects_missing_or_repeated_poems(self):
         first = b'<a class="poem-card" data-poem-id="a"></a><a class="secondary-button" rel="next" href="/?page=2&amp;lang=ro#collection">Next</a>'
         last = b'<a class="poem-card" data-poem-id="b"></a>'

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Poetio backup capacity forecast
+
+[Timer]
+OnCalendar=*-*-* 01:15:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+Unit=poetio-capacity.service
+
+[Install]
+WantedBy=timers.target

@@ -2,8 +2,8 @@
 import { ListMusic } from 'lucide-react';
 import { useReader } from './reader-account';
 import { trackReading } from './visit-tracker';
-import { useRef, useState } from 'react';
-import { type Discovery, playlists } from '@/lib/discovery';
+import { useEffect, useRef, useState } from 'react';
+import { type Discovery, type TitleEntry, playlists } from '@/lib/discovery';
 import { collectionHref, type PoemCollection } from '@/lib/poem-collection';
 import { poemRef } from '@/lib/poem-path';
 import { pick, withSiteLanguage } from '@/lib/site-language';
@@ -35,7 +35,40 @@ export default function CollectionMenu({
   const [saved, setSaved] = useState(false);
   const favorites = useFavorites();
   const { reader } = useReader();
-  const titles = explore.titles.filter(item => !saved || favorites.includes(item.id));
+  const [opened, setOpened] = useState(false);
+  const [search, setSearch] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [attempt, retry] = useState(0);
+  const [result, setResult] = useState<{ key: string; titles: TitleEntry[]; more: boolean; failed?: boolean }>();
+  const request = JSON.stringify({ language: l, query: search, offset, ids: saved ? favorites : undefined });
+  useEffect(() => {
+    if (!opened) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const res = await fetch('/api/collection/titles', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: request,
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          if (!controller.signal.aborted) setResult({ ...data, key: request });
+        } catch {
+          if (!controller.signal.aborted) setResult({ titles: [], more: false, key: request, failed: true });
+        }
+      },
+      search ? 200 : 0,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [opened, request, search, attempt]);
+  const loaded = result?.key === request ? result : undefined;
+  const titles = loaded?.titles ?? [];
   const titleLabel = pick(
     l,
     'Toate poemele',
@@ -47,15 +80,19 @@ export default function CollectionMenu({
   );
   const browseLabel = pick(
     l,
-    `Răsfoiește ${explore.titles.length} de poeme`,
-    `Browse ${explore.titles.length} poems`,
-    `Parcourir les ${explore.titles.length} poèmes`,
-    `${explore.titles.length} Gedichte ansehen`,
-    `Explora ${explore.titles.length} poemas`,
-    `Sfoglia ${explore.titles.length} poesie`,
+    `Răsfoiește ${explore.titleCount} de poeme`,
+    `Browse ${explore.titleCount} poems`,
+    `Parcourir les ${explore.titleCount} poèmes`,
+    `${explore.titleCount} Gedichte ansehen`,
+    `Explora ${explore.titleCount} poemas`,
+    `Sfoglia ${explore.titleCount} poesie`,
   );
   const favoriteLabel = pick(l, 'Favorite', 'Favorites', 'Favoris', 'Favoriten', 'Favoritos', 'Preferiti');
   function open(onlySaved: boolean, audio = false) {
+    setOpened(true);
+    setOffset(0);
+    setSearch('');
+    setResult(undefined);
     setSaved(onlySaved);
     dialog.current?.showModal();
     requestAnimationFrame(() => {
@@ -103,7 +140,12 @@ export default function CollectionMenu({
           {pick(l, 'Liste audio', 'Playlists', 'Listes audio', 'Playlists', 'Listas de audio', 'Playlist')}
         </button>
       </div>
-      <dialog ref={dialog} className="reader-dialog" aria-label={saved ? favoriteLabel : titleLabel}>
+      <dialog
+        onClose={() => setOpened(false)}
+        ref={dialog}
+        className="reader-dialog"
+        aria-label={saved ? favoriteLabel : titleLabel}
+      >
         <div className="dialog-top">
           {saved ? favoriteLabel : titleLabel}
           <button
@@ -142,6 +184,17 @@ export default function CollectionMenu({
         )}
         {!saved && (
           <div className="reader-topics">
+            <h3>
+              {pick(
+                l,
+                'Caută în versuri',
+                'Search the poems',
+                'Rechercher dans les poèmes',
+                'Gedichte durchsuchen',
+                'Buscar en los poemas',
+                'Cerca nelle poesie',
+              )}
+            </h3>
             {moods
               .filter(mood => !collection.themes.some(t => t.label.toLowerCase() === mood.toLowerCase()))
               .map(mood => (
@@ -149,47 +202,132 @@ export default function CollectionMenu({
                   {mood}
                 </a>
               ))}
+            {collection.themes.length > 0 && (
+              <h3>
+                {pick(
+                  l,
+                  'Teme editoriale',
+                  'Editorial themes',
+                  'Thèmes éditoriaux',
+                  'Redaktionelle Themen',
+                  'Temas editoriales',
+                  'Temi editoriali',
+                )}
+              </h3>
+            )}
             {collection.themes.map(t => (
-              <a key={t.key} href={collectionHref({ ...all, topic: t.key })}>
+              <a key={t.key} href={collectionHref({ ...filters, theme: '', topic: t.key })}>
                 {t.label} ({t.count})
               </a>
             ))}
           </div>
         )}
-        {saved && !titles.length && (
-          <p>
-            {reader
-              ? pick(
-                  l,
-                  'Salvează un poem în cont pentru a-l regăsi aici.',
-                  'Save a poem to your account to find it here.',
-                  'Enregistrez un poème pour le retrouver ici.',
-                  'Speichere ein Gedicht, um es hier wiederzufinden.',
-                  'Guarda un poema en tu cuenta para verlo aquí.',
-                  'Salva una poesia per ritrovarla qui.',
-                )
-              : pick(
-                  l,
-                  'Folosește „Salvează” pentru a păstra poeme în acest browser.',
-                  'Use Save to keep poems in this browser.',
-                  'Enregistre des poèmes dans ce navigateur.',
-                  'Speichere Gedichte in diesem Browser.',
-                  'Guarda poemas en este navegador.',
-                  'Salva poesie in questo browser.',
-                )}
-          </p>
+        {opened && (
+          <>
+            <label className="directory-search">
+              {pick(
+                l,
+                'Caută în titluri',
+                'Search titles',
+                'Rechercher un titre',
+                'Titel suchen',
+                'Buscar títulos',
+                'Cerca titoli',
+              )}
+              <input
+                type="search"
+                value={search}
+                maxLength={120}
+                onChange={event => {
+                  setSearch(event.target.value);
+                  setOffset(0);
+                }}
+              />
+            </label>
+            {!loaded && (
+              <p role="status">
+                {pick(l, 'Se încarcă…', 'Loading…', 'Chargement…', 'Laden…', 'Cargando…', 'Caricamento…')}
+              </p>
+            )}
+            {loaded?.failed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setResult(undefined);
+                  retry(n => n + 1);
+                }}
+              >
+                {pick(l, 'Reîncearcă', 'Retry', 'Réessayer', 'Erneut versuchen', 'Reintentar', 'Riprova')}
+              </button>
+            )}
+            {loaded && !loaded.failed && !titles.length && (search || !saved) && (
+              <p role="status">
+                {pick(l, 'Niciun titlu', 'No titles', 'Aucun titre', 'Keine Titel', 'Ningún título', 'Nessun titolo')}
+              </p>
+            )}
+            {saved && !search && loaded && !loaded.failed && !titles.length && (
+              <p>
+                {reader
+                  ? pick(
+                      l,
+                      'Salvează un poem în cont pentru a-l regăsi aici.',
+                      'Save a poem to your account to find it here.',
+                      'Enregistrez un poème pour le retrouver ici.',
+                      'Speichere ein Gedicht, um es hier wiederzufinden.',
+                      'Guarda un poema en tu cuenta para verlo aquí.',
+                      'Salva una poesia per ritrovarla qui.',
+                    )
+                  : pick(
+                      l,
+                      'Folosește „Salvează” pentru a păstra poeme în acest browser.',
+                      'Use Save to keep poems in this browser.',
+                      'Enregistre des poèmes dans ce navigateur.',
+                      'Speichere Gedichte in diesem Browser.',
+                      'Guarda poemas en este navegador.',
+                      'Salva poesie in questo browser.',
+                    )}
+              </p>
+            )}
+            {titles.map(item => (
+              <a
+                key={item.id}
+                lang={item.language}
+                aria-current={item.id === selectedId ? 'true' : undefined}
+                href={collectionHref(all, 1, poemRef(item))}
+                onClick={() => dialog.current?.close()}
+              >
+                {item.title}
+              </a>
+            ))}
+            {loaded && (offset > 0 || loaded.more) && (
+              <div className="directory-pages">
+                <button
+                  type="button"
+                  disabled={!offset}
+                  onClick={() => {
+                    setOffset(n => Math.max(0, n - 50));
+                    dialog.current?.querySelector('input')?.focus();
+                  }}
+                >
+                  {pick(l, '← Înapoi', '← Previous', '← Précédent', '← Zurück', '← Anterior', '← Indietro')}
+                </button>
+                <span role="status">
+                  {offset + 1}–{offset + titles.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={!loaded.more}
+                  onClick={() => {
+                    setOffset(n => n + 50);
+                    dialog.current?.querySelector('input')?.focus();
+                  }}
+                >
+                  {pick(l, 'Înainte →', 'Next →', 'Suivant →', 'Weiter →', 'Siguiente →', 'Avanti →')}
+                </button>
+              </div>
+            )}
+          </>
         )}
-        {titles.map(item => (
-          <a
-            key={item.id}
-            lang={item.language}
-            aria-current={item.id === selectedId ? 'true' : undefined}
-            href={collectionHref(all, 1, poemRef(item))}
-            onClick={() => dialog.current?.close()}
-          >
-            {item.title}
-          </a>
-        ))}
       </dialog>
       {suggestion && (
         <a className="collection-reset" href={collectionHref({ ...all, q: suggestion })}>

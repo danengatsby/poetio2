@@ -2,7 +2,8 @@ import { suggestions } from '@/db/related-reading';
 import { getAdminEmail } from './admin-auth';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { languagePath, pageMetadata, safeJsonLd, siteIntro, siteOrigin } from '@/lib/content-metadata';
+import { redirect, notFound } from 'next/navigation';
+import { poemHref, languagePath, pageMetadata, safeJsonLd, siteIntro, siteOrigin } from '@/lib/content-metadata';
 import { biographySource } from '@/lib/dan-enache';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { siteCopy } from '@/lib/site-language';
@@ -11,8 +12,9 @@ import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
 import { discovery, listPoemCards } from '@/db/poem-collection';
 import { findPoemByRef } from '@/db/poems';
+import { poemPath } from '@/lib/poem-path';
 import { poemMetadata } from '@/lib/poem-metadata';
-import { type CollectionParams, type PoemCollection } from '@/lib/poem-collection';
+import { collectionHref, type CollectionParams, type PoemCollection } from '@/lib/poem-collection';
 import Showcase from './showcase';
 export const dynamic = 'force-dynamic';
 /** The poem a ?poem= value names: its title address (roata-de-fum-si-stele-a7407c3a) or, in older links, its id. */
@@ -69,8 +71,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
   const canAdmin = isOwnerEmail(email);
   let collection: PoemCollection | null = null;
   let initialPoem: string | undefined;
+  let requested: Awaited<ReturnType<typeof selectedPoem>> = null;
   try {
-    initialPoem = (await selectedPoem(params))?.id ?? (typeof params.poem === 'string' ? params.poem : undefined);
+    requested = await selectedPoem(params);
+    initialPoem = requested?.id;
     collection = await listPoemCards(getPoemDb(), { ...params, poem: initialPoem }, language);
     if (!initialPoem && params.last === '1') initialPoem = collection.poems.at(-1)?.id;
   } catch (error) {
@@ -94,10 +98,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
         )}
       </main>
     );
+  if (typeof params.poem === 'string' && params.poem && !requested) notFound();
+  if (requested && !collection.poems.some(card => card.id === requested.id)) {
+    redirect(poemHref(poemPath(requested), language, collectionHref(collection.filters, collection.page)));
+  }
   const explore = await discovery(getPoemDb(), collection).catch(error => {
     console.error('Discovery unavailable', error);
-    return { titles: [], related: [] };
+    return { titleCount: collection.total, related: [] };
   });
+  // The full filtered sequence stays on the server.
+  const visible = { ...collection, sequence: undefined };
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language) }} />
@@ -109,7 +119,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
           language,
         )}
         explore={explore}
-        collection={collection}
+        collection={visible}
         canAdmin={canAdmin}
         initialPoem={initialPoem}
       />

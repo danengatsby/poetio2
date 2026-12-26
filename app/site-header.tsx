@@ -8,6 +8,7 @@ import SiteLogo from './site-logo';
 import { useReader } from './reader-account';
 import { ShoppingCart, UserRound, CircleUserRound } from 'lucide-react';
 import { cartCount, useCart } from '@/lib/cart';
+import { LoadTimeSample } from './load-time-sample';
 import { ReaderOptions } from './reader-options';
 import { useAdminVisibility } from './admin-visibility';
 import ThemeToggle from './theme-toggle';
@@ -166,6 +167,7 @@ export default function SiteHeader({
               </a>
             )}
             {!booksPage && !videoPage && !authorPage && !otherPage && <ReaderOptions language={language} />}
+            {!canAdmin && <LoadTimeSample language={language} />}
           </div>
         </details>
       </div>

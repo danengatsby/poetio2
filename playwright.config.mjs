@@ -16,7 +16,14 @@ export default defineConfig({
     timezoneId: 'Europe/Bucharest',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    ...['firefox', 'webkit'].map(name => ({
+      name,
+      testMatch: 'access-collection.spec.mjs',
+      use: { browserName: name },
+    })),
+  ],
   webServer: {
     command: 'node tests/e2e/server.mjs',
     // Answers once the server is up and the test poems are in.

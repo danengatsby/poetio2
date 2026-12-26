@@ -253,6 +253,20 @@ export default function BookTextView({ previewText, fileId, page, language, size
                     `${result.total} pagine corrispondenti.`,
                   )}
           </p>
+          {!!result.blank?.length && (
+            <p className="field-help">
+              {pick(
+                language,
+                'Pagini albe',
+                'Blank pages',
+                'Pages blanches',
+                'Leere Seiten',
+                'Páginas en blanco',
+                'Pagine bianche',
+              )}{' '}
+              · {result.blank.join(', ')}
+            </p>
+          )}
           {result.unavailable > 0 && (
             <p>
               {pick(
