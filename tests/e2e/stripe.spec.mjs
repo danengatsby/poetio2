@@ -66,7 +66,13 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     await expect(panel.getByText('Plătește în Stripe TEST')).toBeVisible();
     const info = await state('test');
     expect(JSON.stringify(info)).not.toContain(sandbox);
-    expect((await change(enable)).ok()).toBeTruthy();
+    const verificationKey = 'rk_live_' + randomBytes(20).toString('hex');
+    expect((await change({ ...enable, verificationKey })).ok()).toBeTruthy();
+    const settings = await state('live');
+    expect(settings.verification).toBe(true);
+    expect(settings.direct).toBe(false);
+    expect(JSON.stringify(settings)).not.toContain(verificationKey);
+    expect((await change({ ...enable, removeVerificationKey: true })).ok()).toBeTruthy();
     expect(JSON.stringify(await state('live'))).not.toContain(live);
     const email = id() + '@example.test';
     const registration = await page.request.post('/api/account', {

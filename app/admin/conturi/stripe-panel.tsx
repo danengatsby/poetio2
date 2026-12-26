@@ -106,6 +106,15 @@ export default function StripePanel() {
             <strong>{test ? 'TEST · Conturi de probă' : 'LIVE · Plăți reale'}</strong> ·{' '}
             {view.active ? 'Webhook activ' : test ? 'Stripe neconectat' : 'Activare manuală'}
           </p>
+          {!test && view.active && (
+            <p>
+              {view.verification
+                ? 'Cheie de verificare salvată.'
+                : view.direct
+                  ? 'Verificarea folosește cheia pentru sesiunile individuale.'
+                  : 'Confirmarea depinde de webhook. Adaugă cheia de citire pentru verificarea directă în Stripe.'}
+            </p>
+          )}
           {test && (
             <div className="stripe-trial">
               <p>
@@ -191,9 +200,15 @@ export default function StripePanel() {
                 const form = event.currentTarget;
                 const fields = Object.fromEntries(new FormData(form));
                 (form.elements.namedItem('secret') as HTMLInputElement).value = '';
-                const key = form.elements.namedItem('apiKey') as HTMLInputElement | null;
-                if (key) key.value = '';
-                void submit('enable', { ...fields, removeKey: fields.removeKey === 'on' });
+                for (const field of ['apiKey', 'verificationKey']) {
+                  const input = form.elements.namedItem(field) as HTMLInputElement | null;
+                  if (input) input.value = '';
+                }
+                void submit('enable', {
+                  ...fields,
+                  removeKey: fields.removeKey === 'on',
+                  removeVerificationKey: fields.removeVerificationKey === 'on',
+                });
               }}
             >
               <label>
@@ -237,6 +252,21 @@ export default function StripePanel() {
               </label>
               {!test && (
                 <>
+                  <label>
+                    Verificarea plăților întârziate · cheie LIVE pentru citire
+                    <input type="password" autoComplete="new-password" name="verificationKey" placeholder="rk_live_…" />
+                  </label>
+                  <small>
+                    Pentru a păstra Payment Link, folosește o cheie restricționată cu acces de citire la Checkout
+                    Sessions. Această cheie se folosește doar la verificare. Lasă câmpul gol pentru a păstra cheia
+                    salvată.
+                  </small>
+                  {view.verification && (
+                    <label className="shop-admin-check">
+                      <input type="checkbox" name="removeVerificationKey" />
+                      Elimină cheia de verificare
+                    </label>
+                  )}
                   <label>
                     Cheie restricționată LIVE pentru crearea Checkout Sessions și rambursări (opțional)
                     <input type="password" autoComplete="new-password" name="apiKey" placeholder="rk_live_…" />

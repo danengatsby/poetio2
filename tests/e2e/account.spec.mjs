@@ -177,6 +177,22 @@ test('payment stays blocked until the Stripe webhook is active, then links to th
     await expect(popup).toHaveURL(checkout);
     await popup.close();
     await expect(page.locator('.reader-account')).toContainText('Plată în verificare');
+    const automatic = page.waitForResponse(response => {
+      const req = response.request();
+      return (
+        req.url().endsWith('/api/account') && req.method() === 'POST' && req.postDataJSON().action === 'checkPayment'
+      );
+    });
+    await page.goto('/cont?result=success&lang=ro');
+    expect(await (await automatic).json()).toEqual({ checked: false });
+    await expect(profilePay).toBeDisabled();
+    await page.getByRole('button', { name: 'Verifică starea' }).click();
+    await expect(page.getByText(/Încă așteptăm confirmarea de la Stripe/)).toBeVisible();
+    const mismatch = await page.request.post('/api/account', {
+      headers: { Origin: baseURL },
+      data: { action: 'checkPayment', reference: crypto.randomUUID() },
+    });
+    expect(mismatch.status()).toBe(401);
     const repeat = await page.request.post('/api/account', {
       headers: { Origin: baseURL },
       data: { action: 'buy', reference: reader.reference },

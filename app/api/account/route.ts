@@ -1,5 +1,5 @@
 import { requestCode } from '@/db/reader-codes';
-import { checkout } from '@/db/checkout';
+import { checkPayment, checkout } from '@/db/checkout';
 import { membership, grant, library, editLibrary } from '@/db/membership';
 import { getPoemDb } from '@/db/binding';
 import { readerPayments } from '@/db/stripe';
@@ -51,10 +51,11 @@ export async function POST(request: Request) {
       await requestCode(db, body.email, clientIp(request));
       return Response.json({ ok: true }, { headers });
     }
-    if (['buy', 'cancel', 'promo', 'library', 'add', 'remove', 'read'].includes(body.action)) {
+    if (['checkPayment', 'buy', 'cancel', 'promo', 'library', 'add', 'remove', 'read'].includes(body.action)) {
       const reader = await currentReader(db, request.headers.get('cookie'));
       if (!reader || reader.reference !== body.reference) throw new AppError(401, 'expired');
       const id = reader.reference;
+      if (body.action === 'checkPayment') return Response.json(await checkPayment(db, id), { headers });
       if (body.action === 'buy' || body.action === 'cancel')
         return Response.json(await checkout(db, id, body.action), { headers });
       else if (body.action === 'promo' && typeof body.code === 'string' && body.code.trim())

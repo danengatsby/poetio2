@@ -111,6 +111,14 @@ export function readerCopy(language: SiteLanguage) {
       'Pendiente. Si ya pagaste, no vuelvas a pagar.',
       'In attesa. Se hai pagato, non pagare di nuovo.',
     ),
+    awaitConfirmation: t(
+      'Încă așteptăm confirmarea de la Stripe. Dacă ai plătit, nu repeta plata.',
+      'Still waiting for confirmation from Stripe. If you paid, do not pay again.',
+      'Nous attendons encore la confirmation de Stripe. Si vous avez payé, ne payez pas à nouveau.',
+      'Wir warten noch auf die Bestätigung von Stripe. Bitte nicht doppelt zahlen.',
+      'Seguimos esperando la confirmación de Stripe. Si ya pagaste, no vuelvas a pagar.',
+      'Attendiamo ancora la conferma di Stripe. Se hai pagato, non pagare di nuovo.',
+    ),
     paidOffer: t(
       'Plată unică: 50 RON. Fără reînnoire automată.',
       'One-time payment: 50 RON. No automatic renewal.',

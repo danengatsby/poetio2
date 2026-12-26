@@ -563,6 +563,7 @@ export const stripeSettings = sqliteTable('stripe_settings', {
   url: text('url').notNull(),
   linkId: text('link_id').notNull(),
   apiKey: text('api_key'),
+  verificationKey: text('verification_key'),
   secret: text('secret').notNull(),
   enabled: integer('enabled').notNull(),
 });

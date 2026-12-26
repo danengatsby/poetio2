@@ -67,7 +67,7 @@ export default function AccountPage({
     }
     void refresh();
     const timer =
-      role === 'free' && ['pending', 'processing', 'creating'].includes(member?.state || '')
+      role === 'free' && (member?.state === undefined || ['pending', 'processing', 'creating'].includes(member.state))
         ? window.setInterval(() => {
             if (!document.hidden) void refresh();
           }, 8000)
@@ -79,6 +79,35 @@ export default function AccountPage({
       window.removeEventListener('focus', refresh);
     };
   }, [mode, reference, role, update, revision, member?.state]);
+  const awaitingPayment = role === 'free' && (member?.state === 'pending' || member?.state === 'processing');
+  useEffect(() => {
+    if (!reference || mode !== 'profile' || !awaitingPayment) return;
+    let active = true;
+    let running = false;
+    const verify = async () => {
+      if (running || document.hidden) return;
+      running = true;
+      try {
+        const result = await accountRequest('checkPayment', reference);
+        if (active && result.checked) reload(n => n + 1);
+      } catch {
+        // Local polling still picks up signed events if Stripe is unavailable.
+      } finally {
+        running = false;
+      }
+    };
+    void verify();
+    const retries = [16000, 48000].map(delay => window.setTimeout(verify, delay));
+    window.addEventListener('focus', verify);
+    document.addEventListener('visibilitychange', verify);
+    return () => {
+      active = false;
+      retries.forEach(timer => window.clearTimeout(timer));
+      window.removeEventListener('focus', verify);
+      document.removeEventListener('visibilitychange', verify);
+    };
+  }, [mode, reference, awaitingPayment]);
+  const [verification, setVerification] = useState<'waiting' | 'offline'>();
   const [busy, setBusy] = useState(false);
   const [visible, show] = useState(false);
   const [importFavorites, setImportFavorites] = useState(true);
@@ -111,6 +140,7 @@ export default function AccountPage({
   async function payFromProfile() {
     if (!reader || busy) return;
     if (['pending', 'processing'].includes(member?.state || '')) return;
+    setVerification(undefined);
     const tab = window.open('about:blank', '_blank');
     if (tab) tab.opener = null;
     setBusy(true);
@@ -138,16 +168,31 @@ export default function AccountPage({
       setBusy(false);
     }
   }
+  async function verifyPayment() {
+    if (!reference || busy || !awaitingPayment) return;
+    setBusy(true);
+    setError('');
+    setVerification(undefined);
+    try {
+      await accountRequest('checkPayment', reference);
+      setVerification('waiting');
+    } catch {
+      setVerification('offline');
+    } finally {
+      refreshMember();
+      setBusy(false);
+    }
+  }
   async function cancelCheckout() {
     if (!reader || busy || !window.confirm(t.warn)) return;
     setBusy(true);
     setError('');
     try {
       await accountRequest('cancel', reader.reference);
-      refreshMember();
     } catch (e) {
       setError(e instanceof Error && e.message === 'pending' ? t.pending : t.errors.offline);
     } finally {
+      refreshMember();
       setBusy(false);
     }
   }
@@ -278,18 +323,25 @@ export default function AccountPage({
           )}
           {paymentResult === 'success' && reader?.role === 'free' && <p role="status">{t.paymentReturn}</p>}
           {paymentResult === 'cancel' && reader?.role === 'free' && <p role="status">{t.paymentReturnCancel}</p>}
-          {reader?.role === 'free' && member?.state === 'pending' && (
+          {awaitingPayment && (
             <section className="member-check">
-              <p role="status">{t.pending}</p>
-              <button className="secondary-button" type="button" disabled={busy} onClick={refreshMember}>
+              <p role="status">{verification === 'waiting' ? t.awaitConfirmation : t.pending}</p>
+              {verification === 'offline' && <p role="alert">{t.errors.offline}</p>}
+              <button className="secondary-button" type="button" disabled={busy} onClick={() => void verifyPayment()}>
                 {t.check}
               </button>
-              <button className="secondary-button" type="button" disabled={busy} onClick={() => void cancelCheckout()}>
-                {t.stop}
-              </button>
+              {member?.state === 'pending' && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void cancelCheckout()}
+                >
+                  {t.stop}
+                </button>
+              )}
             </section>
           )}
-          {reader?.role === 'free' && member?.state === 'processing' && <p role="status">{t.pending}</p>}
           {reader?.role === 'free' && member?.state === 'creating' && paymentAvailable && (
             <section className="member-check">
               <p role="status">{t.resume}</p>
@@ -339,7 +391,7 @@ export default function AccountPage({
                           className="secondary-button"
                           type="button"
                           onClick={() => void payFromProfile()}
-                          disabled={busy || (member && ['pending', 'processing'].includes(member.state))}
+                          disabled={busy || !member || awaitingPayment}
                         >
                           {member?.state === 'creating' ? t.resumeButton : t.payment}
                         </button>

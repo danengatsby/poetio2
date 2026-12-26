@@ -5,7 +5,15 @@ import { AppError, readBytes } from '../lib/access';
 import type { Database } from './poems';
 
 type Mode = 'test' | 'live';
-type Settings = { api_key: string | null; mode: Mode; url: string; link_id: string; secret: string; enabled: number };
+type Settings = {
+  verification_key: string | null;
+  api_key: string | null;
+  mode: Mode;
+  url: string;
+  link_id: string;
+  secret: string;
+  enabled: number;
+};
 export function stripeMode(mode: unknown): Mode {
   if (mode !== 'test' && mode !== 'live') throw new AppError(400, 'Mod Stripe invalid.');
   return mode;
@@ -23,10 +31,10 @@ function seal(mode: string, value: string) {
   const bytes = Buffer.concat([cipher.update(value), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString('base64');
 }
-function openSecret(row: Settings, api = false) {
-  const data = Buffer.from(api ? row.api_key! : row.secret, 'base64');
+function openSecret(row: Settings, field: 'secret' | 'api_key' | 'verification_key' = 'secret') {
+  const data = Buffer.from(row[field]!, 'base64');
   const cipher = createDecipheriv('aes-256-gcm', key(), data.subarray(0, 12));
-  cipher.setAAD(Buffer.from(row.mode + (api ? '-api' : '')));
+  cipher.setAAD(Buffer.from(row.mode + (field === 'secret' ? '' : field === 'api_key' ? '-api' : '-verify')));
   cipher.setAuthTag(data.subarray(12, 28));
   return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8');
 }
@@ -53,12 +61,20 @@ export async function liveCheckout(db: Database) {
   let apiKey: string | null = null;
   if (ready && row?.api_key) {
     try {
-      apiKey = openSecret(row, true);
+      apiKey = openSecret(row, 'api_key');
     } catch {
       apiKey = null;
     }
   }
-  return { url, key: apiKey, ready: ready && !!url };
+  let verificationKey = apiKey;
+  if (ready && row?.verification_key) {
+    try {
+      verificationKey = openSecret(row, 'verification_key');
+    } catch {
+      verificationKey = null;
+    }
+  }
+  return { url, key: apiKey, verificationKey, linkId: row?.link_id, ready: ready && !!url };
 }
 export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new AppError(400, 'Pagină invalidă.');
@@ -108,6 +124,7 @@ export async function stripeAdmin(db: Database, mode: Mode, offset: number) {
     active: active && configured,
     configured,
     direct: !!row?.api_key,
+    verification: !!row?.verification_key,
     changed: !!row && url !== row.url,
     linkId: row?.link_id || '',
     trial,
@@ -178,14 +195,21 @@ export async function changeStripe(db: Database, data: Record<string, unknown>) 
       throw new AppError(400, 'Folosește o cheie restricționată LIVE pentru Checkout Sessions.');
     apiKey = seal('live-api', data.apiKey);
   }
+  let verificationKey = row?.verification_key || null;
+  if (mode === 'live' && data.removeVerificationKey === true) verificationKey = null;
+  if (mode === 'live' && data.verificationKey) {
+    if (typeof data.verificationKey !== 'string' || !/^rk_live_[a-zA-Z0-9_]{16,220}$/.test(data.verificationKey))
+      throw new AppError(400, 'Folosește o cheie restricționată LIVE cu acces de citire la Checkout Sessions.');
+    verificationKey = seal('live-verify', data.verificationKey);
+  }
   const encrypted = secret ? seal(mode, secret) : row!.secret;
   if (!secret && row) openSecret(row);
   await db
     .prepare(
-      `INSERT INTO stripe_settings(mode,url,link_id,secret,enabled,api_key) VALUES (?,?,?,?,1,?)
- ON CONFLICT(mode) DO UPDATE SET url=excluded.url,link_id=excluded.link_id,secret=excluded.secret,enabled=1,api_key=excluded.api_key`,
+      `INSERT INTO stripe_settings(mode,url,link_id,secret,enabled,api_key,verification_key) VALUES (?,?,?,?,1,?,?)
+ ON CONFLICT(mode) DO UPDATE SET url=excluded.url,link_id=excluded.link_id,secret=excluded.secret,enabled=1,api_key=excluded.api_key,verification_key=excluded.verification_key`,
     )
-    .bind(mode, data.url, linkId, encrypted, apiKey)
+    .bind(mode, data.url, linkId, encrypted, apiKey, verificationKey)
     .run();
 }
 

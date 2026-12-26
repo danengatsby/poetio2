@@ -12,8 +12,8 @@ const [
   { issueCode, emailCode },
   { accountAction, sessionCookie },
   { newGift, grant, requireMember, library, editLibrary },
-  { checkout, manualRefund },
-  { changeStripe, stripeWebhook },
+  { checkout, manualRefund, checkPayment },
+  { changeStripe, stripeWebhook, stripeAdmin },
   { conversionStats },
 ] = await Promise.all([
   tsImport('../db/reader-codes.ts', import.meta.url),
@@ -522,4 +522,177 @@ test('failed recovery never falls back to a public payment link or closes an amb
   await db.prepare("UPDATE stripe_settings SET api_key=NULL WHERE mode='live'").run();
   await assert.rejects(checkout(db, reader, 'buy'), { status: 503 });
   assert.equal((await state()).state, 'creating');
+});
+
+async function directAttempt(t) {
+  const fixture = await stripeFixture(t);
+  const { db, reader, payment } = fixture;
+  globalThis.fetch = async () => Response.json(openSession);
+  await checkout(db, reader, 'buy');
+  const { id } = await db.prepare('SELECT id FROM checkouts').first();
+  const session = { ...payment, id: openSession.id, payment_link: null, metadata: { poetio_checkout: id } };
+  return { ...fixture, session };
+}
+
+test('concurrent checks grant Paid once before the signed Stripe event and respect later revocation', async t => {
+  const { db, reader, session, post, state } = await directAttempt(t);
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/' + session.id);
+    assert.equal(init.method, 'GET');
+    calls++;
+    await new Promise(resolve => setImmediate(resolve));
+    return Response.json(session);
+  };
+  const results = await Promise.all([checkPayment(db, reader), checkPayment(db, reader)]);
+  assert.ok(results.every(result => result.checked));
+  assert.equal(calls, 1);
+  const settled = await state();
+  assert.ok(settled.paid_at);
+  assert.equal(settled.state, 'confirmed');
+  await post('checkout.session.completed', session);
+  assert.deepEqual(await state(), settled);
+  assert.equal((await conversionStats(db)).payment_confirmed.total, 1);
+  await db.prepare('UPDATE readers SET paid_at=NULL').run();
+  await post('checkout.session.completed', session);
+  assert.equal((await state()).paid_at, null);
+  assert.deepEqual(await checkPayment(db, reader), { checked: false });
+});
+
+for (const action of ['buy', 'cancel']) {
+  test(action + ' recovers a completed session without creating or expiring another', async t => {
+    const { db, reader, session, state } = await directAttempt(t);
+    globalThis.fetch = async (url, init) => {
+      assert.equal(init.method, 'GET');
+      return Response.json(session);
+    };
+    assert.deepEqual(await checkout(db, reader, action), { confirmed: true });
+    assert.ok((await state()).paid_at);
+  });
+}
+
+test('complete but unpaid stays Free, cannot be cancelled, and is verified again after processing', async t => {
+  const { db, reader, session, state } = await directAttempt(t);
+  globalThis.fetch = async () => Response.json({ ...session, payment_status: 'unpaid' });
+  await assert.rejects(checkout(db, reader, 'cancel'), { status: 409 });
+  assert.equal((await state()).state, 'processing');
+  assert.equal((await state()).paid_at, null);
+  await assert.rejects(checkout(db, reader, 'buy'), { status: 409 });
+  globalThis.fetch = async () => Response.json(session);
+  await checkPayment(db, reader);
+  assert.ok((await state()).paid_at);
+});
+
+test('mismatched and incomplete responses cannot confirm a direct payment', async t => {
+  const { db, reader, session, state } = await directAttempt(t);
+  for (const override of [
+    { id: 'cs_live_other' },
+    { client_reference_id: randomUUID() },
+    { metadata: {} },
+    { livemode: false },
+    { mode: 'subscription' },
+    { payment_link: 'plink_Fixture' },
+    { amount_total: 500 },
+    { currency: 'eur' },
+    { payment_intent: null },
+    { payment_status: 'no_payment_required' },
+  ]) {
+    globalThis.fetch = async () => Response.json({ ...session, ...override });
+    await assert.rejects(checkout(db, reader, 'buy'), { status: 503 });
+  }
+  globalThis.fetch = async () => new Response(null, { status: 403 });
+  await assert.rejects(checkPayment(db, reader), { status: 503 });
+  assert.equal((await checkPayment(db, reader)).throttled, true);
+  assert.equal((await state()).paid_at, null);
+  assert.equal((await state()).state, 'pending');
+});
+
+test('a concurrent webhook wins over an expired session read', async t => {
+  const { db, reader, session, state, post } = await directAttempt(t);
+  globalThis.fetch = async () => {
+    await post('checkout.session.completed', session);
+    return Response.json({ ...session, status: 'expired', payment_status: 'unpaid' });
+  };
+  await checkPayment(db, reader);
+  assert.equal((await state()).state, 'confirmed');
+  assert.equal((await conversionStats(db)).checkout_abandoned.total, 0);
+});
+
+const linkConfig = {
+  action: 'enable',
+  mode: 'live',
+  secret: '',
+  url: 'https://buy.stripe.com/fixture',
+  linkId: 'plink_Fixture',
+  removeKey: true,
+};
+test('read-only key keeps Payment Link, scans by link and time, and never reaches the admin response', async t => {
+  const { db, reader, payment, state, post } = await stripeFixture(t);
+  await changeStripe(db, linkConfig);
+  assert.deepEqual(await checkout(db, reader, 'buy'), { url: linkConfig.url + '?client_reference_id=' + reader });
+  assert.deepEqual(await checkPayment(db, reader), { checked: false });
+  const verificationKey = 'rk_live_' + randomBytes(20).toString('hex');
+  await changeStripe(db, { ...linkConfig, verificationKey });
+  await changeStripe(db, { ...linkConfig, verificationKey: '' });
+  const view = await stripeAdmin(db, 'live', 0);
+  assert.equal(view.direct, false);
+  assert.equal(view.verification, true);
+  assert.ok(!JSON.stringify(view).includes(verificationKey));
+  assert.ok(
+    !(await db.prepare('SELECT verification_key FROM stripe_settings').first()).verification_key.includes(
+      verificationKey,
+    ),
+  );
+  const created = Math.floor((await db.prepare('SELECT created FROM checkouts').first()).created / 1000);
+  globalThis.fetch = async (url, init) => {
+    const params = new URL(url).searchParams;
+    assert.equal(init.method, 'GET');
+    assert.equal(init.headers.Authorization, 'Bearer ' + verificationKey);
+    assert.equal(params.get('payment_link'), payment.payment_link);
+    assert.equal(params.get('status'), 'complete');
+    assert.equal(params.get('created[gte]'), String(created));
+    if (!params.has('starting_after'))
+      return list([{ ...payment, id: 'cs_live_other', client_reference_id: randomUUID(), created }], true);
+    assert.equal(params.get('starting_after'), 'cs_live_other');
+    return list([{ ...payment, created }]);
+  };
+  await checkPayment(db, reader);
+  assert.ok((await state()).paid_at);
+  await post('checkout.session.completed', payment);
+  assert.equal((await conversionStats(db)).payment_confirmed.total, 1);
+  await changeStripe(db, { ...linkConfig, removeVerificationKey: true });
+  assert.equal((await stripeAdmin(db, 'live', 0)).verification, false);
+});
+
+for (const scenario of ['ambiguous', 'old', 'wrong link', 'cancelled', 'unpaid']) {
+  test('Payment Link stays Free when ' + scenario, async t => {
+    const { db, reader, payment, state } = await stripeFixture(t);
+    await changeStripe(db, { ...linkConfig, verificationKey: 'rk_live_' + randomBytes(20).toString('hex') });
+    await checkout(db, reader, 'buy');
+    const session = { ...payment, created: Math.floor(Date.now() / 1000) };
+    globalThis.fetch = async () => {
+      if (scenario === 'cancelled') await checkout(db, reader, 'cancel');
+      if (scenario === 'old') session.created -= 600;
+      if (scenario === 'wrong link') session.payment_link = 'plink_Another';
+      if (scenario === 'unpaid') session.payment_status = 'unpaid';
+      return list(scenario === 'ambiguous' ? [session, { ...session, id: 'cs_live_other' }] : [session]);
+    };
+    if (['cancelled', 'unpaid'].includes(scenario)) await checkPayment(db, reader);
+    else await assert.rejects(checkPayment(db, reader), { status: 503 });
+    assert.equal((await state()).paid_at, null);
+    assert.equal(
+      (await state()).state,
+      scenario === 'cancelled' ? 'cancelled' : scenario === 'unpaid' ? 'processing' : 'pending',
+    );
+  });
+}
+
+test('a refund arriving before recovery prevents Paid even after webhook replay', async t => {
+  const { db, reader, session, state, post } = await directAttempt(t);
+  await post('refund.created', refundItem('succeeded'));
+  globalThis.fetch = async () => Response.json(session);
+  await checkPayment(db, reader);
+  assert.equal((await state()).paid_at, null);
+  await post('checkout.session.completed', session);
+  assert.equal((await state()).paid_at, null);
 });
