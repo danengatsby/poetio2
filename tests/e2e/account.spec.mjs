@@ -180,7 +180,10 @@ test('payment stays blocked until the Stripe webhook is active, then links to th
     const automatic = page.waitForResponse(response => {
       const req = response.request();
       return (
-        req.url().endsWith('/api/account') && req.method() === 'POST' && req.postDataJSON().action === 'checkPayment'
+        req.url().endsWith('/api/account') &&
+        req.method() === 'POST' &&
+        req.postDataJSON().action === 'checkPayment' &&
+        req.frame().url().includes('result=success')
       );
     });
     await page.goto('/cont?result=success&lang=ro');

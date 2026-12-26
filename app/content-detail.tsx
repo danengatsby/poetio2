@@ -16,7 +16,9 @@ import PoemReading from './poem-reading';
 import { ReaderComments } from './poem-comments';
 import VideoReading from './video/video-reading';
 import { trackReading } from './visit-tracker';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useCollectionMetadata } from './use-collection-metadata';
+import { poemImage } from '@/lib/poem-images';
 import './video/video.css';
 import './content-detail.css';
 import LegalLinks from './legal-links';
@@ -55,6 +57,11 @@ export default function ContentDetail({
   const [manualLink, setManualLink] = useState('');
   const item = poem ?? video!;
   const path = poem ? poemPath(poem) : contentPath('video', item.id);
+  const selected = useMemo(
+    () => (poem ? { ...(poemVersion(poem, language) ?? poem), path, author: poem.author } : undefined),
+    [poem, language, path],
+  );
+  useCollectionMetadata(selected, language, poem ? poemImage(poem) + (poem.image_id ? '?w=1280' : '') : undefined);
   const collectionPath = poem
     ? (backHref ?? withSiteLanguage('/#collection', language))
     : withSiteLanguage('/video', language);

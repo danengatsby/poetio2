@@ -75,8 +75,9 @@ test('Stripe simulation, authenticated test and live events, duplicate delivery 
     expect((await change({ ...enable, removeVerificationKey: true })).ok()).toBeTruthy();
     expect(JSON.stringify(await state('live'))).not.toContain(live);
     const email = id() + '@example.test';
+    // The fixture server shares its registration quota across spec files.
     const registration = await page.request.post('/api/account', {
-      headers: { Origin: baseURL },
+      headers: { Origin: baseURL, 'x-real-ip': '192.0.2.87' },
       data: {
         action: 'register',
         familyName: 'Poet',

@@ -24,7 +24,9 @@ for (let point = 128; point <= 0x10ffff; point++) {
     replacement = romanian[letter] ?? letter.toLowerCase();
   if (replacement !== letter) map[letter] = replacement;
 }
-const generated = `// Generated with Node Unicode ${process.versions.unicode}; regenerate with scripts/generate-search-normalization.mjs.\nexport const searchFoldMap: Record<string, string> = ${JSON.stringify(map, null, 2)};\n`;
+// Keep Unicode characters in string values. A minifier may turn quoted
+// object keys into identifiers newer than the target browser's Unicode tables.
+const generated = `// Generated with Node Unicode ${process.versions.unicode}; regenerate with scripts/generate-search-normalization.mjs.\nexport const searchFoldMap: Record<string, string> = Object.fromEntries(${JSON.stringify(Object.entries(map))});\n`;
 const exports = {};
 const code = ts.transpileModule(readFileSync(new URL('../lib/search-normalization.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
