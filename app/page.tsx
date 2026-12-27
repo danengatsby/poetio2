@@ -78,7 +78,9 @@ export async function generateMetadata({
       return { ...siteIntro[language], robots: { index: false, follow: true } };
     }
   }
-  return collectionMetadata(language, current);
+  const metadata = collectionMetadata(language, current);
+  if (current === 1) metadata.verification = { google: '_-VoqpmBerqC54h4QYm40FrQX_jIs3IcMuT-U2nNpAI' };
+  return metadata;
 }
 function collectionMetadata(language: SiteLanguage, page: number) {
   const { title, description } = siteIntro[language];

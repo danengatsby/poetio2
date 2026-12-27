@@ -74,6 +74,21 @@ test('/poeme leads to the collection, keeping the language', async ({ request })
   }
 });
 
+test('Search Console can verify the homepage without running JavaScript', async ({ request, page }) => {
+  for (const path of ['/', '/?lang=en-US']) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    const tokens = await page.evaluate(
+      html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return Array.from(doc.head.querySelectorAll('meta[name="google-site-verification"]'), tag => tag.content);
+      },
+      await response.text(),
+    );
+    expect(tokens).toEqual(['_-VoqpmBerqC54h4QYm40FrQX_jIs3IcMuT-U2nNpAI']);
+  }
+});
+
 test('the home page names the site and its author for search engines', async ({ page }) => {
   await page.goto('/?lang=fr');
   const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
