@@ -74,6 +74,13 @@ test('/poeme leads to the collection, keeping the language', async ({ request })
   }
 });
 
+test('Search Console can read its verification file at the root without redirects', async ({ request }) => {
+  const name = 'googlecb01efc3032f636c.html';
+  const response = await request.get('/' + name, { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toBe('google-site-verification: ' + name);
+});
+
 test('Search Console can verify the homepage without running JavaScript', async ({ request, page }) => {
   for (const path of ['/', '/?lang=en-US']) {
     const response = await request.get(path);
