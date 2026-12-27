@@ -144,8 +144,16 @@ test('title directory waits for opening, and navigation updates canonical metada
   const title = page.locator('#selected-poem-title');
   await expect(page).toHaveURL(/poem=/);
   const href = new URL(await title.locator('a').getAttribute('href'), SITE);
-  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', SITE + href.pathname);
+  // The second sample has only its English original, even in the Romanian reader.
+  await expect(title).toHaveAttribute('lang', 'en-US');
+  const original = SITE + href.pathname + '?lang=en-US';
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', original);
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', original);
+  await expect(page.locator('link[hreflang="en-US"]')).toHaveAttribute('href', original);
+  await expect(page.locator('link[hreflang="ro"]')).toHaveCount(0);
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await title.innerText());
   await page.goBack();
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', SITE + '/');
+  await expect(page.locator('link[hreflang="ro"]')).toHaveAttribute('href', SITE + '/');
+  await expect(page.locator('link[hreflang="en-US"]')).toHaveAttribute('href', SITE + '/?lang=en-US');
 });
