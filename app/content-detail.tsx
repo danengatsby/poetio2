@@ -7,7 +7,7 @@ import { videoPosterPath, type Video } from '@/lib/video-types';
 import { collectionReturnHref, type PoemCard } from '@/lib/poem-collection';
 import { contentPath, poemHref } from '@/lib/content-metadata';
 import { poemPath } from '@/lib/poem-path';
-import { pick, rememberSiteLanguage, withSiteLanguage } from '@/lib/site-language';
+import { SITE_LANGUAGES, pick, rememberSiteLanguage, withSiteLanguage } from '@/lib/site-language';
 import SiteHeader from './site-header';
 import LanguageSelector from './language-selector';
 import ReadingTools from './reading-tools';
@@ -57,10 +57,17 @@ export default function ContentDetail({
   const [manualLink, setManualLink] = useState('');
   const item = poem ?? video!;
   const path = poem ? poemPath(poem) : contentPath('video', item.id);
-  const selected = useMemo(
-    () => (poem ? { ...(poemVersion(poem, language) ?? poem), path, author: poem.author } : undefined),
-    [poem, language, path],
-  );
+  const selected = useMemo(() => {
+    if (!poem) return;
+    const version = poemVersion(poem, language);
+    return {
+      ...(version ?? poem),
+      path,
+      author: poem.author,
+      language: version ? language : poem.source_language,
+      languages: SITE_LANGUAGES.filter(lang => poemVersion(poem, lang)),
+    };
+  }, [poem, language, path]);
   useCollectionMetadata(selected, language, poem ? poemImage(poem) + (poem.image_id ? '?w=1280' : '') : undefined);
   const collectionPath = poem
     ? (backHref ?? withSiteLanguage('/#collection', language))

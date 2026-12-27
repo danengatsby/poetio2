@@ -2308,6 +2308,7 @@ test('public collection pages stay bounded in SQL and cover tied timestamps once
       'content',
       'language',
       'has_translation',
+      'languages',
       'comment_count',
     ].sort();
     for (const poem of first.poems) {

@@ -23,6 +23,25 @@ import { poemPath } from '../lib/poem-path';
 export const present = (prefix: string) =>
   `(length(trim(coalesce(${prefix}_title, ''))) > 0 AND length(trim(coalesce(${prefix}_content, ''), char(9)||char(10)||char(13)||' ')) > 0)`;
 
+// Use the very same language set in the sitemap and when the reader switches poems.
+export const versionColumns = `source_language, ${present('translated')} AS has_translated,
+    ${EXTRA_LANGUAGES.map(language => `${present(language)} AS has_${language}`).join(', ')}`;
+export type VersionFlags = { source_language: Poem['source_language'] } & Record<
+  'has_translated' | `has_${(typeof EXTRA_LANGUAGES)[number]}`,
+  number
+>;
+export function availableLanguages(row: VersionFlags) {
+  return SITE_LANGUAGES.filter(language =>
+    isExtraLanguage(language)
+      ? Boolean(row[`has_${language}`])
+      : language === row.source_language || Boolean(row.has_translated),
+  );
+}
+
+export async function poemCount(db: Database) {
+  return (await db.prepare('SELECT COUNT(*) AS total FROM poems').first<{ total: number }>())!.total;
+}
+
 // Choose the same version for card labels, theme counts and reading suggestions.
 function poemColumns(language: SiteLanguage) {
   const extra = isExtraLanguage(language) ? language : null;
@@ -37,14 +56,15 @@ function poemColumns(language: SiteLanguage) {
 export async function feedPoems(db: Database, language: SiteLanguage) {
   await ensureInitialPoems(db);
   await ensureLanguageVariants(db);
-  const { display } = poemColumns(language);
+  const { display, locale } = poemColumns(language);
   const rows = await db
     .prepare(
-      `SELECT id,poems.title AS source_title,author,created_at,updated_at,${display('title')} AS title,${display('theme')} AS theme,${display('content')} AS content FROM poems ORDER BY created_at DESC,id ASC LIMIT 50`,
+      `SELECT id,poems.title AS source_title,author,created_at,updated_at,${locale} AS language,${display('title')} AS title,${display('theme')} AS theme,${display('content')} AS content FROM poems ORDER BY created_at DESC,id ASC LIMIT 50`,
     )
     .all<{
       id: string;
       source_title: string;
+      language: SiteLanguage;
       author: string;
       created_at: number;
       updated_at: number;
@@ -195,8 +215,7 @@ export async function listPoemCards(
           .all<{ id: string }>()
       ).results.map(r => r.id)
     : undefined;
-  const total =
-    sequence?.length ?? (await db.prepare('SELECT COUNT(*) AS total FROM poems').first<{ total: number }>())!.total;
+  const total = sequence?.length ?? (await poemCount(db));
   const pages = Math.max(1, Math.ceil(total / POEM_PAGE_SIZE));
   let page = Math.min(requestedPage, pages);
   if (pages > 1 && typeof params.poem === 'string' && params.poem) {
@@ -215,7 +234,7 @@ export async function listPoemCards(
   // Return the complete reading text only for the selected language and page.
   const rows = await db
     .prepare(
-      `SELECT id, poems.title AS source_title, author, source_language, ${AUDIO_FIELDS.join(', ')},
+      `SELECT id, poems.title AS source_title, author, ${versionColumns}, ${AUDIO_FIELDS.join(', ')},
     ${display('title')} AS title, ${display('theme')} AS theme,
     ${display('content')} AS content,
     ${locale} AS language,
@@ -224,12 +243,25 @@ export async function listPoemCards(
     FROM poems ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
     .bind(...bindings, POEM_PAGE_SIZE, (page - 1) * POEM_PAGE_SIZE)
-    .all<Omit<PoemCard, 'has_translation' | 'path'> & { has_translation: number; source_title: string }>();
-  const poems: PoemCard[] = rows.results.map(({ source_title, ...row }) => ({
-    ...row,
-    path: poemPath({ id: row.id, title: source_title }),
-    has_translation: Boolean(row.has_translation),
-  }));
+    .all<
+      Omit<PoemCard, 'has_translation' | 'path' | 'languages'> &
+        VersionFlags & { has_translation: number; source_title: string }
+    >();
+  const poems: PoemCard[] = rows.results.map(
+    ({ source_title, has_translated, has_fr, has_de, has_es, has_it, ...row }) => ({
+      ...row,
+      languages: availableLanguages({
+        source_language: row.source_language,
+        has_translated,
+        has_fr,
+        has_de,
+        has_es,
+        has_it,
+      }),
+      path: poemPath({ id: row.id, title: source_title }),
+      has_translation: Boolean(row.has_translation),
+    }),
+  );
   if (filters.q) await translatedHits(db, poems, filters.q);
   return { poems, sequence, filters, themes: themes.results, total, page, pages };
 }

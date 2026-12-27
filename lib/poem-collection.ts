@@ -26,6 +26,7 @@ export type PoemCard = Record<AudioField, string | null> & {
   language: SiteLanguage;
   source_language: PoemLanguage;
   has_translation: boolean;
+  languages: SiteLanguage[];
   comment_count: number;
   match?: { language: SiteLanguage; excerpt: string; inTitle: boolean };
 };
@@ -38,6 +39,20 @@ export type PoemCollection = {
   page: number;
   pages: number;
 };
+
+export const collectionPath = (page: number) => (page > 1 ? '/?page=' + page : '/');
+
+export function hasCollectionFilters(filters: CollectionFilters) {
+  return Boolean(
+    filters.playlist ||
+    filters.q ||
+    filters.theme ||
+    filters.topic ||
+    filters.translation !== 'all' ||
+    filters.sourceLanguage !== 'all' ||
+    filters.audioOnly,
+  );
+}
 
 export function collectionQuery(params: CollectionParams, fallback: SiteLanguage = 'ro') {
   const value = (key: string) => {

@@ -410,6 +410,8 @@ test('RSS limits at 50 with stable ties, chosen language and fallback', async t 
       rows.map(r => r.id),
       [newest, ...ids.slice(0, 54).sort().slice(0, 49)],
     );
+    assert.equal(rows[0].language, 'fr');
+    assert.equal(rows[1].language, 'ro');
     assert.equal(rows[0].title, 'Titre');
     assert.equal(rows[0].content, 'Texte');
     assert.equal(rows[1].content, 'Original');

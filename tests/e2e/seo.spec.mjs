@@ -49,6 +49,12 @@ test('a poem page names its language versions, x-default and the feed', async ({
   await page.goto(englishOnly);
   await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(2);
   await expect(page.locator('link[hreflang="en-US"]')).toHaveAttribute('href', `${SITE}${englishOnly}?lang=en-US`);
+  const original = SITE + englishOnly + '?lang=en-US';
+  await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', original);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', original);
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', original);
+  const work = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(work).toMatchObject({ url: original, inLanguage: 'en-US', mainEntityOfPage: original });
   // An outdated title in the address still finds the poem and moves to the current one.
   const renamed = await page.request.get(englishOnly.replace(/^\/poeme\/[a-z0-9-]+-/, '/poeme/un-titlu-vechi-'), {
     maxRedirects: 0,
@@ -75,6 +81,9 @@ test('the home page names the site and its author for search engines', async ({ 
   expect(site).toMatchObject({ '@type': 'WebSite', name: 'Poetio', url: `${SITE}/?lang=fr`, inLanguage: 'fr' });
   expect(site.author['@id']).toBe(person['@id']);
   expect(person).toMatchObject({ '@type': 'Person', name: 'Dan Enache', url: `${SITE}/autor?lang=fr` });
+  await page.goto('/autor?lang=fr');
+  const profile = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(profile).toMatchObject({ '@type': 'ProfilePage', url: person.url, mainEntity: person });
 });
 
 test('collection pages list all six languages and x-default', async ({ page }) => {
@@ -87,6 +96,30 @@ test('collection pages list all six languages and x-default', async ({ page }) =
   );
 });
 
+test('page two is a separate collection in every language and filters stay out of search', async ({ page }) => {
+  await page.goto('/?lang=en-US&page=2');
+  const url = SITE + '/?lang=en-US&page=2';
+  await expect(page).toHaveTitle(/Dan Enache.*Page 2/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', url);
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', url);
+  await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', SITE + '/?page=2');
+  await expect(page.locator('link[hreflang="fr"]')).toHaveAttribute('href', SITE + '/?lang=fr&page=2');
+  const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  const listing = data['@graph'].find(item => item['@type'] === 'CollectionPage');
+  expect(listing.url).toBe(url);
+  const entries = listing.mainEntity.itemListElement;
+  expect(entries.length).toBeGreaterThan(0);
+  expect(entries.map(item => item.name)).toEqual(
+    (await page.locator('a.poem-card').allTextContents()).map(s => s.trim()),
+  );
+  for (const item of entries) expect(item.url).toMatch(/^https:\/\/poetio\.cloud\/poeme\//);
+  for (const query of ['q=zzqqxx', 'audio=1', 'theme=test', 'source=ro', 'translation=without', 'lista=iubire']) {
+    await page.goto('/?' + query);
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, follow');
+    await expect(page.locator('link[rel=canonical],link[hreflang]')).toHaveCount(0);
+  }
+});
+
 test('the sitemap lists each language version once, and every address answers', async ({ page, request }) => {
   const id = await poemPage(page, meeting.title);
   const englishOnly = await poemPage(page, KETTLE);
@@ -94,10 +127,20 @@ test('the sitemap lists each language version once, and every address answers', 
   expect(response.status()).toBe(200);
   const xml = await response.text();
   expect(await wellFormed(page, xml)).toBe(true);
-  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+  const locs = await page.evaluate(
+    source =>
+      Array.from(
+        new DOMParser().parseFromString(source, 'application/xml').querySelectorAll('loc'),
+        el => el.textContent,
+      ),
+    xml,
+  );
   expect(new Set(locs).size).toBe(locs.length);
   for (const language of ['', '?lang=en-US', '?lang=fr', '?lang=de', '?lang=es', '?lang=it'])
     expect(locs).toContain(`${SITE}${id}${language}`);
+  expect(locs).toContain(SITE + '/?page=2');
+  expect(locs).toContain(SITE + '/?lang=en-US&page=2');
+  expect(locs).not.toContain(SITE + englishOnly);
   expect(locs).toContain(`${SITE}${englishOnly}?lang=en-US`);
   expect(locs).not.toContain(`${SITE}${englishOnly}?lang=it`);
   expect(xml).toContain(`<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${id}"/>`);

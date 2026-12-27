@@ -4,13 +4,15 @@ import { nextPoem } from '@/db/poem-collection';
 import { getPoemDb } from '@/db/binding';
 import { findPoemByRef } from '@/db/poems';
 import { poemPath } from '@/lib/poem-path';
-import { poemVersion } from '@/lib/poem-languages';
+import { authorId } from '@/lib/author-profile';
+import { poemImage } from '@/lib/poem-images';
+import { poemRecording, poemVersion } from '@/lib/poem-languages';
 import { requestLanguage } from '@/lib/request-language';
-import { collectionReturnHref } from '@/lib/poem-collection';
-import { safeJsonLd, siteOrigin } from '@/lib/content-metadata';
+import { collectionReturnHref, withoutLeadingTitle } from '@/lib/poem-collection';
+import { excerpt, languagePath, safeJsonLd, siteOrigin } from '@/lib/content-metadata';
 import { poemMetadata } from '@/lib/poem-metadata';
 import ContentDetail from '../../content-detail';
-import { isSiteLanguage, pick } from '@/lib/site-language';
+import { isSiteLanguage } from '@/lib/site-language';
 export const dynamic = 'force-dynamic';
 type Props = {
   params: Promise<{ id: string }>;
@@ -36,16 +38,18 @@ async function read(props: Props) {
     isSiteLanguage(search.parallel) && search.parallel !== first && poemVersion(poem, search.parallel)
       ? search.parallel
       : undefined;
-  return { poem, language, parallel, backHref: collectionReturnHref(search.returnTo, language) };
+  return { poem, language, first, parallel, backHref: collectionReturnHref(search.returnTo, language) };
 }
 export async function generateMetadata(props: Props) {
   const { poem, language } = await read(props);
   return poemMetadata(poem, language);
 }
 export default async function PoemPage(props: Props) {
-  const { poem, language, parallel, backHref } = await read(props);
+  const { poem, language, first, parallel, backHref } = await read(props);
   const recommendation = await nextPoem(getPoemDb(), poem, language);
-  const version = poemVersion(poem, language) ?? poem;
+  const version = poemVersion(poem, first) ?? poem;
+  const url = siteOrigin + languagePath(poemPath(poem), first);
+  const recording = poemRecording(poem, first);
   return (
     <>
       <script
@@ -54,13 +58,28 @@ export default async function PoemPage(props: Props) {
           __html: safeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'CreativeWork',
+            '@id': url + '#poem',
+            genre: 'Poetry',
             name: version.title,
-            author: { '@type': 'Person', name: poem.author },
-            inLanguage: poemVersion(poem, language) ? language : poem.source_language,
-            url:
-              siteOrigin +
-              poemPath(poem) +
-              pick(language, '', '?lang=en-US', '?lang=fr', '?lang=de', '?lang=es', '?lang=it'),
+            description: excerpt(withoutLeadingTitle(version.content, version.title), version.title),
+            author: poem.author
+              ? {
+                  '@type': 'Person',
+                  name: poem.author,
+                  ...(poem.author === 'Dan Enache' ? { '@id': authorId, url: siteOrigin + '/autor' } : {}),
+                }
+              : undefined,
+            inLanguage: first,
+            url,
+            mainEntityOfPage: url,
+            image: siteOrigin + poemImage(poem) + (poem.image_id ? '?w=1280' : ''),
+            audio: recording.id
+              ? {
+                  '@type': 'AudioObject',
+                  inLanguage: recording.language,
+                  contentUrl: siteOrigin + '/api/audio/' + recording.id,
+                }
+              : undefined,
             datePublished: new Date(poem.created_at).toISOString(),
             dateModified: new Date(poem.updated_at).toISOString(),
           }),

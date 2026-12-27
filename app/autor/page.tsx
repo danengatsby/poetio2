@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { pageMetadata } from '@/lib/content-metadata';
+import { authorProfile } from '@/lib/author-profile';
+import { pageMetadata, safeJsonLd } from '@/lib/content-metadata';
 import { getPoemDb } from '@/db/binding';
 import { feedPoems } from '@/db/poem-collection';
 import { listVideos } from '@/db/videos';
@@ -15,21 +16,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({
     title: pick(
       language,
-      'Dan Enache — Autor | Poetio',
-      'Dan Enache — Author | Poetio',
-      'Dan Enache — Auteur | Poetio',
-      'Dan Enache — Autor | Poetio',
-      'Dan Enache — Autor | Poetio',
-      'Dan Enache — Autore | Poetio',
+      'Dan Enache – biografie, poezii și cărți | Poetio',
+      'Dan Enache – biography, poems and books | Poetio',
+      'Dan Enache – biographie, poèmes et livres | Poetio',
+      'Dan Enache – Biografie, Gedichte und Bücher | Poetio',
+      'Dan Enache – biografía, poemas y libros | Poetio',
+      'Dan Enache – biografia, poesie e libri | Poetio',
     ),
     description: pick(
       language,
-      'Despre Poetio: fotografia și biografia completă a poetului Dan Enache.',
-      'About Poetio: the portrait and complete biography of poet Dan Enache.',
-      'À propos de Poetio\u00a0: le portrait et la biographie complète du poète Dan Enache.',
-      'Über Poetio: das Porträt und die vollständige Biografie des Dichters Dan Enache.',
-      'Sobre Poetio: el retrato y la biografía completa del poeta Dan Enache.',
-      'Su Poetio: il ritratto e la biografia completa del poeta Dan Enache.',
+      'Descoperă biografia poetului Dan Enache, citește o selecție de poezii despre iubire, memorie și vis și explorează cărțile și videoclipurile sale.',
+      'Meet poet Dan Enache through his biography, a selection of poems about love, memory and dreams, and links to his books and videos.',
+      'Découvrez la biographie du poète Dan Enache, ses poèmes sur l’amour, la mémoire et le rêve, ainsi que ses livres et ses vidéos.',
+      'Lernen Sie den Dichter Dan Enache kennen. Lesen Sie seine Biografie und Gedichte über Liebe, Erinnerung und Träume und entdecken Sie seine Bücher und Videos.',
+      'Conoce la biografía del poeta Dan Enache, lee sus poemas sobre el amor, la memoria y los sueños y descubre sus libros y vídeos.',
+      'Scopri la biografia del poeta Dan Enache, leggi le sue poesie sull’amore, la memoria e i sogni ed esplora i suoi libri e video.',
     ),
     path: '/autor',
     language,
@@ -56,35 +57,50 @@ export default async function AuthorPage() {
       .then(books => books.find(book => book.author === 'Dan Enache'))
       .catch(() => undefined),
   ]);
+  const person = authorProfile(language);
   return (
-    <AuthorProfile
-      choices={choices}
-      featuredVideo={
-        featuredVideo
-          ? {
-              id: featuredVideo.id,
-              title: featuredVideo.title,
-              file_id: featuredVideo.file_id,
-              themes: featuredVideo.themes,
-              content_language: featuredVideo.content_language,
-            }
-          : undefined
-      }
-      featuredBook={
-        featuredBook
-          ? {
-              id: featuredBook.id,
-              title: featuredBook.title,
-              author: featuredBook.author,
-              image_id: featuredBook.image_id,
-              image_2_id: featuredBook.image_2_id,
-              price_1: featuredBook.price_1,
-              price_2: featuredBook.price_2,
-            }
-          : undefined
-      }
-      initialLanguage={language}
-      portrait={{ src: '/assets/dan-enache.jpg', width: 960, height: 960 }}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'ProfilePage',
+            url: person.url,
+            inLanguage: language,
+            mainEntity: person,
+          }),
+        }}
+      />
+      <AuthorProfile
+        choices={choices}
+        featuredVideo={
+          featuredVideo
+            ? {
+                id: featuredVideo.id,
+                title: featuredVideo.title,
+                file_id: featuredVideo.file_id,
+                themes: featuredVideo.themes,
+                content_language: featuredVideo.content_language,
+              }
+            : undefined
+        }
+        featuredBook={
+          featuredBook
+            ? {
+                id: featuredBook.id,
+                title: featuredBook.title,
+                author: featuredBook.author,
+                image_id: featuredBook.image_id,
+                image_2_id: featuredBook.image_2_id,
+                price_1: featuredBook.price_1,
+                price_2: featuredBook.price_2,
+              }
+            : undefined
+        }
+        initialLanguage={language}
+        portrait={{ src: '/assets/dan-enache.jpg', width: 960, height: 960 }}
+      />
+    </>
   );
 }

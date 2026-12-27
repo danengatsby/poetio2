@@ -14,12 +14,7 @@ export async function GET() {
     const links = Object.entries(languageAlternates(path, languages))
       .map(([hreflang, href]) => `<xhtml:link rel="alternate" hreflang="${hreflang}" href="${xml(href)}"/>`)
       .join('');
-    // The address without a language is the Romanian page and x-default, so every
-    // page keeps exactly one such entry; each other language version follows it.
-    const addresses = [
-      path,
-      ...languages.filter(language => language !== 'ro').map(language => languagePath(path, language)),
-    ];
+    const addresses = languages.map(language => languagePath(path, language));
     return addresses.map(address => `<url><loc>${xml(siteOrigin + address)}</loc>${lastmod}${links}</url>`);
   });
   const body =

@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const language = siteLanguage(new URL(request.url).searchParams.get('lang'));
   const poems = await feedPoems(getPoemDb(), language);
   const items = poems.map(poem => {
-    const link = siteOrigin + languagePath(poem.path, language);
+    const link = siteOrigin + languagePath(poem.path, poem.language);
     return (
       '<item>' +
       `<title>${xml(poem.title)}</title>` +

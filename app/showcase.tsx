@@ -4,7 +4,13 @@ import RelatedLinks from '@/app/related-links';
 import Image from 'next/image';
 import type { Suggestion } from '@/db/related-reading';
 import { useEffect, useRef, useState } from 'react';
-import { collectionHref, collectionPageHref, POEM_PAGE_SIZE, type PoemCollection } from '@/lib/poem-collection';
+import {
+  hasCollectionFilters,
+  collectionHref,
+  collectionPageHref,
+  POEM_PAGE_SIZE,
+  type PoemCollection,
+} from '@/lib/poem-collection';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, rememberSiteLanguage, siteCopy, withSiteLanguage } from '@/lib/site-language';
 import { poemRecording } from '@/lib/poem-languages';
@@ -49,15 +55,7 @@ export default function Showcase({
   const { poems, filters, page, pages, total } = collection;
   const language = filters.language,
     copy = siteCopy[language];
-  const filtered = Boolean(
-    filters.playlist ||
-    filters.q ||
-    filters.theme ||
-    filters.topic ||
-    filters.translation !== 'all' ||
-    filters.sourceLanguage !== 'all' ||
-    filters.audioOnly,
-  );
+  const filtered = hasCollectionFilters(filters);
   const reset = collectionHref({
     ...filters,
     playlist: undefined,

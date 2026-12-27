@@ -70,6 +70,7 @@ test('a poem keeps a French version with its own provenance, shown and searched 
   assert.equal(card.title, 'La roue de fumée');
   assert.equal(card.theme, 'amour');
   assert.equal(card.language, 'fr');
+  assert.deepEqual(card.languages, ['ro', 'en-US', 'fr']);
   assert.equal(card.has_translation, true);
   assert.equal((await listPoemCards(db, { lang: 'fr', q: 'fumée' }, 'fr')).total, 1);
   assert.equal((await listPoemCards(db, { lang: 'fr', q: 'FUMÉE' }, 'fr')).total, 1);

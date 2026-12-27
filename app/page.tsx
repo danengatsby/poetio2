@@ -3,18 +3,34 @@ import { getAdminEmail } from './admin-auth';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect, notFound } from 'next/navigation';
-import { poemHref, languagePath, pageMetadata, safeJsonLd, siteIntro, siteOrigin } from '@/lib/content-metadata';
-import { biographySource } from '@/lib/dan-enache';
+import {
+  feedAlternate,
+  poemHref,
+  languagePath,
+  pageMetadata,
+  safeJsonLd,
+  siteIntro,
+  siteOrigin,
+} from '@/lib/content-metadata';
+import { authorProfile } from '@/lib/author-profile';
 import type { SiteLanguage } from '@/lib/poem-types';
-import { siteCopy } from '@/lib/site-language';
+import { pick, siteCopy } from '@/lib/site-language';
 import { requestLanguage } from '@/lib/request-language';
 import { isOwnerEmail } from '@/lib/access';
 import { getPoemDb } from '@/db/binding';
-import { discovery, listPoemCards } from '@/db/poem-collection';
+import { discovery, listPoemCards, poemCount } from '@/db/poem-collection';
 import { findPoemByRef } from '@/db/poems';
 import { poemPath } from '@/lib/poem-path';
 import { poemMetadata } from '@/lib/poem-metadata';
-import { collectionHref, type CollectionParams, type PoemCollection } from '@/lib/poem-collection';
+import {
+  POEM_PAGE_SIZE,
+  collectionPath,
+  collectionQuery,
+  hasCollectionFilters,
+  collectionHref,
+  type CollectionParams,
+  type PoemCollection,
+} from '@/lib/poem-collection';
 import Showcase from './showcase';
 export const dynamic = 'force-dynamic';
 /** The poem a ?poem= value names: its title address (roata-de-fum-si-stele-a7407c3a) or, in older links, its id. */
@@ -27,39 +43,93 @@ export async function generateMetadata({
   searchParams: Promise<CollectionParams>;
 }): Promise<Metadata> {
   const language = await requestLanguage();
+  const params = await searchParams;
   // The collection opened on a poem previews that poem when shared, and names its page as canonical.
   try {
-    const poem = await selectedPoem(await searchParams);
+    const poem = await selectedPoem(params);
     if (poem) return poemMetadata(poem, language);
   } catch (error) {
     console.error('Selected poem unavailable for metadata', error);
   }
-  return pageMetadata({ ...siteIntro[language], path: '/', language });
+  const { filters, page } = collectionQuery(params, language);
+  // Searches and combinations of filters are reading tools, not versions of the home page.
+  if (hasCollectionFilters(filters)) {
+    const title = pick(
+      language,
+      'Selecție de poezii',
+      'Selected poems',
+      'Sélection de poèmes',
+      'Gedichtauswahl',
+      'Selección de poemas',
+      'Selezione di poesie',
+    );
+    return {
+      title: title + ' | Poetio',
+      robots: { index: false, follow: true },
+      alternates: { types: feedAlternate(language) },
+    };
+  }
+  let current = page;
+  if (page > 1) {
+    try {
+      current = Math.min(page, Math.max(1, Math.ceil((await poemCount(getPoemDb())) / POEM_PAGE_SIZE)));
+    } catch (error) {
+      console.error('Collection size unavailable for metadata', error);
+      return { ...siteIntro[language], robots: { index: false, follow: true } };
+    }
+  }
+  return collectionMetadata(language, current);
 }
-// Search engines read the site's name and its author from here (each poem page describes its poem).
-function siteJsonLd(language: SiteLanguage) {
-  const person = siteOrigin + '/autor#person';
+function collectionMetadata(language: SiteLanguage, page: number) {
+  const { title, description } = siteIntro[language];
+  const label = pick(language, 'Pagina', 'Page', 'Page', 'Seite', 'Página', 'Pagina') + ' ' + page;
+  return pageMetadata({
+    title: page === 1 ? title : title.replace(' | Poetio', ' – ' + label + ' | Poetio'),
+    description: page === 1 ? description : label + '. ' + description,
+    path: collectionPath(page),
+    language,
+  });
+}
+
+function siteJsonLd(language: SiteLanguage, collection: PoemCollection) {
+  const { page, poems, filters } = collection;
+  const person = authorProfile(language);
+  const site = siteOrigin + '/#website';
+  const url = siteOrigin + languagePath(collectionPath(page), language);
   return safeJsonLd({
     '@context': 'https://schema.org',
     '@graph': [
       {
         '@type': 'WebSite',
-        '@id': siteOrigin + '/#website',
+        '@id': site,
         name: 'Poetio',
         url: siteOrigin + languagePath('/', language),
         description: siteIntro[language].description,
         inLanguage: language,
-        author: { '@id': person },
+        author: { '@id': person['@id'] },
       },
-      {
-        '@type': 'Person',
-        '@id': person,
-        name: 'Dan Enache',
-        url: siteOrigin + languagePath('/autor', language),
-        image: siteOrigin + '/assets/dan-enache.jpg',
-        jobTitle: 'Poet',
-        sameAs: [biographySource],
-      },
+      person,
+      ...(!hasCollectionFilters(filters) && poems.length
+        ? [
+            {
+              '@type': 'CollectionPage',
+              '@id': url + '#collection',
+              url,
+              name: collectionMetadata(language, page).title,
+              inLanguage: language,
+              isPartOf: { '@id': site },
+              mainEntity: {
+                '@type': 'ItemList',
+                itemListElement: poems.map((poem, index) => ({
+                  '@type': 'ListItem',
+                  position: index + 1,
+                  name: poem.title,
+                  url: siteOrigin + languagePath(poem.path, poem.language),
+                })),
+              },
+            },
+          ]
+        : []),
     ],
   });
 }
@@ -110,7 +180,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Col
   const visible = { ...collection, sequence: undefined };
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd(language, collection) }} />
       <Showcase
         recommendations={await suggestions(
           getPoemDb(),

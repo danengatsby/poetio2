@@ -75,49 +75,49 @@ export function contentMetadata({
 /** The site's own name and introduction: the home page and the default for every page. */
 export const siteIntro = {
   ro: {
-    title: 'Poetio — Un răgaz pentru tine',
+    title: 'Poezii și recitări audio de Dan Enache | Poetio',
     description:
-      'O colecție de poeme despre lumină, amintiri și lucrurile mărunte pe care aproape le trecem cu vederea. Intră și rămâi pentru un poem.',
+      'Citește poezii de Dan Enache despre iubire, dor și amintiri. Ascultă recitările audio, caută după un vers sau compară poemele cu traducerile lor.',
   },
   'en-US': {
-    title: 'Poetio — A place to pause',
+    title: 'Poems and audio readings by Dan Enache | Poetio',
     description:
-      'A collection of poems about light, memory, and the small things we almost miss. Step inside and stay for a poem.',
+      'Read poems by Dan Enache about love, longing and memory. Listen to recordings, search by a line of verse or compare translations side by side.',
   },
   fr: {
-    title: 'Poetio — Un instant de répit',
+    title: 'Poèmes et lectures audio de Dan Enache | Poetio',
     description:
-      'Une collection de poèmes sur la lumière, les souvenirs et les petites choses que l’on remarque à peine. Entrez et restez le temps d’un poème.',
+      'Découvrez les poèmes de Dan Enache sur l’amour, le manque et les souvenirs. Écoutez les lectures ou comparez les traductions avec les textes originaux.',
   },
   de: {
-    title: 'Poetio — Ein Moment zum Innehalten',
+    title: 'Gedichte und Lesungen von Dan Enache | Poetio',
     description:
-      'Eine Sammlung von Gedichten über Licht, Erinnerungen und die kleinen Dinge, die wir beinahe übersehen. Treten Sie ein und bleiben Sie für ein Gedicht.',
+      'Entdecken Sie Gedichte von Dan Enache über Liebe, Sehnsucht und Erinnerung. Hören Sie Lesungen und vergleichen Sie Original und Übersetzung.',
   },
   es: {
-    title: 'Poetio — Un respiro para ti',
+    title: 'Poemas y lecturas en audio de Dan Enache | Poetio',
     description:
-      'Una colección de poemas sobre la luz, los recuerdos y las pequeñas cosas que casi pasamos por alto. Entra y quédate el tiempo de un poema.',
+      'Lee poemas de Dan Enache sobre el amor, la nostalgia y los recuerdos. Escucha las lecturas, busca un verso o compara las traducciones con el original.',
   },
   it: {
-    title: 'Poetio — Un momento di respiro',
+    title: 'Poesie e letture audio di Dan Enache | Poetio',
     description:
-      'Una collezione di poesie sulla luce, sui ricordi e sulle piccole cose che quasi non notiamo. Entra e resta il tempo di una poesia.',
+      'Leggi le poesie di Dan Enache sull’amore, la nostalgia e i ricordi. Ascolta le letture, cerca un verso o confronta le traduzioni con il testo originale.',
   },
 } as const;
 
-/** The address of a page in a site language (Romanian has no parameter). */
-export const languagePath = (path: string, language: SiteLanguage) =>
-  path + pick(language, '', '?lang=en-US', '?lang=fr', '?lang=de', '?lang=es', '?lang=it');
+/** Keep pagination in every alternate and use the same query order as the reader. */
+export function languagePath(path: string, language: SiteLanguage) {
+  if (language === 'ro') return path;
+  const [base, query] = path.split('?');
+  return base + '?lang=' + language + (query ? '&' + query : '');
+}
 
-/**
- * Every language version of a page for hreflang, plus x-default: the address
- * without a language parameter, which serves visitors whose language the site lacks.
- */
 export function languageAlternates(path: string, languages: readonly SiteLanguage[] = SITE_LANGUAGES) {
+  const fallback = languages.includes('ro') ? 'ro' : (languages[0] ?? 'ro');
   return Object.fromEntries([
     ...languages.map(language => [language, siteOrigin + languagePath(path, language)]),
-    ['x-default', siteOrigin + path],
+    ['x-default', siteOrigin + languagePath(path, fallback)],
   ]) as Record<string, string>;
 }
 
