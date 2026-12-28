@@ -1,0 +1,14 @@
+[Unit]
+Description=Queue Poetio connections while the application changes versions
+Before=nginx.service
+
+[Socket]
+ListenStream=/run/poetio-wait.sock
+SocketUser=root
+SocketGroup=www-data
+SocketMode=0660
+Backlog=256
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

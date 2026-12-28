@@ -1,7 +1,8 @@
 'use client';
 // GET navigation keeps the reading selection in the URL.
 import RelatedLinks from '@/app/related-links';
-import Image from 'next/image';
+/* eslint-disable @next/next/no-img-element -- Native srcset selects the fingerprinted WebP assets. */
+import { responsiveImage } from '@/lib/responsive-images';
 import type { Suggestion } from '@/db/related-reading';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -351,7 +352,13 @@ export default function Showcase({
           {!filtered && selected && selectedArtwork && (
             <section className="collection-opening" aria-label={copy.poems}>
               <div className={`collection-feature-art tone-${selectedArtwork.tone}`}>
-                <Image src={selectedArtwork.src} alt="" fill sizes="(max-width:760px) 72px, 42vw" priority />
+                <img
+                  {...responsiveImage(selectedArtwork.src)}
+                  alt=""
+                  sizes="(max-width:760px) 72px, 42vw"
+                  fetchPriority="high"
+                  decoding="async"
+                />
                 <span className="collection-feature-mark" aria-hidden="true">
                   ✳
                 </span>
@@ -696,9 +703,11 @@ export default function Showcase({
                 <LanguageSelector language={language} onChange={value => changeLanguage(value, true)} compact forPoem />
                 <div className="collection-poem-heading">
                   {compact && selectedArtwork && (
-                    <Image
+                    <img
                       className="mobile-poem-art"
-                      src={selectedArtwork.src}
+                      {...responsiveImage(selectedArtwork.src)}
+                      decoding="async"
+                      loading="lazy"
                       alt=""
                       width={72}
                       height={89}
@@ -712,7 +721,13 @@ export default function Showcase({
                       </p>
                     )}
                     <h1 id="selected-poem-title" lang={selected.language}>
-                      <a href={poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected)))}>
+                      <a
+                        href={poemHref(
+                          selected.path,
+                          selected.language,
+                          collectionHref(filters, page, poemRef(selected)),
+                        )}
+                      >
                         <Verses text={selected.title} query={jump ? '' : filters.q} />
                       </a>
                     </h1>
@@ -912,7 +927,13 @@ export default function Showcase({
                 {curatedPlaylists.map(item => (
                   <a className={`curated-card tone-${item.artwork.tone}`} key={item.id} href={item.href}>
                     <span className="curated-art">
-                      <Image src={item.artwork.src} alt="" fill sizes="(max-width:760px) 82vw, 28vw" loading="lazy" />
+                      <img
+                        {...responsiveImage(item.artwork.src)}
+                        alt=""
+                        sizes="(max-width:760px) 82vw, 28vw"
+                        loading="lazy"
+                        decoding="async"
+                      />
                       <span className="curated-mark" aria-hidden="true">
                         ✳
                       </span>
@@ -943,11 +964,13 @@ export default function Showcase({
           )}
         </section>
         <div className="closing shell">
-          <Image
+          <img
             className="closing-art"
-            src="/assets/poetio-balloons.png"
+            {...responsiveImage('/assets/poetio-balloons.png')}
             alt=""
-            fill
+            decoding="async"
+            width={2048}
+            height={683}
             sizes="(max-width:760px) 100vw, 1320px"
             loading="lazy"
           />

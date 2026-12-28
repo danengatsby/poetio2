@@ -179,8 +179,14 @@ test('the RSS feed carries the poems in the chosen language', async ({ page, req
   expect(xml).toContain(`<title>${meeting.it_title}</title>`);
   expect(xml).toContain(`<link>${SITE}${id}?lang=it</link>`);
   expect(xml).toContain('<description>ha passi di foglia');
-  // Without an Italian version a poem appears as its original, as on the site.
-  expect(xml).toContain(`<title>${KETTLE}`);
+  // Language-specific feeds contain only actual translations.
+  expect(xml).not.toContain(`<title>${KETTLE}`);
+  for (const language of ['fr', 'de', 'es', 'it', 'en-US']) {
+    const source = await (await request.get('/feed.xml?lang=' + language)).text();
+    const links = Array.from(source.matchAll(/<item>.*?<link>(.*?)<\/link>/gs), match => match[1]);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(new URL(link).searchParams.get('lang')).toBe(language);
+  }
 
   const romanian = await (await request.get('/feed.xml')).text();
   expect(romanian).toContain('<language>ro</language>');
@@ -227,4 +233,46 @@ test('a film keeps one address in every site language and in the sitemap', async
   for (const language of ['', '?lang=en-US', '?lang=it']) expect(locs).toContain(`${SITE}/video${language}`);
 
   expect((await request.delete('/api/videos/' + id, { headers: owner, data: { revision: 1 } })).ok()).toBe(true);
+});
+
+test('reading context survives recommendations without creating extra request URLs', async ({ page }) => {
+  await page.goto('/?lang=ro&q=labirintul');
+  const first = page.locator('#selected-poem-title a');
+  const dest = new URL(await first.getAttribute('href'), SITE);
+  expect(dest.search).toBe('');
+  const old = await page.request.get(
+    dest.pathname + '?lang=ro&returnTo=' + encodeURIComponent('/?lang=ro&q=labirintul'),
+    { maxRedirects: 0 },
+  );
+  expect(old.status()).toBe(308);
+  const target = new URL(old.headers().location, SITE);
+  expect(target.searchParams.has('returnTo')).toBe(false);
+  expect(new URLSearchParams(target.hash.slice(1)).get('returnTo')).toContain('q=labirintul');
+  await first.click();
+  const back = page.locator('.content-back');
+  await expect(back).toHaveAttribute('href', /q=labirintul/);
+  const next = page.locator('.next-poem a');
+  const link = new URL(await next.getAttribute('href'), SITE);
+  expect(link.searchParams.has('returnTo')).toBe(false);
+  await next.click();
+  await page.reload();
+  await expect(back).toHaveAttribute('href', /q=labirintul/);
+  await back.click();
+  await expect(page.locator('.collection-search input[type=search]')).toHaveValue('labirintul');
+  await page.goto(dest.pathname + '#returnTo=' + encodeURIComponent('//invalid.example/'));
+  await expect(back).toHaveAttribute('href', '/?lang=ro#collection');
+});
+
+test('the collection uses only prebuilt responsive images for its artwork', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const originals = [];
+  page.on('request', req => {
+    if (req.url().includes('/_next/image?')) originals.push(req.url());
+  });
+  await page.goto('/');
+  const closing = page.locator('img.closing-art');
+  await closing.scrollIntoViewIfNeeded();
+  await expect.poll(() => closing.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await closing.evaluate(img => img.currentSrc)).toContain('/optimized/poetio-balloons-');
+  expect(originals).toEqual([]);
 });

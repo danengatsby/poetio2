@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     requireSafeMutation(request);
     const data = await readJson(request);
     const original = validateInput({
+      source_language: data?.source_language,
       title: data?.title,
       theme: data?.theme,
       content: data?.content,

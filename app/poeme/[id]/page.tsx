@@ -1,4 +1,5 @@
 import { suggestions } from '@/db/related-reading';
+import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { nextPoem } from '@/db/poem-collection';
 import { getPoemDb } from '@/db/binding';
@@ -18,6 +19,17 @@ type Props = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ lang?: string; parallel?: string; returnTo?: string }>;
 };
+// A native link still returns to the filtered collection without JavaScript.
+// Only the local collection path can supply a fallback. Fragments take precedence.
+async function previousCollection() {
+  const h = await headers();
+  try {
+    const url = new URL(h.get('referer') || '');
+    if (url.pathname === '/' && url.host === h.get('host')) return '/' + url.search;
+  } catch {
+    /* No referrer supplied. */
+  }
+}
 async function read(props: Props) {
   const { id: ref } = await props.params;
   const poem = await findPoemByRef(getPoemDb(), ref);
@@ -25,12 +37,18 @@ async function read(props: Props) {
   const search = await props.searchParams;
   // An id address, or a title the poem no longer has: move to its current address for good.
   const path = poemPath(poem);
-  if ('/poeme/' + ref !== path) {
+  if ('/poeme/' + ref !== path || typeof search.returnTo === 'string') {
     const query = new URLSearchParams();
     if (isSiteLanguage(search.parallel)) query.set('parallel', search.parallel);
     if (search.lang) query.set('lang', search.lang);
-    if (search.returnTo) query.set('returnTo', search.returnTo);
-    permanentRedirect(path + (query.size ? '?' + query : ''));
+    const fragment =
+      typeof search.returnTo === 'string'
+        ? '#' +
+          new URLSearchParams({
+            returnTo: collectionReturnHref(search.returnTo, isSiteLanguage(search.lang) ? search.lang : 'ro'),
+          })
+        : '';
+    permanentRedirect(path + (query.size ? '?' + query : '') + fragment);
   }
   const language = await requestLanguage();
   const first = poemVersion(poem, language) ? language : poem.source_language;
@@ -38,7 +56,7 @@ async function read(props: Props) {
     isSiteLanguage(search.parallel) && search.parallel !== first && poemVersion(poem, search.parallel)
       ? search.parallel
       : undefined;
-  return { poem, language, first, parallel, backHref: collectionReturnHref(search.returnTo, language) };
+  return { poem, language, first, parallel, backHref: collectionReturnHref(await previousCollection(), language) };
 }
 export async function generateMetadata(props: Props) {
   const { poem, language } = await read(props);

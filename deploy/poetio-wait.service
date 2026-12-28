@@ -1,0 +1,16 @@
+[Unit]
+Description=Forward queued Poetio connections once the local application is listening
+
+[Service]
+# No dependency on poetio.service: release.py deliberately stops it for migrations.
+# Only readiness probes are retried. The proxy forwards each queued stream once.
+ExecStartPre=/usr/bin/curl --noproxy * --silent --fail --output /dev/null --connect-timeout 1 --max-time 2 --retry 20 --retry-delay 1 --retry-connrefused --retry-max-time 20 --header "Host: poetio.cloud" http://127.0.0.1:4106/robots.txt
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=256 --exit-idle-time=1s 127.0.0.1:4106
+TimeoutStartSec=24s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET

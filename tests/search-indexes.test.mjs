@@ -397,23 +397,35 @@ test('NFC index rebuild preserves existing originals and covers subsequent impor
   assert.equal((await listAdminPoems(db, { q: 'maces' })).total, 1);
 });
 
-test('RSS limits at 50 with stable ties, chosen language and fallback', async t => {
+test('RSS filters by language before limiting to 50 and preserves stable ties', async t => {
   const { sqlite, path } = fixture(t);
   const ids = Array.from({ length: 55 }, (_, index) => poem(sqlite, 'Original', 'Poem ' + index));
   const newest = ids[54];
   sqlite.prepare("UPDATE poems SET created_at=2,fr_title='Titre',fr_content='Texte' WHERE id=?").run(newest);
   const db = openDatabase(path);
   try {
-    const rows = await feedPoems(db, 'fr');
+    const french = await feedPoems(db, 'fr');
+    assert.deepEqual(
+      french.map(row => [row.id, row.language, row.title, row.content]),
+      [[newest, 'fr', 'Titre', 'Texte']],
+    );
+    // A translated poem outside the first 50 originals must not disappear.
+    sqlite.prepare('UPDATE poems SET created_at=3 WHERE id<>?').run(newest);
+    assert.deepEqual(
+      (await feedPoems(db, 'fr')).map(row => row.id),
+      [newest],
+    );
+    assert.deepEqual(await feedPoems(db, 'it'), []);
+    sqlite.prepare('UPDATE poems SET created_at=1 WHERE id<>?').run(newest);
+    const rows = await feedPoems(db, 'ro');
     assert.equal(rows.length, 50);
     assert.deepEqual(
       rows.map(r => r.id),
       [newest, ...ids.slice(0, 54).sort().slice(0, 49)],
     );
-    assert.equal(rows[0].language, 'fr');
+    assert.equal(rows[0].language, 'ro');
     assert.equal(rows[1].language, 'ro');
-    assert.equal(rows[0].title, 'Titre');
-    assert.equal(rows[0].content, 'Texte');
+    assert.equal(rows[0].content, 'Original');
     assert.equal(rows[1].content, 'Original');
   } finally {
     db.close();
@@ -521,4 +533,39 @@ test('the initial navigation stays bounded at 2528 poems, including empty result
     (await titlePage(db, 'ro', 0, '', [ids[2210]])).titles.map(t => t.id),
     [ids[2210]],
   );
+});
+
+test('translation batches skip drafts, preserve partial translations and never publish or supersede an edit', async t => {
+  const { plan, generateDrafts } = await import('../scripts/translation-batch.mjs');
+  const { sqlite } = fixture(t);
+  const a = poem(sqlite, 'Original A'),
+    b = poem(sqlite, 'Original B'),
+    c = poem(sqlite, 'Original C');
+  sqlite.prepare("UPDATE poems SET fr_title='Ébauche' WHERE id=?").run(a);
+  sqlite
+    .prepare("INSERT INTO content_drafts(id,kind,entity_id,title,snapshot,created_at) VALUES(?,'poem',?,'T','{}',1)")
+    .run(crypto.randomUUID(), b);
+  const { candidates, summary } = plan(sqlite);
+  assert.equal(summary.skippedDrafts, 1);
+  assert.equal(summary.requests, 7);
+  const identity = (_, p) => p;
+  const result = await generateDrafts(
+    sqlite,
+    candidates,
+    2,
+    async (row, targets) => {
+      if (row.id === a) assert.deepEqual(targets, ['de', 'es', 'it']);
+      if (row.id === c) sqlite.prepare('UPDATE poems SET revision=revision+1 WHERE id=?').run(c);
+      return { translation: { de_content: 'Text' }, failed: targets.filter(x => x !== 'de') };
+    },
+    identity,
+    p => p,
+  );
+  assert.equal(result.created, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM poems WHERE de_content='Text'").get().n, 0);
+  assert.equal(plan(sqlite).candidates.length, 1);
+  const saved = JSON.parse(sqlite.prepare('SELECT snapshot FROM content_drafts WHERE entity_id=?').get(a).snapshot);
+  assert.equal(saved.fr_title, 'Ébauche');
+  assert.equal(saved.de_content, 'Text');
 });

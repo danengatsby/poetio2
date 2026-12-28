@@ -56,11 +56,14 @@ function poemColumns(language: SiteLanguage) {
 export async function feedPoems(db: Database, language: SiteLanguage) {
   await ensureInitialPoems(db);
   await ensureLanguageVariants(db);
+  // Filter before LIMIT so older translations are still discoverable even if
+  // the newest fifty poems only have their original text.
   const { display, locale } = poemColumns(language);
   const rows = await db
     .prepare(
-      `SELECT id,poems.title AS source_title,author,created_at,updated_at,${locale} AS language,${display('title')} AS title,${display('theme')} AS theme,${display('content')} AS content FROM poems ORDER BY created_at DESC,id ASC LIMIT 50`,
+      `SELECT id,poems.title AS source_title,author,created_at,updated_at,${locale} AS language,${display('title')} AS title,${display('theme')} AS theme,${display('content')} AS content FROM poems WHERE ${locale} = ? ORDER BY created_at DESC,id ASC LIMIT 50`,
     )
+    .bind(language)
     .all<{
       id: string;
       source_title: string;

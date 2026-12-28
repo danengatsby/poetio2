@@ -16,12 +16,19 @@ import PoemReading from './poem-reading';
 import { ReaderComments } from './poem-comments';
 import VideoReading from './video/video-reading';
 import { trackReading } from './visit-tracker';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useCollectionMetadata } from './use-collection-metadata';
 import { poemImage } from '@/lib/poem-images';
 import './video/video.css';
 import './content-detail.css';
 import LegalLinks from './legal-links';
+
+function watchFragment(update: () => void) {
+  window.addEventListener('hashchange', update);
+  return () => window.removeEventListener('hashchange', update);
+}
+const fragment = () => window.location.hash;
+const serverFragment = () => '';
 
 export default function ContentDetail({
   recommendations,
@@ -69,15 +76,22 @@ export default function ContentDetail({
     };
   }, [poem, language, path]);
   useCollectionMetadata(selected, language, poem ? poemImage(poem) + (poem.image_id ? '?w=1280' : '') : undefined);
-  const collectionPath = poem
-    ? (backHref ?? withSiteLanguage('/#collection', language))
-    : withSiteLanguage('/video', language);
+  const hash = useSyncExternalStore(watchFragment, fragment, serverFragment);
+  const position = new URLSearchParams(hash.slice(1));
+  const returnTo = position.get('returnTo') || backHref;
+  const focusLanguage = position.get('focus') === 'poem-language';
+  useEffect(() => {
+    if (focusLanguage) document.getElementById('poem-language')?.scrollIntoView();
+  }, [focusLanguage]);
+  const collectionPath = poem ? collectionReturnHref(returnTo, language) : withSiteLanguage('/video', language);
   function changeLanguage(locale: SiteLanguage, fromPoem = false) {
     rememberSiteLanguage(locale);
     const query = new URLSearchParams({ lang: locale });
     if (parallel) query.set('parallel', parallel === locale ? language : parallel);
-    if (poem && backHref) query.set('returnTo', collectionReturnHref(backHref, locale));
-    window.location.assign(path + '?' + query.toString() + (fromPoem ? '#poem-language' : ''));
+    const position = new URLSearchParams();
+    if (poem && returnTo) position.set('returnTo', collectionReturnHref(returnTo, locale));
+    if (fromPoem) position.set('focus', 'poem-language');
+    window.location.assign(path + '?' + query.toString() + (position.size ? '#' + position : ''));
   }
   async function copy() {
     const url = new URL(withSiteLanguage(path, language), window.location.origin);
@@ -231,7 +245,10 @@ export default function ContentDetail({
                 </>
               )}
             </p>
-            <a lang={recommendation.language} href={poemHref(recommendation.path, language, collectionPath)}>
+            <a
+              lang={recommendation.language}
+              href={poemHref(recommendation.path, recommendation.language, collectionPath)}
+            >
               {recommendation.title} →
             </a>
           </aside>

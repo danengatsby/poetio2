@@ -7,7 +7,9 @@ export const contentPath = (kind: 'video' | 'book', id: string) =>
   `${kind === 'book' ? '/carti' : '/video'}/${encodeURIComponent(id)}`;
 /** A poem's page (`path` from poemPath) in a site language, remembering where the reader came from. */
 export function poemHref(path: string, language: SiteLanguage, returnTo: string) {
-  return path + '?' + new URLSearchParams({ lang: language, returnTo });
+  // A fragment stays in this tab, including when opening a recommendation in
+  // a new tab. Changing filters never creates new request URLs for that poem.
+  return languagePath(path, language) + '#' + new URLSearchParams({ returnTo });
 }
 
 export function excerpt(text: string, fallback: string) {

@@ -871,7 +871,9 @@ const LANGUAGE_WORD = { translated: 'English', fr: 'French', de: 'German', es: '
 function claudeStub(answers, calls = []) {
   return async (url, init) => {
     const body = JSON.parse(init.body);
-    const target = Object.keys(LANGUAGE_WORD).find(key => body.system.includes(LANGUAGE_WORD[key]));
+    const target = Object.keys(LANGUAGE_WORD).find(key =>
+      body.system.split(' into ').at(-1).includes(LANGUAGE_WORD[key]),
+    );
     calls.push({ url: String(url), headers: new Headers(init.headers), body, target });
     const answer = answers[target];
     if (answer instanceof Response) return answer;
@@ -3089,4 +3091,19 @@ test('catalog summaries preserve the original and never follow a renamed work', 
   assert.equal(catalogSummary(book, 'ro'), undefined);
   assert.equal(catalogSummary({ ...book, title: 'Alt volum' }, 'en-US'), undefined);
   assert.equal(catalogSummary({ ...book, description: '' }, 'en-US'), undefined);
+});
+
+test('an English original is translated directly and the result is bound to the English source', async () => {
+  const original = { title: 'Light', content: 'On the hill', author: 'A', theme: '', source_language: 'en-US' };
+  const requests = [];
+  const { translation } = await translatePoem(
+    original,
+    { ANTHROPIC_API_KEY: 'test' },
+    ['fr'],
+    claudeStub({ fr: { title: 'Lumière', theme: '', lines: ['Sur la colline'] } }, requests),
+  );
+  assert.match(requests[0].body.system, /American English poem into natural French/);
+  assert.equal(translation.fr_title, 'Lumière');
+  assert.equal(await translationStatus({ ...original, ...translation }, 'fr'), 'ready');
+  assert.equal(await translationStatus({ ...original, ...translation, source_language: 'ro' }, 'fr'), 'stale');
 });

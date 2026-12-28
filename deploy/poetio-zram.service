@@ -1,0 +1,14 @@
+[Unit]
+Description=Compressed swap for traffic and backup peaks on the Poetio VPS
+After=local-fs.target
+ConditionPathExists=!/run/poetio-zram-ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/modprobe zram
+# Allocate a free device only. Keep the existing disk swap as fallback.
+ExecStart=/bin/sh -ec 'dev=$$(/usr/sbin/zramctl --find --algorithm zstd --size 3G); /usr/sbin/mkswap -L poetio-zram "$$dev"; /usr/sbin/swapon --priority 100 "$$dev"; echo "$$dev" > /run/poetio-zram-ready'
+
+[Install]
+WantedBy=multi-user.target

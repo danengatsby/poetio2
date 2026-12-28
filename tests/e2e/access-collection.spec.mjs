@@ -17,6 +17,10 @@ test.describe('native navigation', () => {
     await input.press('Enter');
     await expect(page).toHaveURL(/q=labirintul/);
     await expect(page.locator('#selected-poem-title')).toHaveText(fixturePoems[0].title);
+    await page.locator('#selected-poem-title a').click();
+    await expect(page.locator('.content-back')).toHaveAttribute('href', /q=labirintul/);
+    await page.locator('.content-back').click();
+    await expect(input).toHaveValue('labirintul');
   });
 });
 test('read a filtered result and return to it by keyboard', async ({ page }) => {

@@ -132,7 +132,9 @@ test('audio-only language switch keeps the explicitly selected poem outside the 
   await expect(page.locator('h1')).toHaveText(meeting.translated_title);
   await expect(page).toHaveURL(/\/poeme\//);
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', meeting.translated_title);
-  const back = new URL(page.url()).searchParams.get('returnTo');
+  await expect(page.locator('.content-back')).toHaveAttribute('href', /audio=1/);
+  const back = await page.locator('.content-back').getAttribute('href');
+  expect(new URL(page.url()).searchParams.has('returnTo')).toBe(false);
   expect(back).toContain('audio=1');
   expect(back).not.toContain('poem=');
 });

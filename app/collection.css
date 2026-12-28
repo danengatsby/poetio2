@@ -281,7 +281,12 @@
   content: '';
   pointer-events: none;
 }
-.collection-feature-art img {
+.collection-feature-art img,
+.curated-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   transition: transform 0.5s ease;
 }
@@ -460,8 +465,7 @@
   content: '';
 }
 .curated-art img {
-  object-fit: cover;
-  transition: transform 0.4s ease;
+  transition-duration: 0.4s;
 }
 .curated-card:hover .curated-art img {
   transform: scale(1.035);

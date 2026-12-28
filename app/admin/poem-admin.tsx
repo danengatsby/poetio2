@@ -46,18 +46,20 @@ const VERSION_NAME: Record<ExtraLanguage, string> = {
   es: 'spaniolă',
   it: 'italiană',
 };
-const TARGET_NAME = (target: TranslationTarget) => (target === 'translated' ? 'engleză' : VERSION_NAME[target]);
-const nameList = (targets: TranslationTarget[]) => {
-  const names = targets.map(TARGET_NAME);
+
+const nameList = (targets: TranslationTarget[], fromEnglish = false) => {
+  const names = targets.map(target =>
+    target === 'translated' ? (fromEnglish ? 'română' : 'engleză') : VERSION_NAME[target],
+  );
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} și ${names[names.length - 1]}` : names.join('');
 };
 /** What the editor tells the owner after an automatic translation: what was prepared and what is still missing. */
-const translationNote = (targets: TranslationTarget[], failed: TranslationTarget[]) => {
+const translationNote = (targets: TranslationTarget[], failed: TranslationTarget[], fromEnglish = false) => {
   const done = targets.filter(target => !failed.includes(target));
   return (
-    `Traducerea în ${nameList(done)} este în schiță. Verific-o în previzualizare înainte de salvarea publică.` +
+    `Traducerea în ${nameList(done, fromEnglish)} este în schiță. Verific-o în previzualizare înainte de salvarea publică.` +
     (failed.length
-      ? ` Varianta în ${nameList(failed)} nu a putut fi pregătită acum; reîncearcă sau completeaz-o manual.`
+      ? ` Varianta în ${nameList(failed, fromEnglish)} nu a putut fi pregătită acum; reîncearcă sau completeaz-o manual.`
       : '')
   );
 };
@@ -285,8 +287,12 @@ export default function Admin({
   // Automatic translation: the button prepares every version not yet confirmed for the current original;
   // saving a Romanian poem without English also fills the other languages that are still empty.
   const unconfirmedTargets: TranslationTarget[] = [
-    ...(translationState !== 'ready' ? (['translated'] as const) : []),
-    ...EXTRA_LANGUAGES.filter(language => versionStates[language] !== 'ready'),
+    ...((sourceLanguage === 'ro' ? translationState !== 'ready' : translationState === 'missing')
+      ? (['translated'] as const)
+      : []),
+    ...EXTRA_LANGUAGES.filter(language =>
+      sourceLanguage === 'ro' ? versionStates[language] !== 'ready' : versionStates[language] === 'missing',
+    ),
   ];
   const saveTargets: TranslationTarget[] = [
     'translated',
@@ -483,12 +489,18 @@ export default function Admin({
     try {
       const data = await request('/api/poems/translate', {
         method: 'POST',
-        body: JSON.stringify({ title: draft.title, theme: draft.theme, content: draft.content, targets }),
+        body: JSON.stringify({
+          title: draft.title,
+          theme: draft.theme,
+          content: draft.content,
+          source_language: sourceLanguage,
+          targets,
+        }),
       });
       const prepared = { ...draft, ...data.translation };
       setDraft(prepared);
       setTranslationFailed(false);
-      setSuccess(translationNote(targets, data.failed || []));
+      setSuccess(translationNote(targets, data.failed || [], sourceLanguage === 'en-US'));
     } catch (error) {
       reportError(error, 'Traducerea nu a putut fi pregătită.');
     } finally {
@@ -1106,6 +1118,9 @@ export default function Admin({
                     <p className="field-help">
                       Compară originalul și traducerea în previzualizare. După editarea manuală, confirmă că traducerea
                       corespunde originalului actual. Salvarea fără traducere elimină varianta tradusă din publicare.
+                      {sourceLanguage === 'en-US' &&
+                        translationReady &&
+                        ' Pentru un original în engleză se generează doar versiunile care lipsesc. Verifică schița înainte de publicare.'}
                       {sourceLanguage === 'ro' &&
                         translationReady &&
                         ' Poți genera variantele în engleză, franceză, germană, spaniolă și italiană cu „Pregătește traducerea în schiță”; cele deja confirmate rămân neschimbate.'}
@@ -1337,7 +1352,7 @@ export default function Admin({
                 </button>
               </div>
             )}
-            {draft && sourceLanguage === 'ro' && unconfirmedTargets.length > 0 && translationReady && (
+            {draft && unconfirmedTargets.length > 0 && translationReady && (
               <button
                 type="button"
                 className="secondary-button"

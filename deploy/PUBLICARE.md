@@ -166,3 +166,33 @@ Cheia restricționată LIVE folosită pentru sesiuni individuale trebuie să per
 Doar rambursările cu starea `succeeded` intră în total. Un eveniment `charge.refunded` fără detalii individuale nu confirmă singur o rambursare. Pentru Payment Links fără cheie API, confirmarea se bazează pe evenimentele semnate ale rambursării. La contestații verifică plata în Stripe și actualizează manual accesul dacă este cazul.
 
 Codurile de recuperare a parolei și confirmările LIVE de plată folosesc poetio-order-mail.timer. Mesajul de plată include suma, data confirmării și statutul Paid. Configurează aceeași cheie aleatorie de 32 de octeți în POETIO_EMAIL_CODE_KEY din /etc/poetio/runtime.env și /etc/poetio/notify.env, cu permisiuni 0600. Păstrează POETIO_STRIPE_CONFIG_KEY numai în runtime.env. Cheile sunt diferite. Nu le introduce în GitHub sau în chat.
+
+## Continuitate la activare și resurse pe VPS
+
+Instalează împreună fișierele Nginx și unitățile de așteptare. Verifică mai întâi că portul aplicației este 4106, că Nginx rulează cu grupul www-data și că există systemd-socket-proxyd în /usr/lib/systemd. Păstrează configurația anterioară pentru revenire.
+
+```sh
+sudo install -m0644 deploy/poetio-wait.{socket,service} /etc/systemd/system/
+sudo install -d /etc/systemd/system/poetio.service.d
+sudo install -m0644 deploy/poetio-resources.conf /etc/systemd/system/poetio.service.d/60-resources.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now poetio-wait.socket
+sudo install -m0644 deploy/poetio-http.conf /etc/nginx/conf.d/poetio-http.conf
+sudo install -m0644 deploy/poetio-proxy.conf /etc/poetio/proxy.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo install -m0755 scripts/backup-vps.py /usr/local/sbin/poetio-backup
+```
+
+Nginx încearcă direct aplicația. Când conexiunea este refuzată în timpul migrării, socketul Unix local ține conexiunile până la 20 de secunde, în limita cozii. După răspunsul aplicației la /robots.txt, systemd-socket-proxyd transmite fluxurile către portul local. Nu activa reîncercarea cererilor ne-idempotente deja transmise. Pentru revenire restaurează ambele fișiere Nginx, validează și reîncarcă Nginx înainte de a dezactiva socketul.
+
+Pe VPS-ul cu 8 GiB, serviciul opțional poetio-zram adaugă 3 GiB de swap comprimat prioritar. Verifică mai întâi cu `swapon --show` că nu există alt administrator de zram. Instalează unitatea din deploy în /etc/systemd/system, execută `sudo systemctl daemon-reload` și `sudo systemctl enable --now poetio-zram.service`. Verifică rezultatul cu `zramctl`. Pentru retragere dezactivează pornirea automată și programează repornirea gazdei. Evită golirea swapului când memoria disponibilă este redusă.
+
+## Traduceri în loturi
+
+Inventarul citește baza în mod read-only și raportează numărul de poeme, versiuni și caractere de intrare, fără textul poemelor și fără cereri externe.
+
+```sh
+sudo -u poetio /opt/poetio-node/bin/node /var/www/Poetio/current/scripts/translation-batch.mjs /var/lib/poetio/poetio.sqlite3
+```
+
+Pentru generare, rulează scriptul cu mediul privat de traducere al aplicației și cu opțiunea `--drafts N`, unde N este între 1 și 25 de poeme. Această opțiune implică transmiterea originalelor către furnizor și costuri API. Scriptul pregătește până la patru limbi per poem și păstrează versiunile existente sau parțiale. Omite poemele cu schițe și verifică din nou revizia înaintea scrierii. La o eroare completă de furnizor se oprește. Schițele salvate rămân disponibile pentru verificare în Administrare. Numai editorul publică.
