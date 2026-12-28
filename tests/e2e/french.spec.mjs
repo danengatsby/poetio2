@@ -51,10 +51,15 @@ test('a poem without a French version shows its original with a note', async ({ 
     .locator('.collection-titles')
     .getByRole('link', { name: /^The kettle/ })
     .click();
-  await openSelectedPoemPage(page);
+  const available = page.getByRole('link', { name: 'Lire les poèmes en français' });
+  await expect(available).toBeVisible();
+  await page.locator('#selected-poem-title a').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^The kettle/);
   await expect(page.getByText('Traduction indisponible ; voici l’original.')).toBeVisible();
   await expect(page.locator('.poem-reading-text')).toHaveAttribute('lang', 'en-US');
+  await available.click();
+  await expect(page.locator('#selected-poem-title')).toHaveAttribute('lang', 'fr');
+  await expect(page.locator('a.poem-card:not([lang=fr])')).toHaveCount(0);
 });
 
 test('the shop and its legal pages are in French', async ({ page }) => {

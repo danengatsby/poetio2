@@ -1,4 +1,5 @@
 'use client';
+import TranslatedCollectionLink from './translated-collection-link';
 import type { Poem, SiteLanguage } from '@/lib/poem-types';
 import type { AudioField } from '@/lib/poem-audio';
 import { poemRecording, poemVersion } from '@/lib/poem-languages';
@@ -6,6 +7,7 @@ import PoemAudioPlayer from './poem-audio-player';
 import usePoemReadingPreferences from './use-poem-reading-preferences';
 import './poem-reading.css';
 import { useState } from 'react';
+import { useInBrowser } from './use-quote';
 import { SITE_LANGUAGES, pick } from '@/lib/site-language';
 
 export type ReadablePoem = Pick<
@@ -61,6 +63,7 @@ export default function PoemReading({
   const translations = SITE_LANGUAGES.filter(value => value !== actualLanguage && poemVersion(poem, value));
   const other = parallel && parallel !== actualLanguage ? poemVersion(poem, parallel) : null;
   const preferences = usePoemReadingPreferences();
+  const interactive = useInBrowser();
   return (
     <article className="poem-reading" lang={language}>
       <p className="eyebrow" lang={actualLanguage}>
@@ -92,7 +95,8 @@ export default function PoemReading({
             'Übersetzung nicht verfügbar; das Original wird angezeigt.',
             'Traducción no disponible; se muestra el original.',
             'Traduzione non disponibile; viene mostrato l’originale.',
-          )}
+          )}{' '}
+          <TranslatedCollectionLink language={language} />
         </p>
       )}
       {!mediaStatus && translations.length > 0 && (
@@ -107,6 +111,7 @@ export default function PoemReading({
             'Lettura bilingue',
           )}
           <select
+            disabled={!interactive}
             value={parallel || ''}
             onChange={event => setParallel((event.target.value as SiteLanguage) || undefined)}
           >

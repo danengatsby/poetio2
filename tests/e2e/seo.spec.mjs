@@ -239,7 +239,7 @@ test('reading context survives recommendations without creating extra request UR
   await page.goto('/?lang=ro&q=labirintul');
   const first = page.locator('#selected-poem-title a');
   const dest = new URL(await first.getAttribute('href'), SITE);
-  expect(dest.search).toBe('');
+  expect(dest.search).toBe('?lang=ro');
   const old = await page.request.get(
     dest.pathname + '?lang=ro&returnTo=' + encodeURIComponent('/?lang=ro&q=labirintul'),
     { maxRedirects: 0 },

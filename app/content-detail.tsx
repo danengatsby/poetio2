@@ -245,10 +245,7 @@ export default function ContentDetail({
                 </>
               )}
             </p>
-            <a
-              lang={recommendation.language}
-              href={poemHref(recommendation.path, recommendation.language, collectionPath)}
-            >
+            <a lang={recommendation.language} href={poemHref(recommendation.path, language, collectionPath)}>
               {recommendation.title} →
             </a>
           </aside>

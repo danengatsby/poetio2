@@ -9,7 +9,8 @@ export const contentPath = (kind: 'video' | 'book', id: string) =>
 export function poemHref(path: string, language: SiteLanguage, returnTo: string) {
   // A fragment stays in this tab, including when opening a recommendation in
   // a new tab. Changing filters never creates new request URLs for that poem.
-  return languagePath(path, language) + '#' + new URLSearchParams({ returnTo });
+  // Explicit language also overrides a different language stored in a cookie.
+  return path + '?lang=' + language + '#' + new URLSearchParams({ returnTo });
 }
 
 export function excerpt(text: string, fallback: string) {

@@ -185,6 +185,8 @@ sudo install -m0755 scripts/backup-vps.py /usr/local/sbin/poetio-backup
 
 Nginx încearcă direct aplicația. Când conexiunea este refuzată în timpul migrării, socketul Unix local ține conexiunile până la 20 de secunde, în limita cozii. După răspunsul aplicației la /robots.txt, systemd-socket-proxyd transmite fluxurile către portul local. Nu activa reîncercarea cererilor ne-idempotente deja transmise. Pentru revenire restaurează ambele fișiere Nginx, validează și reîncarcă Nginx înainte de a dezactiva socketul.
 
+Pentru ca protecția memoriei să fie efectivă în ierarhia cgroup, verifică valorile MemoryLow ale serviciilor din system.slice. Pe această gazdă doar Poetio a solicitat protecție, deci s-a aplicat și `sudo systemctl set-property system.slice MemoryLow=512M`. La restaurare pe alt server ține cont și de celelalte servicii.
+
 Pe VPS-ul cu 8 GiB, serviciul opțional poetio-zram adaugă 3 GiB de swap comprimat prioritar. Verifică mai întâi cu `swapon --show` că nu există alt administrator de zram. Instalează unitatea din deploy în /etc/systemd/system, execută `sudo systemctl daemon-reload` și `sudo systemctl enable --now poetio-zram.service`. Verifică rezultatul cu `zramctl`. Pentru retragere dezactivează pornirea automată și programează repornirea gazdei. Evită golirea swapului când memoria disponibilă este redusă.
 
 ## Traduceri în loturi

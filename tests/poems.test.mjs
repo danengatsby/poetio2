@@ -872,7 +872,7 @@ function claudeStub(answers, calls = []) {
   return async (url, init) => {
     const body = JSON.parse(init.body);
     const target = Object.keys(LANGUAGE_WORD).find(key =>
-      body.system.split(' into ').at(-1).includes(LANGUAGE_WORD[key]),
+      body.system.split(' poem into ')[1].includes(LANGUAGE_WORD[key]),
     );
     calls.push({ url: String(url), headers: new Headers(init.headers), body, target });
     const answer = answers[target];

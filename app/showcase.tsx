@@ -1,4 +1,5 @@
 'use client';
+import TranslatedCollectionLink from './translated-collection-link';
 // GET navigation keeps the reading selection in the URL.
 import RelatedLinks from '@/app/related-links';
 /* eslint-disable @next/next/no-img-element -- Native srcset selects the fingerprinted WebP assets. */
@@ -721,13 +722,7 @@ export default function Showcase({
                       </p>
                     )}
                     <h1 id="selected-poem-title" lang={selected.language}>
-                      <a
-                        href={poemHref(
-                          selected.path,
-                          selected.language,
-                          collectionHref(filters, page, poemRef(selected)),
-                        )}
-                      >
+                      <a href={poemHref(selected.path, language, collectionHref(filters, page, poemRef(selected)))}>
                         <Verses text={selected.title} query={jump ? '' : filters.q} />
                       </a>
                     </h1>
@@ -773,7 +768,7 @@ export default function Showcase({
                     >
                       {new Intl.DisplayNames([language], { type: 'language' }).of(selected.language)}
                     </a>
-                    .
+                    . <TranslatedCollectionLink language={language} />
                   </p>
                 )}
                 {selected.match && (
