@@ -62,12 +62,12 @@ test('phone: the page number field turns the page on Enter and when left', async
   await expect(input).toHaveValue('9');
 });
 
-test('a cover opens the sale page with that cover, details and an order button on Poetio', async ({
+test('an unpriced cover stays selected until the buyer explicitly chooses a priced cover', async ({
   page,
   context,
 }) => {
   await page.goto('/carti');
-  const cover = page.getByRole('link', { name: `Detalii și cumpărare: ${fixtureBook.record.title} — coperta 2` });
+  const cover = page.getByRole('link', { name: `Detalii: ${fixtureBook.record.title} — coperta 2` });
   await expect(cover).toHaveAttribute('href', new RegExp(`/carti/${fixtureBook.record.id}/cumpara\\?coperta=2`));
   await cover.click();
 
@@ -77,8 +77,16 @@ test('a cover opens the sale page with that cover, details and an order button o
   await expect(thumbs.getByRole('button', { name: 'Coperta 2' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('img', { name: `Coperta 2: ${fixtureBook.record.title}` })).toBeVisible();
 
-  // Only cover 1 has a price, so that is the copy sold, on Poetio itself.
   const buy = page.getByRole('link', { name: 'Cumpără acum' });
+  await expect(buy).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Adaugă în coș' })).toHaveCount(0);
+  await expect(page.locator('.book-sale-amount')).toHaveCount(0);
+  await expect(page.getByText(/Această copertă nu este disponibilă/)).toBeVisible();
+  const first = page.getByRole('button', { name: /Coperta 1\s*10,00/ });
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await first.click();
+  await expect(page).toHaveURL(/coperta=1/);
+  await expect(page.getByRole('img', { name: `Coperta 1: ${fixtureBook.record.title}` })).toBeVisible();
   await expect(buy).toHaveAttribute(
     'href',
     new RegExp(`^/comanda\\?carte=${fixtureBook.record.id}&coperta=1&cantitate=1&lang=ro$`),
@@ -87,7 +95,7 @@ test('a cover opens the sale page with that cover, details and an order button o
   await expect(page.locator('.book-sale-facts')).toContainText(`${fixtureBook.pages} pagini`);
   await expect(page.locator('.book-sale-facts')).toContainText('Română');
   await expect(page.locator('.book-sale-amount')).toHaveText('10,00\u00a0USD');
-  await expect(page.getByRole('button', { name: /Carte tipărită\s*10,00/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
   const offer = await page
     .locator('script[type="application/ld+json"]')
     .evaluate(script => JSON.parse(script.textContent).offers[0]);
@@ -115,6 +123,8 @@ test('a cover opens the sale page with that cover, details and an order button o
   await expect(description).not.toHaveClass(/is-clamped/);
 
   // Choosing the other cover updates the address, so a copied link keeps it.
+  await thumbs.getByRole('button', { name: 'Coperta 2' }).click();
+  await expect(buy).toHaveCount(0);
   await thumbs.getByRole('button', { name: 'Coperta 1' }).click();
   await expect(page).toHaveURL(/coperta=1/);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -165,6 +175,12 @@ test.describe('editor', () => {
     await page.goto(`/carti/${fixtureBook.record.id}/cumpara?coperta=2`);
     await expect(page.getByRole('button', { name: /Coperta 2\s*12,50/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.book-sale-amount')).toHaveText('12,50\u00a0USD');
+    await expect(page.getByRole('link', { name: 'Cumpără acum' })).toHaveAttribute('href', /coperta=2&cantitate=1/);
+    await page.getByRole('button', { name: 'Adaugă în coș' }).click();
+    await expect(page.locator('.shop-status')).toContainText('Adăugat în coș.');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poetio-cart')))).toEqual([
+      { book_id: fixtureBook.record.id, cover: 2, quantity: 1 },
+    ]);
     await page.goto(`/carti/${fixtureBook.record.id}/cumpara?coperta=2&lang=en-US`);
     await expect(page.locator('.book-sale-amount')).toHaveText('$12.50');
 
@@ -175,6 +191,8 @@ test.describe('editor', () => {
     await page.goto(`/carti/${fixtureBook.record.id}/cumpara?coperta=2`);
     await expect(page.getByRole('group', { name: 'Variante' }).getByRole('button')).toHaveCount(1);
 
+    await expect(page.getByRole('link', { name: 'Cumpără acum' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Adaugă în coș' })).toHaveCount(0);
     // Leave the book as the other tests expect it.
     await page.goto('/admin/carti');
     await page.locator('#book-price-2').fill('');

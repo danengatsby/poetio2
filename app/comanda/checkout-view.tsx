@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { SiteLanguage } from '@/lib/poem-types';
-import { clearCart, useCart, type CartItem } from '@/lib/cart';
+import { clearOrderedCart, useCart, type CartItem } from '@/lib/cart';
 import { CONFIRM_HOURS, checkoutIdentity, formatMoney, paymentLabel, type PaymentMethod } from '@/lib/shop';
 import { pick, withSiteLanguage } from '@/lib/site-language';
 import ShopFrame, { useShopLanguage } from '../shop-frame';
@@ -149,7 +149,7 @@ export default function CheckoutView({
         if (controller.signal.aborted) return;
         if (data.order?.key) {
           sessionStorage.removeItem('poetio-checkout-attempt');
-          if (!direct) clearCart();
+          if (!direct) clearOrderedCart(items);
           window.location.replace(withSiteLanguage(`/comanda/${data.order.id}?cheie=${data.order.key}`, language));
         } else if (data.expired) {
           resetAttempt();
@@ -274,7 +274,7 @@ export default function CheckoutView({
       } catch {
         /* Storage is optional. */
       }
-      if (!direct) clearCart();
+      if (!direct) clearOrderedCart(items);
       window.location.assign(withSiteLanguage(`/comanda/${data.order.id}?cheie=${data.order.key}`, language));
     } catch (failure) {
       setError((failure as Error).message);

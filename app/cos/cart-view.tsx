@@ -1,7 +1,8 @@
 'use client';
+import { useState } from 'react';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { MAX_ITEM_QUANTITY } from '@/lib/shop';
-import { cartCount, clearCart, useCart, writeCart } from '@/lib/cart';
+import { cartCount, cartError, useStoredCart, writeCart, type CartItem } from '@/lib/cart';
 import { pick, withSiteLanguage } from '@/lib/site-language';
 import ShopFrame, { useShopLanguage } from '../shop-frame';
 import { ShopLine, ShopTotals } from '../shop-lines';
@@ -9,16 +10,21 @@ import { useInBrowser, useQuote } from '../use-quote';
 
 export default function CartView({ initialLanguage }: { initialLanguage: SiteLanguage }) {
   const [language, changeLanguage] = useShopLanguage(initialLanguage);
-  const items = useCart();
+  const stored = useStoredCart();
+  const items = stored ?? [];
   const inBrowser = useInBrowser();
   const state = useQuote(items);
   const count = cartCount(items);
 
+  const [failed, setFailed] = useState(false);
+  function save(next: CartItem[]) {
+    setFailed(!writeCart(next));
+  }
   function setQuantity(index: number, quantity: number) {
-    writeCart(items.map((item, position) => (position === index ? { ...item, quantity } : item)));
+    save(items.map((item, position) => (position === index ? { ...item, quantity } : item)));
   }
   function remove(index: number) {
-    writeCart(items.filter((_, position) => position !== index));
+    save(items.filter((_, position) => position !== index));
   }
 
   let content;
@@ -36,7 +42,7 @@ export default function CartView({ initialLanguage }: { initialLanguage: SiteLan
         )}
       </p>
     );
-  else if (!items.length)
+  else if (stored && !items.length)
     content = (
       <div className="shop-empty shop-panel">
         <p>
@@ -63,13 +69,13 @@ export default function CartView({ initialLanguage }: { initialLanguage: SiteLan
         </a>
       </div>
     );
-  else if (state.status === 'error')
+  else if (state.status === 'error' || !stored)
     content = (
       <div className="shop-panel shop-empty">
         <p className="shop-alert" role="alert">
-          {state.message}
+          {state.status === 'error' ? state.message : cartError('storage', language)}
         </p>
-        <button type="button" className="shop-link-button" onClick={clearCart}>
+        <button type="button" className="shop-link-button" onClick={() => save([])}>
           {pick(
             language,
             'Golește coșul',
@@ -204,6 +210,11 @@ export default function CartView({ initialLanguage }: { initialLanguage: SiteLan
         {pick(language, 'Coșul de cumpărături', 'Shopping cart', 'Panier', 'Warenkorb', 'Carrito', 'Carrello')}
         {inBrowser && count > 0 && ` (${count})`}
       </h1>
+      {failed && stored && (
+        <p className="shop-alert" role="alert">
+          {cartError('storage', language)}
+        </p>
+      )}
       {content}
     </ShopFrame>
   );

@@ -13,14 +13,15 @@ test('covers with a valid price are the variants sold on Poetio', () => {
   ]);
   assert.deepEqual(saleVariants({ price_1: 'gratis', price_2: '' }), []);
   assert.deepEqual(saleVariants({}), []);
+  assert.deepEqual(saleVariants({ price_1: '12 EUR', price_2: '10 USD' }, 'USD'), [{ cover: 2, price: '10.00 USD' }]);
 });
 
-test('the sale page picks the requested cover only when the book has it', () => {
+test('the sale page never substitutes another cover for an explicit choice', () => {
   const both = bookCovers({ image_id: 'a', image_2_id: 'b' }).map(item => item.cover);
   const second = bookCovers({ image_id: null, image_2_id: 'b' }).map(item => item.cover);
   assert.deepEqual(both, [1, 2]);
   assert.equal(saleCover('2', both), 2);
-  assert.equal(saleCover('1', second), 2);
+  assert.equal(saleCover('1', second), 1);
   assert.equal(saleCover(['2'], both), 1);
   assert.equal(saleCover(undefined, []), null);
   assert.equal(

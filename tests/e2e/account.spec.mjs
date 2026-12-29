@@ -22,9 +22,16 @@ test('phone signup imports guest favourites, second device login and sign out', 
   await page.goto('/?lang=ro');
   await page.locator('#selected-poem-title a').click();
   await page.locator('.reading-tools').getByRole('button', { name: 'Salvează', exact: true }).click();
+  const remaining = await page.evaluate(() => {
+    const key = 'poetio:favorites:v1';
+    const extra = Array.from({ length: 44 }, () => crypto.randomUUID());
+    localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key)), ...extra]));
+    return extra;
+  });
   await page.locator('.reader-entry').click();
   await page.locator('.account-modes button').last().click();
   await expect(page).toHaveURL(/mode=register/);
+  await expect(page.locator('.guest-favorites-import')).toContainText('40 / 45');
   await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('type', 'email');
   await expect(page.getByLabel('Repetă adresa de email')).toHaveAttribute('type', 'email');
   await expect(page.locator('.account-plan-compare')).toContainText('comentarii');
@@ -43,10 +50,15 @@ test('phone signup imports guest favourites, second device login and sign out', 
     await expect(page.locator('.reader-account').getByRole('alert')).toContainText('12–128');
     await expect(page.locator('input[name=password]')).toHaveValue(invalid);
   }
+  const registration = page.waitForRequest(
+    req => req.method() === 'POST' && req.postData()?.includes('favoritesToImport'),
+  );
   await credentials(page, email, password, true);
+  expect((await registration).postDataJSON().favoritesToImport).toHaveLength(40);
   await expect(page).toHaveURL(/\/cont\?lang=ro$/);
   await expect(page.locator('.reader-role')).toContainText('Free');
   await expect(page.locator('.reader-account')).toContainText('Poeme salvate în cont · 1');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poetio:favorites:v1')))).toEqual(remaining);
   await expect(page.locator('[name=otp]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.locator('.reader-name')).toHaveText(email);

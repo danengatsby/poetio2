@@ -30,6 +30,7 @@ export default function AccountPage({
   const [language, setLanguage] = useState(initialLanguage);
   const { reader, update } = useReader();
   const guestFavorites = useFavorites();
+  const importBatch = guestFavorites.slice(0, MAX_IMPORTED_FAVORITES);
   const [mode, setMode] = useState<Mode>(reader ? 'profile' : initialMode);
   const [revision, reload] = useState(0);
   const refreshMember = () => reload(n => n + 1);
@@ -226,7 +227,7 @@ export default function AccountPage({
           familyName,
           givenName,
           repeatEmail,
-          ...(importFavorites ? { favoritesToImport: guestFavorites.slice(0, MAX_IMPORTED_FAVORITES) } : {}),
+          ...(importFavorites ? { favoritesToImport: importBatch } : {}),
         }),
         ...(mode === 'changeemail' && { newEmail }),
         password,
@@ -467,7 +468,7 @@ export default function AccountPage({
                             checked={importFavorites}
                             onChange={event => setImportFavorites(event.target.checked)}
                           />
-                          {t.importPrompt(Math.min(guestFavorites.length, MAX_IMPORTED_FAVORITES))}
+                          {t.importPrompt(importBatch.length, guestFavorites.length)}
                         </label>
                       </div>
                     )}

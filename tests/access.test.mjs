@@ -174,6 +174,11 @@ test('reader emails are unique, sessions expire and password changes revoke ever
   const first = sessionCookie(signup.token);
   const second = sessionCookie((await act('login')).token);
   await assert.rejects(act('register', { email: email.toLowerCase() }), { status: 409 });
+  await assert.rejects(act('register', { email: email.toLowerCase(), favoritesToImport: ['fav-poem'] }), {
+    status: 409,
+    message: 'taken',
+  });
+  assert.equal((await db.prepare('select count(*) as n from reader_favorites').first()).n, 1);
   const row = await db.prepare('select password_hash,recovery_hash from readers').first();
   assert.match(row.password_hash, /^argon2id-v1\$/);
   assert.ok(!JSON.stringify(row).includes(password));

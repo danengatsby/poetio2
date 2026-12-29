@@ -170,14 +170,6 @@ export async function accountAction(
       requestedFavorites.some(id => typeof id !== 'string' || id.length > 64)
     )
       throw new AppError(400, 'invalid');
-    const validFavorites = requestedFavorites.length
-      ? (
-          await db
-            .prepare(`SELECT id FROM poems WHERE id IN (${requestedFavorites.map(() => '?').join(',')})`)
-            .bind(...requestedFavorites)
-            .all<{ id: string }>()
-        ).results.map(row => row.id)
-      : [];
     const id = randomUUID();
     const statements = [
       db
@@ -191,16 +183,20 @@ export async function accountAction(
         )
         .bind(tokenHash, deadline, id),
       conversionEvent(db, 'signup', now, true),
-      ...validFavorites.map(poemId =>
+      ...requestedFavorites.map(poemId =>
         db
           .prepare(
-            'INSERT INTO reader_favorites(reader_id,poem_id,saved_at) VALUES(?,?,?) ON CONFLICT(reader_id,poem_id) DO NOTHING',
+            `INSERT INTO reader_favorites(reader_id,poem_id,saved_at)
+             SELECT readers.id,poems.id,? FROM readers JOIN poems ON poems.id=? WHERE readers.id=?`,
           )
-          .bind(id, poemId, now),
+          .bind(now, poemId, id),
       ),
     ];
     const result = (await db.batch(statements)) as Write[];
     if (!result[0].meta.changes) throw new AppError(409, 'taken');
+    // The last statements import only poems that still exist for the newly created reader.
+    const offset = statements.length - requestedFavorites.length;
+    const validFavorites = requestedFavorites.filter((_, i) => result[offset + i].meta.changes === 1);
     return { reader: { email, favorites: validFavorites, role: 'free', reference: id }, token, recovery };
   }
   const row = await db

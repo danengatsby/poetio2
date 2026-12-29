@@ -21,7 +21,7 @@ import { commentCountLabel } from '@/lib/poem-comments';
 import './books.css';
 import LegalLinks from '../legal-links';
 
-export type LibraryBook = BookWithCommentCount & { offer?: SaleVariant; poetry: boolean; book_language: string };
+export type LibraryBook = BookWithCommentCount & { offers: SaleVariant[]; poetry: boolean; book_language: string };
 
 export default function BooksView({
   recommendations,
@@ -34,7 +34,7 @@ export default function BooksView({
 }: {
   recommendations?: Record<string, Suggestion[]>;
   books?: LibraryBook[];
-  book?: Book;
+  book?: Book & { offers: SaleVariant[] };
   relatedVideo?: { id: string; title: string; page: number };
   initialLanguage: SiteLanguage;
   canAdmin?: boolean;
@@ -194,10 +194,10 @@ export default function BooksView({
                         language={language}
                         className="book-read-link secondary-button"
                       />
-                      {item.offer && (
+                      {item.offers[0] && (
                         <a
                           className="book-read-link primary-button"
-                          href={withSiteLanguage(bookSalePath(item.id, item.offer.cover), language)}
+                          href={withSiteLanguage(bookSalePath(item.id, item.offers[0].cover), language)}
                         >
                           {pick(
                             language,
@@ -209,7 +209,7 @@ export default function BooksView({
                             'Acquista il libro stampato',
                           )}
                           {' · '}
-                          {formatBookPrice(item.offer.price, language)}
+                          {formatBookPrice(item.offers[0].price, language)}
                         </a>
                       )}
                     </div>

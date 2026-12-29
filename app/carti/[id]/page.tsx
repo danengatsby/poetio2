@@ -3,6 +3,9 @@ import { suggestions } from '@/db/related-reading';
 import { notFound } from 'next/navigation';
 import { getPoemDb } from '@/db/binding';
 import { videoForBook } from '@/db/related-reading';
+import { getBookShop, getShopSettings } from '@/db/shop';
+import { publicShop } from '@/lib/shop';
+import { availableOffers } from '@/lib/book-sale';
 import { getBook } from '@/db/books';
 import { withoutPurchaseLinks } from '@/lib/book-types';
 import { validImageId } from '@/db/images';
@@ -55,11 +58,14 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function BookPage(props: Props) {
   const { book, language } = await read(props);
+  const db = getPoemDb();
+  const [settings, stock] = await Promise.all([getShopSettings(db), getBookShop(db, book.id)]);
+  const offers = availableOffers(book, publicShop(settings), stock.stock === 0);
   return (
     <BooksView
       recommendations={await suggestions(getPoemDb(), 'book', [book.id], language)}
       relatedVideo={await videoForBook(getPoemDb(), book.file_id)}
-      book={withoutPurchaseLinks(book)}
+      book={{ ...withoutPurchaseLinks(book), offers }}
       initialLanguage={language}
     />
   );

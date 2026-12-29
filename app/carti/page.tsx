@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getPoemDb } from '@/db/binding';
 import { getShopSettings } from '@/db/shop';
 import { publicShop } from '@/lib/shop';
-import { saleVariants } from '@/lib/book-sale';
+import { availableOffers } from '@/lib/book-sale';
 import { withoutPurchaseLinks } from '@/lib/book-types';
 import { listBooks } from '@/db/books';
 import { isOwnerEmail } from '@/lib/access';
@@ -49,13 +49,10 @@ export default async function BooksPage() {
     const sentences = new Intl.Segmenter(language, { granularity: 'sentence' });
     books = items
       .map(item => {
-        const offer =
-          shop.ready && !item.sold_out && !item.sale_disabled
-            ? saleVariants(item).find(variant => variant.price.endsWith(' ' + shop.currency))
-            : undefined;
+        const offers = availableOffers(item, shop, Boolean(item.sold_out));
         const description = sentences.segment(item.description.trim()).containing(0)?.segment.trim() ?? '';
         const poetry = /\b(poem|poezi|poetry|poème|gedicht|poes[ií])/iu.test(item.title + ' ' + item.description);
-        return { ...withoutPurchaseLinks(item), description, offer, poetry };
+        return { ...withoutPurchaseLinks(item), description, offers, poetry };
       })
       .sort((a, b) => Number(b.poetry) - Number(a.poetry));
   } catch (error) {

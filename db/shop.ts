@@ -12,6 +12,7 @@ import {
   CHECKOUT_KEYS,
   CONFIRM_HOURS,
   DEFAULT_SHOP_SETTINGS,
+  MAX_CART_LINES,
   MAX_ITEM_QUANTITY,
   NEXT_STATUSES,
   ORDER_LIMITS,
@@ -254,7 +255,7 @@ export type Quote = {
 };
 
 function readItems(value: unknown) {
-  if (!Array.isArray(value) || !value.length || value.length > 10)
+  if (!Array.isArray(value) || !value.length || value.length > MAX_CART_LINES)
     throw new AppError(400, 'Coșul este gol sau prea mare.');
   const items = new Map<string, { book_id: string; cover: 1 | 2; quantity: number }>();
   for (const item of value) {
@@ -270,11 +271,12 @@ function readItems(value: unknown) {
     )
       throw new AppError(400, 'Un produs din coș este nevalid.');
     const key = `${data.book_id}:${cover}`;
-    const previous = items.get(key);
+    const total = (items.get(key)?.quantity ?? 0) + quantity;
+    if (total > MAX_ITEM_QUANTITY) throw new AppError(400, 'Cantitatea depășește limita pe variantă.');
     items.set(key, {
       book_id: data.book_id,
       cover,
-      quantity: Math.min(MAX_ITEM_QUANTITY, (previous?.quantity ?? 0) + quantity),
+      quantity: total,
     });
   }
   return [...items.values()];

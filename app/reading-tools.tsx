@@ -6,7 +6,7 @@ import type { SiteLanguage } from '@/lib/poem-types';
 import { pick, withSiteLanguage } from '@/lib/site-language';
 import { textMatch } from '@/lib/book-text';
 import './reading-tools.css';
-import { guestFavoritesKey as key } from './local-favorites';
+import { guestFavoritesKey as key, readGuestFavorites } from './local-favorites';
 function snapshot() {
   try {
     return localStorage.getItem(key);
@@ -25,12 +25,7 @@ function subscribe(notify: () => void) {
 export function useFavorites() {
   const { reader } = useReader();
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
-  try {
-    if (reader) return reader.favorites;
-    const items = JSON.parse(raw || '[]');
-    if (Array.isArray(items)) return items.filter((id): id is string => typeof id === 'string');
-  } catch {}
-  return [] as string[];
+  return reader ? reader.favorites : readGuestFavorites(raw);
 }
 
 export function Verses({ text, query = '' }: { text: string; query?: string }) {

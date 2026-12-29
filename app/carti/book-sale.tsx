@@ -6,7 +6,7 @@ import { BookOpen, ChevronDown, ChevronUp, FileText, Languages, Link2 } from 'lu
 import type { Book } from '@/lib/book-types';
 import type { SiteLanguage } from '@/lib/poem-types';
 import { bookCovers, bookSalePath, saleVariants, type CoverNumber } from '@/lib/book-sale';
-import { addToCart } from '@/lib/cart';
+import { addToCart, cartError, type CartResult } from '@/lib/cart';
 import { BOOK_LANGUAGES, MAX_ITEM_QUANTITY, amountCents, formatMoney, paymentLabel, type PublicShop } from '@/lib/shop';
 import ReadLink from './read-link';
 import { bookPriceDisplay } from '@/lib/book-price';
@@ -52,14 +52,14 @@ export default function BookSale({
   const [long, setLong] = useState(false);
   const [copied, setCopied] = useState(false);
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
+  const [result, setResult] = useState<CartResult>();
   const description = useRef<HTMLDivElement>(null);
   const copy = siteCopy[language];
   const covers = bookCovers(book);
   // Only prices in the shop's currency can be ordered.
-  const variants = saleVariants(book).filter(item => item.price.endsWith(` ${shop.currency}`));
-  const selected = covers.find(item => item.cover === cover) ?? covers[0];
-  const variant = variants.find(item => item.cover === cover) ?? variants[0];
+  const variants = saleVariants(book, shop.currency);
+  const selected = covers.find(item => item.cover === cover);
+  const variant = variants.find(item => item.cover === cover);
   const orderable = shop.ready && Boolean(variant);
   const soldOut = stock === 0;
   const saleDisabled = Boolean(book.sale_disabled);
@@ -82,7 +82,8 @@ export default function BookSale({
   }
   function choose(next: CoverNumber) {
     setCover(next);
-    setAdded(false);
+    setCopied(false);
+    setResult(undefined);
     window.history.replaceState(null, '', withSiteLanguage(bookSalePath(book.id, next), language));
   }
   async function copyLink() {
@@ -95,22 +96,11 @@ export default function BookSale({
       setCopied(false);
     }
   }
-  const variantLabel = (item: (typeof variants)[number]) =>
-    variants.length > 1
-      ? `${pick(language, 'Coperta', 'Cover', 'Couverture', 'Umschlag', 'Portada', 'Copertina')} ${item.cover}`
-      : pick(
-          language,
-          'Carte tipărită',
-          'Printed book',
-          'Livre imprimé',
-          'Gedrucktes Buch',
-          'Libro impreso',
-          'Libro stampato',
-        );
+  const coverLabel = (number: CoverNumber) =>
+    `${pick(language, 'Coperta', 'Cover', 'Couverture', 'Umschlag', 'Portada', 'Copertina')} ${number}`;
   function add() {
     if (!variant || soldOut || saleDisabled) return;
-    addToCart({ book_id: book.id, cover: variant.cover, quantity });
-    setAdded(true);
+    setResult(addToCart({ book_id: book.id, cover: variant.cover, quantity }, stock));
   }
   const buyNowHref = variant
     ? withSiteLanguage(
@@ -211,7 +201,7 @@ export default function BookSale({
                 sizes="(max-width: 760px) 72vw, 300px"
                 width={300}
                 height={400}
-                alt={`${pick(language, 'Coperta', 'Cover', 'Couverture', 'Umschlag', 'Portada', 'Copertina')} ${selected.cover}: ${book.title}`}
+                alt={`${coverLabel(selected.cover)}: ${book.title}`}
               />
             ) : (
               <span className="book-cover book-cover-placeholder book-sale-cover">
@@ -220,7 +210,7 @@ export default function BookSale({
                 <small>{book.author}</small>
               </span>
             )}
-            {covers.length > 1 && (
+            {(covers.length > 1 || (!selected && covers.length > 0)) && (
               <div
                 className="book-sale-thumbs"
                 role="group"
@@ -239,7 +229,7 @@ export default function BookSale({
                     key={item.cover}
                     type="button"
                     aria-pressed={item.cover === selected?.cover}
-                    aria-label={`${pick(language, 'Coperta', 'Cover', 'Couverture', 'Umschlag', 'Portada', 'Copertina')} ${item.cover}`}
+                    aria-label={coverLabel(item.cover)}
                     onClick={() => choose(item.cover)}
                   >
                     <img src={`/api/images/${item.id}?w=320`} width={60} height={80} alt="" />
@@ -365,8 +355,21 @@ export default function BookSale({
             className="book-sale-buy"
             aria-label={pick(language, 'Cumpărare', 'Purchase', 'Achat', 'Kauf', 'Compra', 'Acquisto')}
           >
-            {variant ? (
+            {variants.length > 0 ? (
               <>
+                {!variant && (
+                  <p className="book-sale-no-price" role="status">
+                    {pick(
+                      language,
+                      'Această copertă nu este disponibilă pentru comandă. Alege o altă copertă.',
+                      'This cover is unavailable. Choose another cover to order.',
+                      'Cette couverture est indisponible. Choisissez une autre couverture pour commander.',
+                      'Dieser Umschlag ist nicht verfügbar. Wählen Sie zum Bestellen einen anderen Umschlag.',
+                      'Esta portada no está disponible. Elige otra para hacer el pedido.',
+                      'Questa copertina non è disponibile. Scegline un’altra per ordinare.',
+                    )}
+                  </p>
+                )}
                 <div
                   className="book-sale-formats"
                   role="group"
@@ -380,7 +383,7 @@ export default function BookSale({
                       aria-pressed={item === variant}
                       onClick={() => choose(item.cover)}
                     >
-                      <span>{variantLabel(item)}</span>
+                      <span>{coverLabel(item.cover)}</span>
                       {item === variant ? (
                         <Price value={item.price} language={language} />
                       ) : (
@@ -464,7 +467,7 @@ export default function BookSale({
                       value={quantity}
                       onChange={event => {
                         setQuantity(Number(event.target.value));
-                        setAdded(false);
+                        setResult(undefined);
                       }}
                     >
                       {Array.from({ length: maxQuantity }, (_, index) => index + 1).map(value => (
@@ -512,7 +515,8 @@ export default function BookSale({
                   </a>
                 )}
                 <p role="status" className="shop-status">
-                  {added && (
+                  {result && result !== 'added' && cartError(result, language)}
+                  {result === 'added' && (
                     <>
                       {pick(
                         language,

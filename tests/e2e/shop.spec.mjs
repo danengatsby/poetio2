@@ -47,6 +47,72 @@ test('the sale page sells the book on Poetio: price, delivery, stock and quantit
   await expect(cartCount(page)).toHaveText('0');
 });
 
+test('a full cart still accepts an existing variant but does not confirm an eleventh line', async ({ page }) => {
+  await page.goto(salePath);
+  const items = Array.from({ length: 10 }, () => ({ book_id: crypto.randomUUID(), cover: 1, quantity: 1 }));
+  const load = async () => {
+    await page.evaluate(lines => localStorage.setItem('poetio-cart', JSON.stringify(lines)), items);
+    await page.reload();
+    await expect(cartCount(page)).toHaveText('10');
+  };
+  await load();
+  const add = page.getByRole('button', { name: 'Adaugă în coș' });
+  const status = page.locator('.shop-status');
+  await add.click();
+  await expect(status).toContainText('Coșul este plin');
+  await expect(page.getByRole('link', { name: 'Vezi coșul' })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poetio-cart')))).toEqual(items);
+  items[9].book_id = fixtureBook.record.id;
+  await load();
+  await add.click();
+  await expect(status).toContainText('Adăugat în coș.');
+  await expect(cartCount(page)).toHaveText('11');
+  await page.getByLabel('Cantitate:').selectOption('2');
+  await expect(status).toBeEmpty();
+  await add.click();
+  await expect(status).toContainText('depășește stocul');
+  await expect(status).not.toContainText('Adăugat în coș.');
+  await expect(cartCount(page)).toHaveText('11');
+});
+
+test('blocked storage never produces a cart success message or removes the saved book', async ({ page }) => {
+  await page.goto(salePath);
+  const add = page.getByRole('button', { name: 'Adaugă în coș' });
+  await add.click();
+  await expect(cartCount(page)).toHaveText('1');
+  const blockWrite = () =>
+    page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'poetio-cart') throw new DOMException('Full', 'QuotaExceededError');
+        write.call(this, key, value);
+      };
+    });
+  await blockWrite();
+  await add.click();
+  await expect(page.locator('.shop-status')).toContainText('Coșul nu a putut fi actualizat');
+  await expect(page.getByRole('link', { name: 'Vezi coșul' })).toHaveCount(0);
+  await expect(cartCount(page)).toHaveText('1');
+  await expect(page.getByRole('link', { name: 'Cumpără acum' })).toBeVisible();
+  await page.goto('/cos');
+  await blockWrite();
+  await page.getByRole('button', { name: /^Șterge/ }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Coșul nu a putut fi actualizat');
+  await expect(cartCount(page)).toHaveText('1');
+});
+
+test('a damaged cart is preserved until the buyer explicitly empties it', async ({ page }) => {
+  await page.goto(salePath);
+  await page.evaluate(() => localStorage.setItem('poetio-cart', '['));
+  await page.getByRole('button', { name: 'Adaugă în coș' }).click();
+  await expect(page.locator('.shop-status')).toContainText('Coșul nu a putut fi actualizat');
+  await page.goto('/cos');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Coșul nu a putut fi actualizat');
+  expect(await page.evaluate(() => localStorage.getItem('poetio-cart'))).toBe('[');
+  await page.getByRole('button', { name: 'Golește coșul' }).click();
+  await expect(page.getByText('Coșul tău este gol.')).toBeVisible();
+});
+
 test('a changed delivery price requires the buyer to accept the new quote', async ({ page, request, baseURL }) => {
   const headers = { 'x-poetio-owner': OWNER_EMAIL, Origin: baseURL };
   await page.goto(salePath);
@@ -116,8 +182,10 @@ test('cart and checkout: an order paid by bank transfer', async ({ page, baseURL
 
 test('buy now orders one book with cash on delivery and leaves the cart alone', async ({ page, baseURL }) => {
   await page.goto(salePath);
+  await page.getByLabel('Cantitate:').selectOption('2');
   await page.getByRole('button', { name: 'Adaugă în coș' }).click();
-  await expect(cartCount(page)).toHaveText('1');
+  await page.getByLabel('Cantitate:').selectOption('1');
+  await expect(cartCount(page)).toHaveText('2');
   await expect(page.locator('.shop-stock')).toHaveText('Doar 2 exemplare în stoc');
 
   await page.getByRole('link', { name: 'Cumpără acum' }).click();
@@ -142,12 +210,11 @@ test('buy now orders one book with cash on delivery and leaves the cart alone', 
   await confirmFromEmail(page, baseURL);
   await expect(page.getByRole('status').first()).toHaveText('Mulțumim! Comanda nr. 1002 a fost înregistrată.');
   await expect(page.getByText(nbsp('Plătești 15,00 USD curierului, când primești coletul.'))).toBeVisible();
-  await expect(cartCount(page)).toHaveText('1');
+  await expect(cartCount(page)).toHaveText('2');
 
   await page.goto(salePath);
   await expect(page.locator('.shop-stock')).toHaveText('Doar 1 exemplar în stoc');
-  // The cart now asks for more copies than are left; checkout waits for a fix.
-  await page.getByRole('button', { name: 'Adaugă în coș' }).click();
+  // The direct order reduced stock after the two copies were saved in the cart.
   await page.goto('/cos');
   await expect(page.getByText('Doar 1 în stoc. Micșorează cantitatea.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finalizează comanda' })).toBeDisabled();

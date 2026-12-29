@@ -199,15 +199,17 @@ export function readerCopy(language: SiteLanguage) {
       'Opciones Free y Paid',
       'Opzioni Free e Paid',
     ),
-    importPrompt: (count: number) =>
-      t(
+    importPrompt: (size: number, total: number) => {
+      const count = size < total ? `${size} / ${total}` : size;
+      return t(
         `Importă favoritele salvate aici în cont (${count})`,
         `Import the favourites saved here into your account (${count})`,
         `Importer dans le compte les favoris enregistrés ici (${count})`,
         `Hier gespeicherte Favoriten ins Konto übernehmen (${count})`,
         `Importar en la cuenta los favoritos guardados aquí (${count})`,
         `Importa nell’account i preferiti salvati qui (${count})`,
-      ),
+      );
+    },
     importDone: t(
       'Favoritele selectate vor fi sincronizate în cont. Celelalte rămân în acest browser.',
       'Selected favourites will sync to your account. The others stay in this browser.',

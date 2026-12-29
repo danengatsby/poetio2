@@ -26,6 +26,7 @@ export function checkoutIdentity(data: Record<string, unknown>) {
 export type PaymentMethod = 'cod' | 'transfer';
 export const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const MAX_CART_LINES = 10;
 export const MAX_ITEM_QUANTITY = 10;
 // Each order emails the seller and the address typed in, and holds stock until the owner
 // cancels it, so orders cannot be placed in bulk. Cancelled orders still count.

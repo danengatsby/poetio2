@@ -136,6 +136,10 @@ test('a quote uses stored prices and stock, not what the browser sends', async t
   assert.equal((await shop.quote(db, [{ book_id: OTHER, cover: 1, quantity: 1 }])).lines[0].problem, 'unavailable');
   await assert.rejects(shop.quote(db, [{ book_id: BOOK, cover: 3, quantity: 1 }]), /nevalid/);
   await assert.rejects(shop.quote(db, []), /gol/);
+  const line = { book_id: BOOK, cover: 1, quantity: 1 };
+  await assert.rejects(shop.quote(db, Array(11).fill(line)), /prea mare/);
+  await assert.rejects(shop.quote(db, [line, { ...line, quantity: 10 }]), /limita/);
+  assert.equal((await shop.quote(db, [line, line])).lines[0].quantity, 2);
 });
 
 test('a disabled book cannot be ordered even with a price and stock, including in a mixed cart', async t => {

@@ -27,9 +27,11 @@ async function read({ params, searchParams }: Props) {
   if (!found) notFound();
   const book = withoutPurchaseLinks(found);
   const language = await requestLanguage();
+  const settings = await getShopSettings(db);
+  const variants = saleVariants(book, settings.currency);
   const cover = saleCover(
     (await searchParams).coperta,
-    bookCovers(book).map(item => item.cover),
+    [...variants, ...bookCovers(book)].map(item => item.cover),
   );
   let pages: number | null = null;
   try {
@@ -38,17 +40,17 @@ async function read({ params, searchParams }: Props) {
   } catch {
     // The page count is a detail; the page works without it (e.g. no renderer).
   }
-  return { db, book, language, cover, pages };
+  return { db, book, language, cover, pages, settings, variants };
 }
 
 const coverImage = (book: Awaited<ReturnType<typeof read>>['book'], cover: 1 | 2 | null) => {
-  const id = cover === 2 ? book.image_2_id : book.image_id || book.image_2_id;
+  const id = cover === 2 ? book.image_2_id : book.image_id;
   return id ? `/api/images/${id}?w=1280` : '/assets/poetio-balloons.png';
 };
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
-  const { book, language, cover } = await read(props);
-  const saleDisabled = Boolean(book.sale_disabled);
+  const { book, language, cover, variants } = await read(props);
+  const saleDisabled = Boolean(book.sale_disabled) || !variants.some(item => item.cover === cover);
   return contentMetadata({
     title: book.title,
     author: book.author,
@@ -84,8 +86,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 export default async function BookSalePage(props: Props) {
-  const { db, book, language, cover, pages } = await read(props);
-  const [settings, stock] = await Promise.all([getShopSettings(db), getBookShop(db, book.id)]);
+  const { db, book, language, cover, pages, settings, variants } = await read(props);
+  const stock = await getBookShop(db, book.id);
   const shop = publicShop(settings);
   const now = new Date();
   const delivery = {
@@ -96,10 +98,7 @@ export default async function BookSalePage(props: Props) {
     es: deliveryWindow(now, settings, 'es'),
     it: deliveryWindow(now, settings, 'it'),
   };
-  const offers =
-    shop.ready && !book.sale_disabled
-      ? saleVariants(book).filter(variant => variant.price.endsWith(` ${settings.currency}`))
-      : [];
+  const offers = shop.ready && !book.sale_disabled ? variants : [];
   return (
     <>
       <script
