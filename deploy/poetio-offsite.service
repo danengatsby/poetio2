@@ -17,6 +17,10 @@ Environment=PATH=/usr/local/bin:/usr/bin:/bin
 # rclone keeps its configuration (and any refreshed token) in the private state directory.
 Environment=RCLONE_CONFIG=/var/lib/poetio-offsite/rclone.conf
 Environment=RCLONE_CACHE_DIR=/var/lib/poetio-offsite/cache
+# Limit calls to the shared Drive API and wait a full minute between retry rounds.
+Environment=RCLONE_TPSLIMIT=0.5
+Environment=RCLONE_DRIVE_CHUNK_SIZE=32M
+Environment=RCLONE_RETRIES_SLEEP=65s
 ExecStart=/usr/bin/python3 /usr/local/sbin/poetio-external offsite
 StateDirectory=poetio-offsite
 StateDirectoryMode=0700
