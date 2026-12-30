@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Encrypted, online SQLite backups with an isolated application restore check."""
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import datetime as dt
 import fcntl
 import hashlib
@@ -36,7 +36,7 @@ def read_db(path):
 
 
 def database_summary(path):
-    with read_db(path) as db:
+    with closing(read_db(path)) as db:
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise RuntimeError("SQLite integrity check failed")
         if db.execute("PRAGMA foreign_key_check").fetchall():
@@ -46,7 +46,7 @@ def database_summary(path):
 
 
 def media_rows(database):
-    with read_db(database) as db:
+    with closing(read_db(database)) as db:
         for table, (folder, prefix) in MEDIA.items():
             for key, size, sha in db.execute(f"SELECT object_key, byte_size, content_hash FROM {table}"):
                 if not re.fullmatch(re.escape(prefix) + r"/[0-9a-f-]{36}/[0-9a-f]{64}", key, re.I):
@@ -54,9 +54,61 @@ def media_rows(database):
                 yield Path(folder) / key, size, sha
 
 
-def snapshot_data(source, destination):
+def snapshot_notifications(source, destination, database):
+    """Pin the matching application snapshot while the mail worker is between batches."""
+    destination.mkdir(mode=0o700)
+    lock, queue, comments = (source / name for name in ("order-mail.lock", "order-mail.sqlite3", "comments.json"))
+    if source.is_symlink() or any(p.is_symlink() for p in (lock, queue, comments)):
+        raise RuntimeError("Unsafe notification path")
+    if not lock.is_file() or not queue.is_file():
+        raise RuntimeError("Missing order mail queue or lock")
+    # The backup service sees the state directory read-only. Never create a new
+    # lock inode here. The worker takes LOCK_EX throughout delivery and retries.
+    with lock.open("rb") as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        # Comment notifications use an atomic rename, independent of the order
+        # lock. Read the watermark on both sides of the SQLite snapshot boundary.
+        for _ in range(3):
+            before = comments.read_bytes() if comments.exists() else None
+            database.execute("BEGIN")
+            database.execute("SELECT COUNT(*) FROM sqlite_schema").fetchone()
+            if before == (comments.read_bytes() if comments.exists() else None):
+                break
+            database.rollback()
+        else:
+            raise RuntimeError("Comment notification state changed during snapshot")
+        if before is not None:
+            (destination / comments.name).write_bytes(before)
+        with closing(read_db(queue)) as src, closing(sqlite3.connect(destination / queue.name)) as dst:
+            src.backup(dst)
+            # Keep the queue self-contained even if a future worker enables WAL.
+            dst.execute("PRAGMA journal_mode=DELETE").fetchone()
+    # The application's WAL read transaction remains pinned, but delivery can
+    # resume before the large database, media and runtime are copied.
+
+
+def notification_summary(directory, tables):
+    counts = database_summary(directory / "order-mail.sqlite3")
+    required = {"cursor"}
+    for table, cursor in (("order_requests", "request_cursor"), ("reader_codes", "code_cursor"),
+                          ("stripe_payments", "payment_cursor")):
+        if table in tables:
+            required.add(cursor)
+    if "deliveries" not in counts or any(counts.get(name) != 1 for name in required):
+        raise RuntimeError("Incomplete order mail queue or cursors")
+    comments = directory / "comments.json"
+    if comments.exists():
+        state = json.loads(comments.read_bytes())
+        if not isinstance(state, dict) or type(state.get("notified_until")) is not int or state["notified_until"] < 0:
+            raise RuntimeError("Invalid comment notification state")
+    return counts
+
+
+def snapshot_data(source, destination, notify_dir=None):
     destination.mkdir()
-    with read_db(source / "poetio.sqlite3") as src, sqlite3.connect(destination / "poetio.sqlite3") as dst:
+    with closing(read_db(source / "poetio.sqlite3")) as src, closing(sqlite3.connect(destination / "poetio.sqlite3")) as dst:
+        if notify_dir is not None:
+            snapshot_notifications(notify_dir, destination.parent / "notify", src)
         src.backup(dst, pages=256, sleep=0.05)
     counts = database_summary(destination / "poetio.sqlite3")
     # Objects are immutable and are committed to the DB only after the atomic write.
@@ -73,38 +125,92 @@ def snapshot_data(source, destination):
     return counts
 
 
-def copy_configuration(target, config_dir):
+def snapshot_history(source, target):
+    """Keep the checked-out commit and its ancestors, never the checkout's Git configuration."""
+    if not (source / ".git").is_dir():
+        return
+    owner = source.stat()
+    identity = {"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []} if os.geteuid() == 0 else {}
+    # Only the backup process can open this path. Give Git the output descriptor
+    # and no access to the private backup directory or the service environment.
+    with target.open("xb") as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        subprocess.run(["git", "-C", source, "--git-dir=.git", "bundle", "create", "-", "HEAD"],
+                       env={"PATH": os.defpath, "GIT_ALLOW_PROTOCOL": ""},
+                       stdin=subprocess.DEVNULL, stdout=stream, check=True, **identity)
+
+
+def publication_files(runtime):
+    """Keep deployment evidence and the previous CI artifact, never preview logs or pending releases."""
+    active = runtime.resolve()
+    if active.parent.name != "releases":
+        return
+    records = active.parent.parent / "publicari"
+    if records.is_symlink():
+        raise RuntimeError("Unexpected publication directory link")
+    names = [active.name]
+    for name in names:
+        folder = records / name
+        if folder.is_symlink():
+            raise RuntimeError("Unexpected release record link")
+        for item in ("release.json", "activation.json", "recovery.json", "fallback.json", "preview.json",
+                     "source-manifest.json", "build-manifest.json", "ci-source-manifest.json", "cli.patch"):
+            path = folder / item
+            if path.is_symlink():
+                raise RuntimeError("Unexpected release evidence link")
+            if not path.is_file():
+                continue
+            yield path
+            if name == active.name and len(names) == 1 and item in ("activation.json", "recovery.json"):
+                field = "previous_release" if item == "activation.json" else "fallback"
+                previous = Path(json.loads(path.read_text())[field])
+                if previous.parent != active.parent or not re.fullmatch(r"\d{8}T\d{6}Z-[a-z0-9-]+", previous.name):
+                    raise RuntimeError("Invalid previous release in publication record")
+                if previous != active:
+                    names.append(previous.name)
+        if name != active.name:
+            for path in folder.glob("poetio-build-*"):
+                if (re.fullmatch(r"poetio-build-[0-9a-f]{40}\.tar\.gz(?:\.sha256)?", path.name)
+                        and not path.is_symlink() and path.is_file()):
+                    yield path
+
+
+def copy_configuration(target, config_dir, etc=Path("/etc")):
     target.mkdir()
     for file in config_dir.iterdir():
         # The encryption key must be stored separately from the archives it unlocks.
         if file.is_file() and file.name != "backup.key":
             shutil.copy2(file, target / file.name)
-    for name, file in {
-        "systemd/poetio.service": "/etc/systemd/system/poetio.service",
-        "systemd/poetio-backup.service": "/etc/systemd/system/poetio-backup.service",
-        "systemd/poetio-backup.timer": "/etc/systemd/system/poetio-backup.timer",
-        "systemd/poetio-status.service": "/etc/systemd/system/poetio-status.service",
-        "systemd/poetio-status.timer": "/etc/systemd/system/poetio-status.timer",
-        "systemd/poetio-wait.socket": "/etc/systemd/system/poetio-wait.socket",
-        "systemd/poetio-wait.service": "/etc/systemd/system/poetio-wait.service",
-        "systemd/poetio-zram.service": "/etc/systemd/system/poetio-zram.service",
-        "nginx/poetio-http.conf": "/etc/nginx/conf.d/poetio-http.conf",
-        "nginx/poetio-cloud": "/etc/nginx/sites-enabled/poetio-cloud",
-        "nginx/poetio-vps": "/etc/nginx/sites-enabled/poetio-vps",
-        "nginx/poetio-comments-rate.conf": "/etc/nginx/conf.d/poetio-comments-rate.conf",
-    }.items():
-        if Path(file).is_file():
-            output = target / name
-            output.parent.mkdir(exist_ok=True)
-            shutil.copyfile(file, output)
-    dropins = Path("/etc/systemd/system/poetio.service.d")
+    units = ("poetio.service", "poetio-backup.service", "poetio-backup.timer", "poetio-status.service",
+             "poetio-status.timer", "poetio-wait.socket", "poetio-wait.service", "poetio-zram.service",
+             "poetio-order-mail.service", "poetio-order-mail.timer", "poetio-notify.service", "poetio-notify.timer")
+    for folder, prefix, names in (
+        ("systemd", "systemd/system", units),
+        ("nginx", "nginx/conf.d", ("poetio-http.conf", "poetio-comments-rate.conf", "poetio-owner.conf")),
+        ("nginx", "nginx/sites-enabled", ("poetio-cloud", "poetio-vps")),
+    ):
+        for name in names:
+            file = etc / prefix / name
+            if file.is_file():
+                (target / folder).mkdir(exist_ok=True)
+                shutil.copyfile(file, target / folder / name)
+    check_owner_configuration(target)
+    dropins = etc / "systemd/system/poetio.service.d"
     if dropins.is_dir():
         shutil.copytree(dropins, target / "systemd/poetio.service.d")
-    tls = Path("/etc/letsencrypt/live/poetio.cloud")
+    tls = etc / "letsencrypt/live/poetio.cloud"
     if tls.is_dir():
         (target / "tls").mkdir()
         for name in ("cert.pem", "chain.pem", "fullchain.pem", "privkey.pem"):
             shutil.copyfile(tls / name, target / "tls" / name)
+
+
+def check_owner_configuration(config):
+    app = config / "app.conf"
+    owner = config / "nginx/poetio-owner.conf"
+    if app.is_file() and b"$poetio_owner_email" in app.read_bytes():
+        if not owner.is_file() or b"$poetio_owner_email" not in owner.read_bytes():
+            raise RuntimeError("Missing Nginx owner configuration")
 
 
 def file_manifest(root):
@@ -126,6 +232,10 @@ def verify_payload(root):
         raise RuntimeError("Restored archive differs from its SHA-256 manifest")
     if manifest["tables"] != database_summary(root / "data/poetio.sqlite3"):
         raise RuntimeError("Restored SQLite table counts differ")
+    if manifest.get("format", 1) >= 2:
+        check_owner_configuration(root / "config")
+    if "notify_tables" in manifest and manifest["notify_tables"] != notification_summary(root / "notify", manifest["tables"]):
+        raise RuntimeError("Restored notification table counts differ")
     for relative, size, sha in media_rows(root / "data/poetio.sqlite3"):
         path = root / "data" / relative
         if path.stat().st_size != size or digest(path) != sha:
@@ -208,7 +318,7 @@ def smoke_restore(root):
                 time.sleep(0.25)
             else:
                 raise RuntimeError("Restored application did not become healthy")
-            with read_db(root / "data/poetio.sqlite3") as db:
+            with closing(read_db(root / "data/poetio.sqlite3")) as db:
                 expected_ids = {path: [row[0] for row in db.execute(f"SELECT id FROM {table} ORDER BY created_at, id")]
                                 for path, table in [("/", "poems"), ("/video", "videos"), ("/carti", "books")]}
             checked = check_poem_collection(fetch, expected_ids['/'], body)
@@ -221,7 +331,7 @@ def smoke_restore(root):
                 checked.append(path)
             if fetch("/api/poems")[0] != 401:
                 raise RuntimeError("Restored API unexpectedly allows anonymous administration")
-            with read_db(root / "data/poetio.sqlite3") as db:
+            with closing(read_db(root / "data/poetio.sqlite3")) as db:
                 book = db.execute("SELECT id, file_id FROM books LIMIT 1").fetchone()
             if book:
                 for path in [f"/carti/{book[0]}", f"/api/book-pages/{book[1]}", f"/api/book-pages/{book[1]}/1"]:
@@ -324,8 +434,12 @@ def tree_size(root, excluded=()):
 def ensure_backup_space(args):
     runtime = tree_size(args.runtime_dir.resolve(), (".git", ".wrangler", ".sites-runtime", "*.tsbuildinfo", "__pycache__"))
     source = tree_size(args.source_dir, (*EXCLUDES, "*.tsbuildinfo"))
+    source += tree_size(args.source_dir / ".git/objects")
+    source += sum(path.stat().st_size for path in publication_files(args.runtime_dir))
     database = args.data_dir / "poetio.sqlite3"
     data = database.stat().st_size + sum(size for _, size, _ in media_rows(database))
+    if getattr(args, "notify_dir", None) is not None:
+        data += tree_size(args.notify_dir)
     # Both stages need at most one payload and one encrypted archive. Allow
     # incompressible input, archive headers, configuration, and a free reserve.
     payload = runtime + source + data + tree_size(args.config_dir) + 8 * 1024 * 1024
@@ -351,16 +465,25 @@ def create_backup(args):
             temporary = Path(temp)
             payload = temporary / "payload"
             payload.mkdir()
-            counts = snapshot_data(args.data_dir, payload / "data")
+            notify_dir = getattr(args, "notify_dir", None)
+            counts = snapshot_data(args.data_dir, payload / "data", notify_dir)
+            notify_counts = notification_summary(payload / "notify", counts) if notify_dir is not None else None
             shutil.copytree(args.runtime_dir.resolve(), payload / "runtime", symlinks=True,
                             ignore=shutil.ignore_patterns(".git", ".wrangler", ".sites-runtime", "*.tsbuildinfo", "__pycache__"))
             shutil.copytree(args.source_dir, payload / "source", symlinks=True,
                             ignore=shutil.ignore_patterns(*EXCLUDES, "*.tsbuildinfo"))
+            snapshot_history(args.source_dir, payload / "history.bundle")
+            for path in publication_files(args.runtime_dir):
+                directory = payload / "publicari" / path.parent.name
+                directory.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, directory / path.name)
             copy_configuration(payload / "config", args.config_dir)
-            manifest = {"format": 1, "created_utc": stamp, "runtime": str(args.runtime_dir.resolve()),
+            manifest = {"format": 2, "created_utc": stamp, "runtime": str(args.runtime_dir.resolve()),
                         "tables": counts, "files": file_manifest(payload),
                         "executables": [str(p.relative_to(payload)) for p in payload.rglob("*")
                                         if p.is_file() and not p.is_symlink() and p.stat().st_mode & 0o111]}
+            if notify_counts is not None:
+                manifest["notify_tables"] = notify_counts
             write_json(payload / "manifest.json", manifest)
             encrypted = temporary / archive.name
             with gpg_pipe(args.key_file, ["--cipher-algo", "AES256", "--compress-algo", "none", "--output", encrypted, "--symmetric"], encrypt=True) as stream:
@@ -375,6 +498,8 @@ def create_backup(args):
             result = {"ok": True, "created_utc": stamp, "archive": archive.name, "sha256": checksum,
                       "bytes": encrypted.stat().st_size, "tables": counts, "restore_http_checks": checked,
                       "space": space}
+            if notify_counts is not None:
+                result["notify_tables"] = notify_counts
             # Publish only after decryption, manifest, DB, media and HTTP checks pass.
             encrypted.replace(archive)
             archive.with_name(archive.name + ".sha256").write_text(checksum + "  " + archive.name + "\n")
@@ -405,6 +530,7 @@ def main():
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--restore-dir", type=Path)
     parser.add_argument("--data-dir", type=Path, default=Path("/var/lib/poetio"))
+    parser.add_argument("--notify-dir", type=Path, help="Defaults to /var/lib/poetio-notify for the production database")
     parser.add_argument("--source-dir", type=Path, default=Path("/var/www/Poetio/sursa"))
     parser.add_argument("--runtime-dir", type=Path, default=Path("/var/www/Poetio/current"))
     parser.add_argument("--config-dir", type=Path, default=Path("/etc/poetio"))
@@ -413,6 +539,8 @@ def main():
     parser.add_argument("--keep", type=int, default=14)
     parser.add_argument("--reserve-mib", type=int, default=512)
     args = parser.parse_args()
+    if args.notify_dir is None and args.data_dir.resolve() == Path("/var/lib/poetio"):
+        args.notify_dir = Path("/var/lib/poetio-notify")
     if args.keep < 1:
         parser.error("--keep must be positive")
     if args.reserve_mib < 0:
@@ -427,6 +555,8 @@ def main():
         manifest = restore_archive(args.archive, args.key_file, args.restore_dir)
         checked = smoke_restore(args.restore_dir)
         result = {"ok": True, "tables": manifest["tables"], "restore_http_checks": checked, "restore_dir": str(args.restore_dir)}
+        if "notify_tables" in manifest:
+            result["notify_tables"] = manifest["notify_tables"]
     print(json.dumps(result))
 
 

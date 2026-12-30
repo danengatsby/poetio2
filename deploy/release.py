@@ -3,7 +3,7 @@
 
     sudo python3 deploy/release.py prepare --name <short-name> [--commit <ref>] [--artifact <file.tar.gz>]
     sudo python3 deploy/release.py activate [--release <release directory name>]
-    sudo python3 deploy/release.py rollback
+    sudo python3 deploy/release.py rollback [--check]
     sudo python3 deploy/release.py status
     sudo python3 deploy/release.py prune [--apply]
 
@@ -443,7 +443,10 @@ def prepare(arguments):
         dependencies = install_dependencies(release, package_lock)
         set_permissions(release, dependencies['mode'] == 'hard links')
         if ROOT:
-            unreadable = run('find', release, '!', '-readable', '-print', '-quit', user=SERVICE_USER).stdout.strip()
+            # The editor's source directory may be private to its owner. GNU find
+            # must be able to return to its starting directory as the service user.
+            unreadable = run('find', release, '!', '-readable', '-print', '-quit',
+                             user=SERVICE_USER, cwd=release).stdout.strip()
             if unreadable:
                 raise SystemExit('Not readable by the service user: ' + unreadable)
         security = run(node(), 'scripts/verify-security-runtime.mjs', user=SERVICE_USER, cwd=release).stdout.strip()
@@ -482,7 +485,7 @@ def prepare(arguments):
 
     record(evidence, 'build-manifest.json', info['files'])
     record(evidence, 'source-manifest.json', {name: sha256_file(release / name) for name in sources})
-    result = record(evidence, 'release.json', {
+    result = record(evidence, 'fallback.json' if arguments.rollback_only else 'release.json', {
         'release': str(release), 'previous_release': str(previous), 'commit': commit, 'prepared_at': dt.datetime.now(dt.timezone.utc).isoformat(),
         **origin, 'built_with': {key: info[key] for key in ('node', 'npm', 'built_at')}, 'dependencies': dependencies,
         'security': security, 'source_files': len(sources), 'build_files': len(info['files']),
@@ -583,23 +586,59 @@ def activate(arguments):
             print(f'Old releases and snapshots were not pruned: {error}', file=sys.stderr)
 
 
+def rollback_target(active):
+    """Prefer a real activation. A recovered site may have only a verified fallback."""
+    directory = RECORDS / active.name
+    activation = directory / 'activation.json'
+    recovered = directory / 'recovery.json'
+    if activation.is_file():
+        return Path(json.loads(activation.read_text())['previous_release'])
+    if recovered.is_file():
+        return Path(json.loads(recovered.read_text())['fallback'])
+    return None
+
+
+def check_rollback(active):
+    previous = rollback_target(active)
+    if previous is None:
+        raise SystemExit(f'No rollback record for {active.name}.')
+    if (previous.parent != RELEASES or previous.is_symlink() or not previous.is_dir()
+            or previous.resolve() == active or not STAMP.match(previous.name)):
+        raise SystemExit(f'Invalid or missing rollback release: {previous}')
+    evidence = RECORDS / previous.name
+    if not (RECORDS / active.name / 'activation.json').is_file():
+        recovered = json.loads((RECORDS / active.name / 'recovery.json').read_text())
+        fallback = json.loads((evidence / 'fallback.json').read_text())
+        if (fallback['release'] != str(previous) or fallback['previous_release'] != str(active)
+                or fallback['commit'] != recovered['fallback_commit']
+                or not json.loads((evidence / 'preview.json').read_text())['ok']):
+            raise SystemExit('The recovered fallback does not match the successful preview.')
+        verify_release(previous, evidence)
+    elif (evidence / 'source-manifest.json').is_file() or (evidence / 'build-manifest.json').is_file():
+        verify_release(previous, evidence)
+    return previous
+
+
 def rollback(arguments):
     require_production()
     active = CURRENT.resolve()
-    activation = RECORDS / active.name / 'activation.json'
-    if not activation.exists():
-        raise SystemExit(f'No activation record for {active.name}; switch manually if needed.')
-    previous = Path(json.loads(activation.read_text())['previous_release'])
-    if not previous.is_dir():
-        raise SystemExit(f'{previous} no longer exists.')
+    previous = check_rollback(active)
+    if arguments.check:
+        print(json.dumps({'checked': str(previous), 'active': str(active)}))
+        return
     want = expected(DATA / 'poetio.sqlite3')
     switch(previous)
-    systemctl('restart', SERVICE)
-    ok, problem = healthy(f'http://127.0.0.1:{LIVE_PORT}', want)
-    record(RECORDS / active.name, 'rollback.json', {'ok': ok, 'problem': problem, 'from': str(active), 'to': str(previous),
+    try:
+        systemctl('restart', SERVICE)
+        ok, problem = healthy(f'http://127.0.0.1:{LIVE_PORT}', want)
+        if not ok:
+            raise SystemExit(f'Rollback health check failed: {problem}')
+    except BaseException:
+        switch(active)
+        systemctl('restart', SERVICE)
+        raise
+    record(RECORDS / active.name, 'rollback.json', {'ok': True, 'problem': None, 'from': str(active), 'to': str(previous),
                                                      'at': dt.datetime.now(dt.timezone.utc).isoformat()})
-    if not ok:
-        raise SystemExit(f'{previous} is active again but not healthy: {problem}')
     print(json.dumps({'rolled_back_to': str(previous)}))
 
 
@@ -618,9 +657,9 @@ def prune_plan(now=None, keep=KEEP_RELEASES, days=SNAPSHOT_DAYS):
     now = time.time() if now is None else now
     active = CURRENT.resolve() if CURRENT.is_symlink() else None
     protected = {active} if active else set()
-    if active and (RECORDS / active.name / 'activation.json').exists():
+    if active and (target := rollback_target(active)):
         # The rollback target stays, however old it is.
-        protected.add(Path(json.loads((RECORDS / active.name / 'activation.json').read_text())['previous_release']).resolve())
+        protected.add(target.resolve())
     releases = sorted(path for path in RELEASES.glob('*') if path.is_dir() and not path.is_symlink() and STAMP.match(path.name))
     newest = set(releases[-keep:]) if keep else set()
     old_releases = [path for path in releases if path.resolve() not in protected and path not in newest]
@@ -657,10 +696,14 @@ def prune(arguments):
 
 def status(arguments):
     active = CURRENT.resolve()
-    info = RECORDS / active.name / 'release.json'
+    directory = RECORDS / active.name
+    info = next((directory / name for name in ('release.json', 'recovery.json', 'fallback.json')
+                 if (directory / name).is_file()), None)
+    previous = rollback_target(active)
     report = {
         'current': active.name,
-        'commit': json.loads(info.read_text())['commit'] if info.exists() else None,
+        'commit': json.loads(info.read_text())['commit'] if info else None,
+        'rollback_target': previous.name if previous and previous.is_dir() else None,
         'service': systemctl('show', SERVICE, '-p', 'ActiveState', '--value') if ROOT else None,
         'migrations': json.loads(run(node(), 'scripts/migrate.mjs', 'status', DATA / 'poetio.sqlite3', user=SERVICE_USER, cwd=active).stdout)
         if (active / 'scripts/migrate.mjs').exists() else 'this release predates scripts/migrate.mjs',
@@ -679,10 +722,13 @@ def main():
     p.add_argument('--name', required=True)
     p.add_argument('--commit', default='origin/main')
     p.add_argument('--artifact', help='a poetio-build-<commit>.tar.gz made by scripts/package-build.mjs')
+    p.add_argument('--rollback-only', action='store_true',
+                   help='prepare a fallback after a server move, never queue it for activation')
     a = commands.add_parser('activate')
     a.add_argument('--release')
     a.add_argument('--no-prune', action='store_true', help='keep old releases and snapshots this time')
-    commands.add_parser('rollback')
+    commands.add_parser('rollback').add_argument('--check', action='store_true',
+                                                 help='verify the rollback target without switching or restarting')
     commands.add_parser('status')
     commands.add_parser('prune').add_argument('--apply', action='store_true', help='delete; without it, only list')
     arguments = parser.parse_args()

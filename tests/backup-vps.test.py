@@ -1,9 +1,12 @@
 """Recovery failure tests; all data and encryption keys are temporary."""
+from contextlib import closing
+import fcntl
 import importlib.util
 import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -13,6 +16,9 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location("backup", Path(__file__).parents[1] / "scripts/backup-vps.py")
 backup = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(backup)
+mail_spec = importlib.util.spec_from_file_location("mail", Path(__file__).parents[1] / "scripts/notify-comments.py")
+mail = importlib.util.module_from_spec(mail_spec)
+mail_spec.loader.exec_module(mail)
 
 
 class BackupTests(unittest.TestCase):
@@ -65,10 +71,132 @@ class BackupTests(unittest.TestCase):
     def test_online_snapshot_contains_committed_wal(self):
         target = self.root / "copy"
         backup.snapshot_data(self.data, target)
-        with backup.read_db(target / "poetio.sqlite3") as db:
+        with closing(backup.read_db(target / "poetio.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT content FROM poems").fetchone()[0], "Vers nou în WAL")
             self.assertEqual(db.execute("SELECT content FROM book_page_texts").fetchone()[0], "Transcriere corectată — ș, ț")
             self.assertEqual(json.loads(db.execute("SELECT snapshot FROM content_history WHERE kind='book'").fetchone()[0])["description"], "Carte ștearsă")
+
+    def notification_state(self):
+        state = self.root / "state"
+        state.mkdir()
+        (state / "order-mail.lock").touch()
+        (state / "comments.json").write_text('{"notified_until": 1000}')
+        (state / "confirmations.json").write_text('{"pending": 99}')
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            CREATE TABLE orders(id TEXT, number INTEGER);
+            CREATE TABLE stripe_payments(seq INTEGER, session_id TEXT, mode TEXT);
+        """)
+        with closing(sqlite3.connect(state / "order-mail.sqlite3")) as queue:
+            mail.queue_orders(self.db, queue, True)
+            self.db.executescript("""
+                INSERT INTO orders VALUES('one', 1);
+                INSERT INTO stripe_payments VALUES(1, 'session', 'live');
+            """)
+            mail.queue_orders(self.db, queue, True)
+            mail.queue_payments(self.db, queue)
+            with queue:
+                # The payment and seller notice were sent. The buyer needs a retry.
+                queue.execute("DELETE FROM deliveries WHERE role <> 'buyer'")
+                queue.execute("UPDATE deliveries SET retry_at = 456")
+        return state
+
+    def test_restore_keeps_unsent_order_and_does_not_repeat_processed_payment(self):
+        args = self.arguments()
+        args.notify_dir = self.notification_state()
+        def smoke(root):
+            folder = root / "notify"
+            self.assertEqual({p.name for p in folder.iterdir()}, {"order-mail.sqlite3", "comments.json"})
+            self.assertEqual(mail.load(folder / "comments.json"), 1000)
+            with closing(backup.read_db(root / "data/poetio.sqlite3")) as app, closing(sqlite3.connect(folder / "order-mail.sqlite3")) as queue:
+                app.row_factory = sqlite3.Row
+                mail.queue_orders(app, queue, True)
+                mail.queue_payments(app, queue)
+                self.assertEqual(list(queue.execute("SELECT * FROM deliveries")), [('one', 'buyer', 456)])
+            return ['/']
+        with patch.object(backup, "copy_configuration", side_effect=lambda target, _: target.mkdir()), patch.object(backup, "smoke_restore", side_effect=smoke):
+            result = backup.create_backup(args)
+        self.assertEqual(result["notify_tables"]["deliveries"], 1)
+
+    def test_mail_lock_protects_the_snapshot_boundary_only(self):
+        state = self.notification_state()
+        original = backup.snapshot_notifications
+        read_db = backup.read_db
+        def check_locked(path):
+            if path.name == "order-mail.sqlite3":
+                with (state / "order-mail.lock").open("rb") as second, self.assertRaises(BlockingIOError):
+                    fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return read_db(path)
+        def after_pin(*args):
+            original(*args)
+            with (state / "order-mail.lock").open("rb") as second, self.db:
+                fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.db.execute("INSERT INTO orders VALUES('two', 2)")
+        with patch.object(backup, "snapshot_notifications", side_effect=after_pin), patch.object(backup, "read_db", side_effect=check_locked):
+            result = backup.snapshot_data(self.data, self.root / "copy", state)
+        self.assertEqual(result["orders"], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM orders").fetchone()[0], 2)
+
+    def test_incomplete_notifications_fail_closed(self):
+        state = self.notification_state()
+        payload = self.root / "payload"
+        payload.mkdir()
+        tables = backup.snapshot_data(self.data, payload / "data", state)
+        summary = backup.notification_summary(payload / "notify", tables)
+        (payload / "manifest.json").write_text(json.dumps({
+            "format": 2, "files": backup.file_manifest(payload), "tables": tables,
+            "notify_tables": {**summary, "deliveries": 5},
+        }))
+        with self.assertRaisesRegex(RuntimeError, "notification table counts"):
+            backup.verify_payload(payload)
+        (payload / "notify/comments.json").write_text('{"notified_until": -1}')
+        with self.assertRaisesRegex(RuntimeError, "comment notification"):
+            backup.notification_summary(payload / "notify", tables)
+        (payload / "notify/comments.json").unlink()
+        self.assertEqual(backup.notification_summary(payload / "notify", tables), summary)
+        with closing(sqlite3.connect(payload / "notify/order-mail.sqlite3")) as queue:
+            queue.execute("DROP TABLE payment_cursor")
+        with self.assertRaisesRegex(RuntimeError, "Incomplete order mail"):
+            backup.notification_summary(payload / "notify", tables)
+        (state / "order-mail.sqlite3").unlink()
+        with self.assertRaisesRegex(RuntimeError, "Missing order mail"):
+            backup.snapshot_data(self.data, self.root / "copy", state)
+
+    def test_publication_history_follows_only_the_active_and_fallback_records(self):
+        release = self.root / 'releases/20261229T130000Z-live'
+        previous = release.with_name('20261228T095400Z-old')
+        release.mkdir(parents=True)
+        current = self.root / 'current'
+        current.symlink_to(release)
+        records = self.root / 'publicari'
+        active = records / release.name
+        old = records / previous.name
+        active.mkdir(parents=True)
+        old.mkdir()
+        (active / 'recovery.json').write_text(json.dumps({'fallback': str(previous)}))
+        (old / 'fallback.json').write_text('{}')
+        archive = old / ('poetio-build-' + 'a' * 40 + '.tar.gz')
+        archive.touch()
+        (active / 'preview.log').touch()
+        self.assertEqual(set(backup.publication_files(current)), {archive, old / 'fallback.json', active / 'recovery.json'})
+        (active / 'recovery.json').write_text(json.dumps({'fallback': '/tmp/unrelated'}))
+        with self.assertRaisesRegex(RuntimeError, 'Invalid previous'):
+            list(backup.publication_files(current))
+
+    def test_nginx_owner_config_included_and_required_when_referenced(self):
+        config, etc = self.root / "poetio", self.root / "etc"
+        config.mkdir()
+        (config / "app.conf").write_text('set $poetio_owner $poetio_owner_email;')
+        (config / "backup.key").write_text("never archive this")
+        with self.assertRaisesRegex(RuntimeError, "owner configuration"):
+            backup.copy_configuration(self.root / "missing", config, etc)
+        owner = etc / "nginx/conf.d/poetio-owner.conf"
+        owner.parent.mkdir(parents=True)
+        owner.write_text('map $host $poetio_owner_email { default "test@example.org"; }')
+        target = self.root / "copy"
+        backup.copy_configuration(target, config, etc)
+        self.assertEqual((target / "nginx/poetio-owner.conf").read_bytes(), owner.read_bytes())
+        self.assertFalse((target / "backup.key").exists())
 
     def test_missing_or_corrupt_media_rejects_snapshot(self):
         key = "poem-images/72766231-67aa-4db8-9123-77071144a730/" + "a" * 64
@@ -132,11 +260,48 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(json.loads(marker.read_text())['archive'], 'existing')
         self.assertEqual(list(args.output_dir.glob('.backup-*')), [])
 
+    def test_backup_recovers_commits_and_uncommitted_work_without_git_configuration(self):
+        args = self.arguments()
+        def git(directory, *command):
+            return subprocess.check_output(["git", "-C", directory, *command], text=True,
+                                           env={"PATH": os.defpath, "HOME": str(self.root)}).strip()
+        source = args.source_dir
+        path = source / "poem"
+        path.write_text("first")
+        before = backup.ensure_backup_space(args)["requiredAtStart"]
+        git(source, "init", "-q")
+        git(source, "config", "user.name", "Test")
+        git(source, "config", "user.email", "test@example.invalid")
+        git(source, "config", "remote.origin.url", "https://example.invalid/private-config-marker")
+        git(source, "add", "poem")
+        git(source, "commit", "-qm", "first")
+        path.write_text("local fix")
+        git(source, "commit", "-qam", "second")
+        path.write_text("unsaved changes")
+        head = git(source, "rev-parse", "HEAD")
+        def smoke(root):
+            restored = root / "source"
+            bundle = root / "history.bundle"
+            self.assertFalse((restored / ".git").exists())
+            self.assertEqual((restored / "poem").read_text(), "unsaved changes")
+            self.assertNotIn(b"private-config-marker", bundle.read_bytes())
+            self.assertEqual(bundle.stat().st_mode & 0o077, 0)
+            git(restored, "init", "-q")
+            git(restored, "fetch", "-q", str(bundle), "HEAD")
+            self.assertEqual(git(restored, "rev-parse", "FETCH_HEAD"), head)
+            self.assertEqual(git(restored, "show", "FETCH_HEAD:poem"), "local fix")
+            self.assertEqual(git(restored, "show", "FETCH_HEAD^:poem"), "first")
+            return ["/"]
+        with patch.object(backup, "copy_configuration", side_effect=lambda target, _: target.mkdir()), patch.object(backup, "smoke_restore", side_effect=smoke):
+            result = backup.create_backup(args)
+        self.assertGreater(result["space"]["requiredAtStart"], before + 2048)
+
     def test_streamed_creation_restores_after_removing_snapshot_and_publishes_only_verified_archive(self):
         args = self.arguments()
         (args.runtime_dir / 'marker').write_text('runtime preserved')
         def smoke(root):
             self.assertFalse((root.parent / 'payload').exists())
+            self.assertFalse((root / "history.bundle").exists())
             self.assertEqual(list(root.parent.glob('*.tar.gz')), [])
             self.assertEqual((root/'runtime/marker').read_text(), 'runtime preserved')
             return ['/']

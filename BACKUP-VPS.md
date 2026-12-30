@@ -2,16 +2,16 @@
 
 Serviciul `poetio-backup.timer` programează zilnic backupul între 03:15 și 03:25 UTC. `Persistent=true` recuperează o rulare omisă cât timp serverul a fost oprit. Sunt păstrate ultimele 7 copii finalizate și verificate (`--keep 7` în unitate; până pe 20 noiembrie 2026 erau 14), exclusiv în `/var/backups/poetio/automatic`, accesibil root. Copiile mai vechi rămân în copia externă. Backupurile manuale existente nu sunt șterse de această retenție.
 
-Arhivele sunt criptate AES-256 cu GnuPG. Cheia este `/etc/poetio/backup.key`, cu permisiuni 0600; nu este inclusă în arhive. Păstrarea unei copii a cheii separat de VPS este necesară pentru recuperare după pierderea serverului. Destinația externă a fost amânată de proprietar; configurația actuală oferă backup local.
+Arhivele sunt criptate AES-256 cu GnuPG. Cheia este `/etc/poetio/backup.key`, cu permisiuni 0600; nu este inclusă în arhive. Păstrarea unei copii a cheii separat de VPS este necesară pentru recuperare după pierderea serverului. Copia externă folosește destinația rclone configurată în `/etc/poetio/external.env`.
 
 Fiecare rulare:
 
-1. Face un snapshot online prin API-ul SQLite, inclusiv datele comise în WAL, fără oprirea serviciului.
+1. Fixează un instantaneu SQLite, inclusiv datele confirmate în WAL. Pentru baza din producție, așteaptă terminarea lotului de emailuri, blochează temporar livrarea cu `order-mail.lock` și salvează și `notify/order-mail.sqlite3`, inclusiv pozițiile de procesare și reîncercările. Copiază `notify/comments.json` dacă există. Eliberează blocarea înainte să copieze baza principală și fișierele media. Pentru o altă bază se indică explicit `--notify-dir` dacă există această coadă.
 2. Copiază toate obiectele media înregistrate în snapshot, inclusiv fișierele detașate, și le compară dimensiunea/hashul cu baza. Fișierele încărcate după snapshot vor intra în backupul următor.
-3. Include versiunea activă completă din `current` cu build și `node_modules`, sursele editabile și configurația Poetio. Include certificatul domeniului Poetio; certificatul comun al adresei IP trebuie administrat separat. Cache-ul regenerabil al paginilor PDF este omis.
-4. Comprimă și criptează în flux, elimină snapshotul intermediar, restaurează într-un director temporar și verifică manifestul SHA-256, integritatea SQLite, cheile externe și conținutul media.
+3. Dacă sursele au istoric Git, păstrează commitul HEAD și istoricul accesibil din el în `history.bundle`. Modificările necomise rămân separat în `source/`. Include versiunea activă completă din `current` cu build și `node_modules`, sursele editabile și configurația Poetio. Include certificatul domeniului Poetio; certificatul comun al adresei IP trebuie administrat separat. Cache-ul regenerabil al paginilor PDF este omis.
+4. Verifică prezența configurației `config/nginx/poetio-owner.conf` dacă este folosită de aplicație. Comprimă și criptează în flux, elimină snapshotul intermediar, restaurează într-un director temporar și verifică manifestul SHA-256, integritatea SQLite, cheile externe și conținutul media.
 5. Pornește aplicația restaurată pe un port local temporar, cu baza restaurată și fără cheile API din producție. Verifică paginile și prezența înregistrărilor, refuzul administrării anonime, randarea primei pagini de carte și protecția PDF-ului original.
-6. Publică arhiva și `last-success.json` numai după reușită; abia apoi aplică retenția. La eșec, copiile valide anterioare rămân disponibile, iar serviciul raportează eroarea în journal/systemd.
+6. Confirmă integritatea cozii și numărul de rânduri din fiecare tabel de notificări în `notify_tables`. Publică arhiva și `last-success.json` numai după reușită; abia apoi aplică retenția. La eșec, copiile valide anterioare rămân disponibile, iar serviciul raportează eroarea în journal/systemd.
 
 Verificare operațională, ca root:
 
@@ -31,23 +31,40 @@ systemctl start poetio-backup.service
 Restaurare de probă, într-un director care **nu există încă**:
 
 ```sh
-/usr/local/sbin/poetio-backup verify \
+PATH=/opt/poetio-node/bin:$PATH /usr/local/sbin/poetio-backup verify \
   --archive /var/backups/poetio/automatic/poetio-YYYYMMDDTHHMMSSZ.tar.gz.gpg \
   --restore-dir /var/backups/poetio/restaurare-verificata
 ```
 
 Comanda verifică integritatea și pornește temporar aplicația restaurată; nu modifică serviciul sau baza activă. Directorul rezultat conține date sensibile decriptate și trebuie să rămână privat. Necesită Python cu suport `tarfile` pentru filtrul `data`, GnuPG, Node compatibil cu versiunea arhivată, `pdfinfo` și `pdftoppm`. Necesarul de spațiu pentru creare este calculat înaintea copierii și include o rezervă implicită de 512 MiB; la restaurarea separată trebuie asigurat spațiul pentru conținutul extras.
 
-Pentru recuperarea serviciului după un incident:
+## Recuperarea pe un server nou
 
-1. Verifică/dezarhivează copia prin comanda de mai sus. Inspectează `manifest.json` și rezultatul verificărilor.
-2. Oprește `poetio`; păstrează baza/directorul curent într-o copie separată. Nu suprascrie o bază SQLite deschisă și nu combina fișiere WAL vechi cu baza restaurată.
-3. Copiază `data/` într-un director nou destinat `/var/lib/poetio`, cu proprietar `poetio:poetio`, directoare 0700 și fișiere 0600.
-4. Copiază `runtime/` într-un director nou din `/var/www/Poetio/releases/`. Setează proprietar `root:poetio`, directoare 0750 și fișiere 0640; păstrează execuția pentru fișierele enumerate în `manifest.json.executables` aferente `runtime/`, inclusiv binarele native.
-5. Restaurează atent configurația din `config/` în locațiile corespunzătoare. Cheia backupului vine din copia separată. Corectează căile certificatului sau reemite certificatul dacă s-a schimbat serverul.
-6. Actualizează atomic legătura `current` către versiunea restaurată, verifică Nginx și unitatea systemd, apoi pornește serviciul. Verifică site-ul HTTPS și autentificarea înainte de reluarea editării.
+Restaurează întâi într-un director privat, fără să pornești serviciile de email. Păstrează arhiva criptată și o copie separată a directoarelor existente până la validarea completă. Comanda `verify` verifică aplicația Node izolată. Verificările Nginx urmează după reinstalarea configurației.
 
-Copia externă și alertele sunt descrise mai jos, în secțiunea „Copie externă și alerte”.
+1. Inspectează manifestul și rezultatul verificării. Instalează pachetul `acl` și creează conturile `poetio` și `www-data`. Dintr-o copie de încredere a surselor, validează directorul de restaurare și aplică permisiunile înainte să muți datele.
+
+   ```sh
+   stage=/var/backups/poetio/restaurare-verificata
+   sudo python3 -I deploy/restore-permissions.py "$stage"
+   sudo python3 -I deploy/restore-permissions.py "$stage" --apply
+   ```
+
+   Directorul de lucru rămâne privat, deținut de root cu modul 0700. Utilizatorul `poetio` primește control asupra datelor. Nginx poate traversa directorul de date și poate citi doar fișierele din `audio/` și `videos/`. ACL-urile implicite acoperă încărcările viitoare. Nu aplica recursiv chmod după acest pas.
+
+2. La comutare, oprește temporizatoarele `poetio-order-mail.timer` și `poetio-notify.timer`, așteaptă încheierea serviciilor asociate, apoi oprește aplicația. Păstrează vechile directoare întregi, inclusiv fișierele WAL. Mută împreună directoarele pregătite `data/` și `notify/` în locațiile libere `/var/lib/poetio` și `/var/lib/poetio-notify`. Pe sisteme de fișiere diferite, folosește o copiere care păstrează ACL-urile, de exemplu `rsync -aA`. Nu amesteca fișierele între două instantanee.
+3. Copiază `runtime/` într-o versiune nouă în `/var/www/Poetio/releases/`. Folosește `root:poetio`, directoare 0750, fișiere 0640 și modul 0750 pentru executabilele din `manifest.json` aferente runtime-ului. Păstrează legăturile simbolice. Restaurează configurațiile Poetio, certificatele, unitățile systemd și scripturile aferente din sursele verificate. Cheia backupului se recuperează separat. Verifică fișierele specifice gazdei înainte de instalare.
+4. Instalează `config/nginx/poetio-owner.conf` în `/etc/nginx/conf.d/poetio-owner.conf` cu proprietar root și modul 0600. Dacă arhiva este veche și fișierul lipsește, folosește modelul `deploy/poetio-owner.conf.example` și identitatea din `runtime.env`. Verifică și configurația pentru media, autentificare și certificatul domeniului. Rulează `sudo nginx -t` înainte de reîncărcare.
+5. După actualizarea atomică a legăturii `current`, pornește aplicația și Nginx. Verifică adresa publică și administrarea. Cere intervalul `bytes=0-99` pentru un fișier audio și unul video public prin HTTPS. Ambele trebuie să răspundă cu HTTP 206 și 100 de octeți. Verifică și că utilizatorul `www-data` nu poate citi niciuna dintre bazele SQLite.
+6. Înainte de reactivarea emailurilor, reconciliază mesajele trimise după ora copiei cu livrările rămase în coadă. La arhivele fără `notify/`, recuperează separat starea notificărilor și verifică comenzile și plățile înainte de reluare. O coadă nouă poate sări peste comenzile vechi și să reprogrameze notificări pentru plăți. După reactivare, serviciile regenerează `order-mail.lock` și `confirmations.json`.
+
+## Recuperarea Git și revenirea la versiunea precedentă
+
+Într-un director separat, ca proprietar al surselor, inițializează un depozit gol, importă istoricul cu `git fetch /cale/privată/history.bundle HEAD`, creează ramura cu `git switch -c main FETCH_HEAD` și verifică `git fsck --full`. Pentru o arhivă fără istoric, clonează depozitul original. Configurează `origin` pentru depozitul verificat, compară cu `source/` și recuperează separat modificările locale. Nu suprascrie o copie de lucru existentă.
+
+Arhiva păstrează în `publicari/` manifestele și înregistrările versiunii active și ale destinației de revenire, dacă există. Include arhiva CI a destinației și fișierul SHA-256 dacă sunt disponibile local. Consultă aceste dovezi înainte de a alege commitul. Evidența veche poate conține căile serverului anterior. Reconstruiește și validează versiunea de rezervă pe noua gazdă înainte de a o înregistra. Nu trata o comutare veche ca pe o activare nouă.
+
+Comanda `sudo python3 deploy/release.py prepare --rollback-only --name revenire --commit <commit>` pregătește o versiune de rezervă pe date izolate. Dacă versiunea a ieșit din retenția GitHub, adaugă `--artifact /cale/poetio-build-<commit>.tar.gz` și pune alături fișierul `.sha256` restaurat. Pregătirea produce `fallback.json` și nu intră în lista publicărilor în așteptare. Pentru o gazdă migrată fără `activation.json`, păstrează o evidență separată în `publicari/<versiunea-activă>/recovery.json` cu `commit`, `fallback` (cale absolută) și `fallback_commit` după validarea surselor și a buildului. Controlează destinația cu `sudo python3 deploy/release.py rollback --check`. Comanda simplă `rollback` schimbă versiunea și repornește serviciul. Dacă verificarea de după comutare eșuează, scriptul restabilește legătura inițială și repornește versiunea inițială.
 
 **Remedierea consumului temporar de spațiu — 5 noiembrie 2026**
 
@@ -66,7 +83,7 @@ Arhivele de mai sus stau pe același disc ca site-ul. Două timere completează 
 
 Fiecare raportează la un serviciu extern de semnale (Healthchecks.io). Un eșec trimite imediat motivul, iar lipsa semnalului, de exemplu când serverul e căzut, declanșează un email după perioada de grație. Fără `/etc/poetio/external.env`, ambele timere nu fac nimic.
 
-Destinația aleasă este Google Drive. rclone primește doar scope-ul `drive.file`, deci vede numai fișierele create de el, nu restul Drive-ului. Se păstrează ultimele 7 arhive (circa 3,6 GB), iar cele mai vechi se șterg definitiv, fără coș. Verificarea raportează eșec dacă spațiul liber din Drive scade sub cel necesar pentru încă două arhive. Pentru o destinație compatibilă S3, vezi varianta comentată din `deploy/poetio-external.env.example`.
+Destinația aleasă este Google Drive. rclone primește doar scope-ul `drive.file`, deci vede numai fișierele create de el, nu restul Drive-ului. Retenția externă este dată de `POETIO_OFFSITE_KEEP` (30 de arhive pe serverul migrat). La rularea cu retenție activă, arhivele mai vechi sunt eliminate conform configurației rclone. Verificarea raportează eșec dacă spațiul liber din Drive scade sub cel necesar pentru încă două arhive. Pentru o destinație compatibilă S3, vezi varianta comentată din `deploy/poetio-external.env.example`.
 
 Configurare, o singură dată:
 

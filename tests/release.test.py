@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unicodedata
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = tempfile.mkdtemp(prefix='poetio-release-test-')
@@ -229,6 +231,67 @@ class SwitchTest(unittest.TestCase):
         release.switch(second)
         self.assertEqual(release.CURRENT.resolve(), second)
         self.assertFalse((Path(BASE) / 'current-next').exists())
+
+
+class RecoveryTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.enterContext(patch.multiple(release, RELEASES=root / 'releases', RECORDS=root / 'publicari',
+                                         CURRENT=root / 'current', BACKUPS=root / 'backups'))
+        self.active = release.RELEASES / '20261229T130000Z-active'
+        self.previous = release.RELEASES / '20261230T010000Z-fallback'
+        self.evidence = release.RECORDS / self.previous.name
+        self.record = release.RECORDS / self.active.name
+        for folder in (self.active, self.previous, self.evidence, self.record):
+            folder.mkdir(parents=True)
+        release.switch(self.active)
+        (self.record / 'recovery.json').write_text(json.dumps({
+            'fallback': str(self.previous), 'fallback_commit': COMMIT}))
+        (self.evidence / 'fallback.json').write_text(json.dumps({
+            'release': str(self.previous), 'previous_release': str(self.active), 'commit': COMMIT}))
+        (self.evidence / 'preview.json').write_text('{"ok":true}')
+        (self.evidence / 'source-manifest.json').write_text('{}')
+        (self.previous / 'dist').mkdir()
+        (self.previous / 'dist/index.js').write_bytes(b'checked')
+        (self.evidence / 'build-manifest.json').write_text(json.dumps({
+            'index.js': hashlib.sha256(b'checked').hexdigest()}))
+        self.enterContext(patch.object(release, 'require_production'))
+        self.systemctl = self.enterContext(patch.object(release, 'systemctl'))
+
+    def test_check_is_read_only_and_fallback_is_not_a_pending_activation(self):
+        with patch('builtins.print'):
+            release.rollback(SimpleNamespace(check=True))
+        with self.assertRaisesRegex(SystemExit, 'No prepared release'):
+            release.activate(SimpleNamespace(release=None))
+        self.systemctl.assert_not_called()
+        self.assertEqual(release.CURRENT.resolve(), self.active)
+        self.assertEqual(release.prune_plan(keep=0)['releases'], [])
+
+    def test_failed_preview_or_changed_build_prevents_switch(self):
+        (self.previous / 'dist/index.js').write_bytes(b'changed')
+        with self.assertRaisesRegex(SystemExit, 'changed since prepare'):
+            release.rollback(SimpleNamespace(check=False))
+        (self.evidence / 'preview.json').write_text('{"ok":false}')
+        with self.assertRaisesRegex(SystemExit, 'successful preview'):
+            release.rollback(SimpleNamespace(check=False))
+        self.systemctl.assert_not_called()
+        self.assertEqual(release.CURRENT.resolve(), self.active)
+
+    def test_successful_rollback_with_mock_service(self):
+        with patch.object(release, 'expected'), patch.object(release, 'healthy', return_value=(True, None)), patch('builtins.print'):
+            release.rollback(SimpleNamespace(check=False))
+        self.assertEqual(release.CURRENT.resolve(), self.previous)
+        self.systemctl.assert_called_once_with('restart', release.SERVICE)
+        self.assertTrue(json.loads((self.record / 'rollback.json').read_text())['ok'])
+
+    def test_failed_health_restores_the_original_link_and_service(self):
+        with patch.object(release, 'expected'), patch.object(release, 'healthy', return_value=(False, 'offline')):
+            with self.assertRaisesRegex(SystemExit, 'health check failed'):
+                release.rollback(SimpleNamespace(check=False))
+        self.assertEqual(release.CURRENT.resolve(), self.active)
+        self.assertEqual(self.systemctl.call_count, 2)
 
 
 class HelpersTest(unittest.TestCase):
