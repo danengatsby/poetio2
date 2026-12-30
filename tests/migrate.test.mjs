@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,23 @@ const countingHooks = () => {
   const calls = [];
   return { calls, hooks: { [HOOKED]: async file => calls.push(file) } };
 };
+
+test('the CLI applies and reports migrations through the current release symlink', t => {
+  const directory = workspace(t);
+  const current = join(directory, 'current');
+  symlinkSync(fileURLToPath(new URL('../', import.meta.url)), current, 'dir');
+  const script = join(current, 'scripts', 'migrate.mjs');
+  const file = join(directory, 'poetio.sqlite3');
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: 'utf8' }));
+
+  assert.deepEqual(
+    run('apply', file, '--create').applied,
+    migrations.map(migration => migration.name),
+  );
+  const actual = status(file);
+  assert.equal(actual.latest, latest);
+  assert.deepEqual(run('status', file), actual);
+});
 
 test('creates a database, applies every migration with its data step, then does nothing', async t => {
   const file = join(workspace(t), 'poetio.sqlite3');

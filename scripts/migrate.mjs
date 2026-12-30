@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const LEDGER = 'schema_migrations';
 // SQLite internals, Cloudflare D1 bookkeeping and the ledger itself are not part
@@ -222,7 +222,7 @@ export async function migrate(file, { directory, hooks = defaultHooks, create = 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const [command, file, ...options] = process.argv.slice(2);
   const option = name => {
     const index = options.indexOf(name);
