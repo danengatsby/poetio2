@@ -1,0 +1,24 @@
+[Unit]
+Description=Export Poetio Git history as the source owner for the encrypted backup
+After=local-fs.target
+ConditionPathIsDirectory=/var/www/Poetio/sursa/.git
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/var/www/Poetio/sursa
+RuntimeDirectory=poetio-history
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+Environment=GIT_ALLOW_PROTOCOL=
+ExecStart=/usr/bin/git bundle create /run/poetio-history/history.bundle HEAD
+Nice=15
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

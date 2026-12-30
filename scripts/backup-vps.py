@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -125,11 +126,23 @@ def snapshot_data(source, destination, notify_dir=None):
     return counts
 
 
-def snapshot_history(source, target):
+def snapshot_history(source, target, exported=None):
     """Keep the checked-out commit and its ancestors, never the checkout's Git configuration."""
     if not (source / ".git").is_dir():
         return
     owner = source.stat()
+    if exported is not None:
+        # In production the service has no CAP_SETUID. Its unprivileged
+        # predecessor writes a complete bundle atomically in a private directory.
+        with os.fdopen(os.open(exported, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as src:
+            info = os.fstat(src.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner.st_uid or info.st_nlink != 1
+                    or info.st_mode & 0o077 or info.st_size < 64 or time.time() - info.st_mtime > 1800):
+                raise RuntimeError("Missing or stale Git history export")
+            with target.open("xb") as dst:
+                os.fchmod(dst.fileno(), 0o600)
+                shutil.copyfileobj(src, dst)
+        return
     identity = {"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []} if os.geteuid() == 0 else {}
     # Only the backup process can open this path. Give Git the output descriptor
     # and no access to the private backup directory or the service environment.
@@ -183,7 +196,8 @@ def copy_configuration(target, config_dir, etc=Path("/etc")):
             shutil.copy2(file, target / file.name)
     units = ("poetio.service", "poetio-backup.service", "poetio-backup.timer", "poetio-status.service",
              "poetio-status.timer", "poetio-wait.socket", "poetio-wait.service", "poetio-zram.service",
-             "poetio-order-mail.service", "poetio-order-mail.timer", "poetio-notify.service", "poetio-notify.timer")
+             "poetio-order-mail.service", "poetio-order-mail.timer", "poetio-notify.service", "poetio-notify.timer",
+             "poetio-history.service")
     for folder, prefix, names in (
         ("systemd", "systemd/system", units),
         ("nginx", "nginx/conf.d", ("poetio-http.conf", "poetio-comments-rate.conf", "poetio-owner.conf")),
@@ -472,7 +486,7 @@ def create_backup(args):
                             ignore=shutil.ignore_patterns(".git", ".wrangler", ".sites-runtime", "*.tsbuildinfo", "__pycache__"))
             shutil.copytree(args.source_dir, payload / "source", symlinks=True,
                             ignore=shutil.ignore_patterns(*EXCLUDES, "*.tsbuildinfo"))
-            snapshot_history(args.source_dir, payload / "history.bundle")
+            snapshot_history(args.source_dir, payload / "history.bundle", getattr(args, "history_bundle", None))
             for path in publication_files(args.runtime_dir):
                 directory = payload / "publicari" / path.parent.name
                 directory.mkdir(parents=True, exist_ok=True)
@@ -532,6 +546,7 @@ def main():
     parser.add_argument("--data-dir", type=Path, default=Path("/var/lib/poetio"))
     parser.add_argument("--notify-dir", type=Path, help="Defaults to /var/lib/poetio-notify for the production database")
     parser.add_argument("--source-dir", type=Path, default=Path("/var/www/Poetio/sursa"))
+    parser.add_argument("--history-bundle", type=Path, help="Pre-exported Git bundle from poetio-history.service")
     parser.add_argument("--runtime-dir", type=Path, default=Path("/var/www/Poetio/current"))
     parser.add_argument("--config-dir", type=Path, default=Path("/etc/poetio"))
     parser.add_argument("--key-file", type=Path, default=Path("/etc/poetio/backup.key"))

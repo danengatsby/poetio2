@@ -1,6 +1,7 @@
 [Unit]
 Description=Poetio encrypted backup and isolated restore verification
-After=local-fs.target
+Requires=poetio-history.service
+After=local-fs.target poetio-history.service
 # Email when this job fails and once more when it works again (scripts/alert-mail.py).
 OnFailure=poetio-alert@%n.service
 OnSuccess=poetio-alert@%n.service
@@ -12,7 +13,7 @@ Environment=PATH=/opt/poetio-node/bin:/usr/local/bin:/usr/bin:/bin
 User=root
 Group=root
 # Seven verified archives stay here; older copies are kept off-site (poetio-offsite.timer).
-ExecStart=/usr/bin/python3 /usr/local/sbin/poetio-backup create --keep 7
+ExecStart=/usr/bin/python3 /usr/local/sbin/poetio-backup create --keep 7 --history-bundle /run/poetio-history/history.bundle
 UMask=0077
 Nice=15
 IOSchedulingClass=best-effort

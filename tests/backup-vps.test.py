@@ -279,6 +279,16 @@ class BackupTests(unittest.TestCase):
         git(source, "commit", "-qam", "second")
         path.write_text("unsaved changes")
         head = git(source, "rev-parse", "HEAD")
+        args.history_bundle = self.root / "staged.bundle"
+        backup.snapshot_history(source, args.history_bundle)
+        args.history_bundle.chmod(0o644)
+        with self.assertRaisesRegex(RuntimeError, "Git history"):
+            backup.snapshot_history(source, self.root / 'invalid', args.history_bundle)
+        args.history_bundle.chmod(0o600)
+        alias = self.root / 'alias'
+        alias.symlink_to(args.history_bundle)
+        with self.assertRaises(OSError):
+            backup.snapshot_history(source, self.root / 'invalid', alias)
         def smoke(root):
             restored = root / "source"
             bundle = root / "history.bundle"

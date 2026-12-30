@@ -1,5 +1,15 @@
 **Backup local automat și restaurare**
 
+Pe VPS, `poetio-backup.service` pornește întâi `poetio-history.service`. Acesta exportă istoricul local în `/run/poetio-history/history.bundle` sub utilizatorul surselor (aici `ubuntu`), fără acces la rețea. Serviciul principal preia fișierul privat după reușita exportului. Dacă unul din servicii eșuează, verifică ambele jurnale și rulează din nou serviciul de backup. Ultima copie verificată se păstrează.
+
+La instalare, adaptează `User=` în serviciul de istoric la proprietarul surselor. Instalează Git, pachetul acl și Node în calea din unitate. Din rădăcina surselor, actualizează împreună scriptul și ambele unități.
+
+```sh
+sudo install -m 0755 scripts/backup-vps.py /usr/local/sbin/poetio-backup
+sudo install -m 0644 deploy/poetio-history.service deploy/poetio-backup.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
 Serviciul `poetio-backup.timer` programează zilnic backupul între 03:15 și 03:25 UTC. `Persistent=true` recuperează o rulare omisă cât timp serverul a fost oprit. Sunt păstrate ultimele 7 copii finalizate și verificate (`--keep 7` în unitate; până pe 20 noiembrie 2026 erau 14), exclusiv în `/var/backups/poetio/automatic`, accesibil root. Copiile mai vechi rămân în copia externă. Backupurile manuale existente nu sunt șterse de această retenție.
 
 Arhivele sunt criptate AES-256 cu GnuPG. Cheia este `/etc/poetio/backup.key`, cu permisiuni 0600; nu este inclusă în arhive. Păstrarea unei copii a cheii separat de VPS este necesară pentru recuperare după pierderea serverului. Copia externă folosește destinația rclone configurată în `/etc/poetio/external.env`.
